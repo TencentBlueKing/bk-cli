@@ -226,16 +226,16 @@ func permissionDecision(
 			matches++
 		}
 	}
+	_, hasState := state["state"]
 	state = normalizeLegacyPermissionState(state, permission, body["bk_biz_id"])
+	missing := monitorapi.List(data["missing_permissions"])
 	authorized, hasAuthorization := data["authorized"].(bool)
 	granted := state["state"] == "granted" || state["state"] == "exempt"
-	if matches != 1 || len(monitorapi.List(data["scopes"])) != 1 || !hasAuthorization || authorized != granted ||
-		(authorized && len(monitorapi.List(data["missing_permissions"])) > 0) ||
+	if matches != 1 || len(monitorapi.List(data["scopes"])) != 1 || state["state"] == nil ||
+		!hasAuthorization || authorized != granted ||
+		(authorized && len(missing) > 0) ||
 		(state["authorized"] != nil && state["authorized"] != authorized) {
-		return nil, nil, &monitorapi.Decision{
-			Code: "permission_response_invalid", Message: "权限响应没有唯一匹配当前工具，或授权结论互相矛盾；已停止。",
-			ExitCode: output.ExitCodeSystemError, RequestID: reply.RequestID,
-		}
+		return nil, nil, invalidPermissionResponse(reply.RequestID)
 	}
 	step := map[string]any{
 		"step": "permission", "request_id": reply.RequestID, "resource_context": context,
@@ -244,12 +244,80 @@ func permissionDecision(
 	if authorized {
 		return nil, step, nil
 	}
+	if !hasState && state["authorization_source"] == "legacy_mcp" {
+		targets := legacyPermissionTargets(name, body["bk_biz_id"], legacyActions(permission), missing)
+		if len(targets) == 0 {
+			return nil, nil, invalidPermissionResponse(reply.RequestID)
+		}
+		return &monitorapi.Decision{
+			Code: "permission_missing", Message: "服务端明确判定无权。下列权限均需满足。",
+			ExitCode: output.ExitCodeUserError, RequestID: reply.RequestID, AllOf: targets,
+		}, step, nil
+	}
 	decision := monitorapi.StateDecision(state)
 	if decision == nil {
 		decision = monitorapi.StateDecision(map[string]any{})
 	}
 	decision.RequestID = reply.RequestID
 	return decision, step, nil
+}
+
+func invalidPermissionResponse(requestID string) *monitorapi.Decision {
+	return &monitorapi.Decision{
+		Code: "permission_response_invalid", Message: "权限响应无法确认当前工具的授权结论或缺失项。",
+		ExitCode: output.ExitCodeSystemError, RequestID: requestID,
+	}
+}
+
+func legacyActions(contract map[string]any) map[string]bool {
+	action, _ := contract["action_id"].(string)
+	if action == "" {
+		return nil
+	}
+	actions := map[string]bool{action: true}
+	if raw, exists := contract["additional_action_ids"]; exists {
+		ids, ok := raw.([]any)
+		if !ok {
+			return nil
+		}
+		for _, item := range ids {
+			id, ok := item.(string)
+			if !ok || id == "" || actions[id] {
+				return nil
+			}
+			actions[id] = true
+		}
+	}
+	return actions
+}
+
+// Missing entries in the single-action response can omit the tool name. The caller
+// has already matched the only scope to the requested tool, action, and business.
+func legacyPermissionTargets(name string, biz any, actions map[string]bool, missing []any) []map[string]string {
+	targets := make([]map[string]string, 0, len(missing))
+	seen := make(map[string]bool, len(missing))
+	for _, raw := range missing {
+		entry := monitorapi.Map(raw)
+		action, _ := entry["action_id"].(string)
+		tool, hasTool := entry["tool_name"]
+		authorized, hasAuthorization := entry["authorized"]
+		resource := monitorapi.Map(entry["resource"])
+		if !actions[action] || seen[action] || (hasTool && tool != name) ||
+			(!hasTool && len(actions) != 1) || (hasAuthorization && authorized != false) ||
+			fmt.Sprint(resource["bk_biz_id"]) != fmt.Sprint(biz) {
+			return nil
+		}
+		seen[action] = true
+		target := map[string]string{"action_id": action, "resource_type": "space"}
+		if actionName, ok := entry["action_name"].(string); ok && actionName != "" {
+			target["action_name"] = actionName
+		}
+		if applyURL := monitorapi.ApplyURL(entry["apply_url"]); applyURL != "" {
+			target["apply_url"] = applyURL
+		}
+		targets = append(targets, target)
+	}
+	return targets
 }
 
 // Older space-scoped APIs return an explicit authorization boolean without a state.
@@ -263,10 +331,12 @@ func normalizeLegacyPermissionState(scope, permission map[string]any, biz any) m
 	authorized, hasAuthorization := scope["authorized"].(bool)
 	_, hasMode := permission["mode"]
 	resource := monitorapi.Map(scope["resource"])
+	actions := legacyActions(permission)
 	if hasMode || !hasAction || action == "" || !hasAuthorization ||
 		permission["resource_type"] != "space" || permission["resource_arg"] != "bk_biz_id" ||
 		scope["action_id"] != action || biz == nil || resource["bk_biz_id"] == nil ||
-		fmt.Sprint(resource["bk_biz_id"]) != fmt.Sprint(biz) {
+		fmt.Sprint(resource["bk_biz_id"]) != fmt.Sprint(biz) ||
+		actions == nil || !maps.Equal(legacyActions(scope), actions) {
 		return scope
 	}
 	state := maps.Clone(scope)

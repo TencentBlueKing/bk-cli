@@ -104,6 +104,9 @@ func nextCommands(name, biz string) []string {
 			if biz != "" && biz != "<nil>" && hasParam(toolsByName[previous], "bk_biz_id") {
 				command += " --bk_biz_id " + biz
 			}
+			if name == "execute_sql_query" && previous == "list_result_tables" {
+				command += " --scenario_id bkdata"
+			}
 			commands = append(commands, command)
 		}
 	}

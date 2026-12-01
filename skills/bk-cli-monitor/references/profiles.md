@@ -102,7 +102,8 @@ bk-cli monitor status --check_update
 - `profile check`：先执行工具契约/权限预检，再读取索引字段、场景字段、指标字段或 APM 服务目录。不会读取日志正文、告警内容或指标时序；也不证明每条过滤表达式、namespace 值和所有工具都有效。
 - `status`：显示版本、本地 context、凭据文件；在线时发一次鉴权请求、对比内置/服务端目录版本。带 Profile 时再做上述资源检查。
 - `--offline` 或 `status --dry-run`：完全不联网，不解密凭据；`skipped` 表示没有验证，不能说 Token 有效。
-- `--check_update`：可选查询官方 GitHub Release，不下载、不安装；发布源不可达、预览版本不可比或目录版本不一致都是 `warn`，不伪装成“最新”。不检查 npm 发布渠道。
+- 目录版本一致时显示 `pass`，版本不同显示 `info`，服务端未返回版本时显示 `warn`。
+- `--check_update` 可选查询官方 GitHub Release。发布源不可达或版本不可比时显示 `warn`。
 - 检查失败会保留 stdout 诊断报告并非零退出；`warn` 不导致失败。不要只看顶层 `ok`，也要看每条检查是 `pass`、`warn` 还是 `skipped`。
 
 `profile_not_found` 先查 `profile list`；`profile_context_mismatch` / `profile_business_mismatch` 不要靠自动切换绕过；资源不可见请让 SRE 核对配置；`permission_missing` 用 `permission apply`；`auth_failed` 在绑定 context 下重新登录。

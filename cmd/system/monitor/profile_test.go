@@ -375,7 +375,7 @@ var _ = Describe("SRE profiles", func() {
 		Expect(calls).NotTo(ContainElement("search_logs"))
 	})
 
-	It("reports catalog drift as a warning, not proof that authentication failed", func() {
+	It("reports different catalog versions as information", func() {
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			_, _ = w.Write([]byte(`{"result":true,"data":{"catalog_version":"different"}}`))
 		}))
@@ -385,7 +385,7 @@ var _ = Describe("SRE profiles", func() {
 		Expect(err).NotTo(HaveOccurred())
 		Expect(env["ok"]).To(BeTrue())
 		encoded, _ := json.Marshal(env)
-		Expect(string(encoded)).To(ContainSubstring(`"remote":"different","status":"warn"`))
+		Expect(string(encoded)).To(ContainSubstring(`"remote":"different","status":"info"`))
 	})
 
 	It("keeps offline/dry-run status network-free and leaves active context untouched", func() {

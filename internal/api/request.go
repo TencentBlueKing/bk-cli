@@ -23,6 +23,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -166,17 +167,18 @@ func stringifyPathValue(raw json.RawMessage) (string, error) {
 
 // Request represents an API request to be built and executed.
 type Request struct {
-	Method        string
-	URL           string
-	ParamsJSON    string            // JSON string for query params
-	BodyJSON      string            // JSON string for request body
-	BodyReader    io.Reader         // Raw non-JSON request body; mutually exclusive with BodyJSON.
-	ContentType   string            // Content-Type for BodyReader; ignored when BodyJSON is set.
-	ContentLength int64             // Known BodyReader length; values <= 0 leave length inference unchanged.
-	DryRunBody    any               // Safe dry-run representation for BodyReader; never sent on the wire.
-	Headers       map[string]string // Additional headers
-	AuthHeaders   map[string]string // Generated authentication headers
-	TenantID      string            // X-Bk-Tenant-Id value
+	Method           string
+	URL              string
+	ParamsJSON       string            // JSON string for query params
+	QueryArrayValues url.Values        // Explicit form/explode query arrays.
+	BodyJSON         string            // JSON string for request body
+	BodyReader       io.Reader         // Raw non-JSON request body; mutually exclusive with BodyJSON.
+	ContentType      string            // Content-Type for BodyReader; ignored when BodyJSON is set.
+	ContentLength    int64             // Known BodyReader length; values <= 0 leave length inference unchanged.
+	DryRunBody       any               // Safe dry-run representation for BodyReader; never sent on the wire.
+	Headers          map[string]string // Additional headers
+	AuthHeaders      map[string]string // Generated authentication headers
+	TenantID         string            // X-Bk-Tenant-Id value
 }
 
 // Build creates an http.Request from the API request spec.
@@ -235,6 +237,11 @@ func (r *Request) Build() (*http.Request, error) {
 	// Add query params
 	if err := AddQueryParams(req, r.ParamsJSON); err != nil {
 		return nil, err
+	}
+	if len(r.QueryArrayValues) > 0 {
+		query := req.URL.Query()
+		maps.Copy(query, r.QueryArrayValues)
+		req.URL.RawQuery = query.Encode()
 	}
 
 	return req, nil

@@ -128,16 +128,13 @@ No log, alert or metric payload is read. --offline and --dry-run never use the n
 								"request_id": reply.RequestID,
 							},
 						)
-						state := "pass"
-						if remote == "" || remote != catalogData.Version {
-							state = "warn"
-						}
+						state, meaning := catalogDiagnostic(remote)
 						checks = append(checks, map[string]any{
 							"name":    "catalog",
 							"status":  state,
 							"local":   catalogData.Version,
 							"remote":  remote,
-							"meaning": "目录版本不一致仅提示需复核快照，不证明工具不兼容。",
+							"meaning": meaning,
 						})
 						if p := currentProfile(cmd); p != nil {
 							rows, code := checkProfile(rt, p)
@@ -184,6 +181,17 @@ No log, alert or metric payload is read. --offline and --dry-run never use the n
 		"Check official GitHub release version without downloading or installing",
 	)
 	return cmd
+}
+
+func catalogDiagnostic(remote string) (status, meaning string) {
+	switch remote {
+	case "":
+		return "warn", "服务端未返回目录版本。"
+	case catalogData.Version:
+		return "pass", "服务端目录版本与 CLI 快照一致。"
+	default:
+		return "info", "服务端目录与 CLI 快照版本不同，目录版本也会随权限配置变化。"
+	}
 }
 
 func releaseCheck(version string, release *update.ReleaseInfo, err error) map[string]any {
