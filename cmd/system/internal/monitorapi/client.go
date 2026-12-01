@@ -112,6 +112,7 @@ type Decision struct {
 	RequestID string
 	Next      []string
 	AnyOf     []map[string]string
+	AllOf     []map[string]string
 	Steps     []map[string]any
 }
 
@@ -161,19 +162,17 @@ func request(rt *Runtime, endpoint Endpoint, args map[string]any) (*Reply, error
 		inQuery := endpoint.Method == http.MethodGet || slices.Contains(endpoint.QueryParams, key)
 		if !inQuery {
 			body[key] = value
-		} else if values := scalarList(value); values != nil {
-			repeated[key] = values
 		} else {
 			query[key] = value
+			if values := scalarList(value); values != nil {
+				repeated[key] = values
+			}
 		}
 	}
 	spec := syslib.RequestSpec{
 		GatewayName: gatewayName, Method: endpoint.Method,
 		Path: endpoint.Path, Stage: rt.Stage, Headers: rt.Headers, AuthConfig: &endpoint.Auth,
-	}
-	if len(repeated) > 0 {
-		// OpenAPI form/explode arrays are repeated keys; the shared JSON-query encoder stays unchanged.
-		spec.Path += "?" + repeated.Encode()
+		QueryArrayValues: repeated,
 	}
 	var err error
 	if len(query) > 0 {
@@ -356,13 +355,22 @@ func permissionTargets(state map[string]any) []map[string]string {
 				target[name] = value
 			}
 		}
-		if url, ok := item["apply_url"].(string); ok &&
-			(strings.HasPrefix(url, "https://") || strings.HasPrefix(url, "http://")) {
-			target["apply_url"] = url
+		if applyURL := ApplyURL(item["apply_url"]); applyURL != "" {
+			target["apply_url"] = applyURL
 		}
 		targets = append(targets, target)
 	}
 	return targets
+}
+
+// ApplyURL accepts only browser links returned by the permission service.
+func ApplyURL(value any) string {
+	raw, _ := value.(string)
+	parsed, err := url.Parse(raw)
+	if err != nil || (parsed.Scheme != "https" && parsed.Scheme != "http") || parsed.Hostname() == "" {
+		return ""
+	}
+	return raw
 }
 
 type rule struct {
@@ -502,6 +510,9 @@ func PrintFailure(cmd *cobra.Command, err error, details ...map[string]any) erro
 	}
 	if len(decision.AnyOf) > 0 {
 		data["any_of_permissions"] = decision.AnyOf
+	}
+	if len(decision.AllOf) > 0 {
+		data["all_of_permissions"] = decision.AllOf
 	}
 	if len(decision.Steps) > 0 {
 		data["steps"] = decision.Steps

@@ -47,6 +47,11 @@ var examples = map[string][]string{
 		"bk-cli monitor log search_logs --bk_biz_id <bk_biz_id> --index_set_id <id> --limit 1 --since 1h > hit.json",
 		"bk-cli monitor log search_index_set_context --bk_biz_id <bk_biz_id> --from hit.json --size 5",
 	},
+	"analyze_field": {
+		"bk-cli monitor log analyze_field --bk_biz_id <bk_biz_id> --index_set_id <index_set_id>" +
+			" --field_name level --since 15m",
+		"bk-cli monitor log analyze_field --bk_biz_id <bk_biz_id> --scene host --field_name level --since 15m",
+	},
 	"list_alerts":    {"bk-cli monitor alert list_alerts --bk_biz_id <bk_biz_id> --status ABNORMAL --since 1h"},
 	"get_alert_info": {"bk-cli monitor alert get_alert_info --bk_biz_id <bk_biz_id> --id <alert_id>"},
 	"execute_range_query": {
@@ -72,7 +77,7 @@ func addConvenienceFlags(cmd *cobra.Command, item tool) {
 		)
 	}
 	switch item.Name {
-	case "search_logs", "get_scene_log_fields":
+	case "search_logs", "analyze_field", "get_scene_log_fields":
 		cmd.Flags().String(
 			sceneFlag,
 			"",
@@ -102,7 +107,7 @@ func applyConvenienceFlags(cmd *cobra.Command, item tool, args map[string]any, e
 		return nil
 	}
 	switch item.Name {
-	case "search_logs", "get_scene_log_fields":
+	case "search_logs", "analyze_field", "get_scene_log_fields":
 		p := currentProfile(cmd)
 		if p == nil || p.Profile.Log == nil || p.Profile.Log.Scene == "" {
 			if err := applyScene(cmd, item, args); err != nil {
@@ -153,8 +158,22 @@ func applyScene(cmd *cobra.Command, item tool, args map[string]any) error {
 		conditions = append(conditions, map[string]any{"field_name": key, "value": []any{value}, "op": "eq"})
 	}
 	args["table_id_conditions"] = []any{conditions}
-	if item.Name == "search_logs" {
+	if hasParam(item, "target_type") {
 		args["target_type"] = "scene"
+	}
+	return nil
+}
+
+func validateAnalyzeFieldTarget(args map[string]any) error {
+	if args["target_type"] == "scene" {
+		if len(monitorapi.List(args["table_id_conditions"])) == 0 {
+			return monitorapi.InputError("needs_resource", "场景分析需要 --scene 或 --table_id_conditions。")
+		}
+		if args["conditions"] != nil {
+			return monitorapi.InputError("invalid_arguments", "场景分析用 --query_string 过滤日志行。")
+		}
+	} else if args["index_set_id"] == nil {
+		return monitorapi.InputError("needs_resource", "索引集分析需要 --index_set_id，场景分析可用 --scene。")
 	}
 	return nil
 }

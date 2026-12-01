@@ -275,13 +275,16 @@
       "module": "log",
       "category": "log",
       "name": "analyze_field",
-      "short": "Analyze field distribution in one index set",
+      "short": "Analyze field distribution in an index set or log scene",
       "capabilities": [
         "analysis"
       ],
       "prerequisites": [
         "list_index_sets",
-        "get_index_set_fields"
+        "get_index_set_fields",
+        "list_log_scenes",
+        "list_scene_dimension_values",
+        "get_scene_log_fields"
       ],
       "params": [
         {
@@ -294,7 +297,7 @@
           "name": "conditions",
           "type": "object",
           "required": false,
-          "description": "Additional filter conditions"
+          "description": "Additional filter conditions for index-set mode"
         },
         {
           "name": "end_time",
@@ -318,8 +321,8 @@
         {
           "name": "index_set_id",
           "type": "integer",
-          "required": true,
-          "description": "Index set ID"
+          "required": false,
+          "description": "Index set ID, required in index-set mode"
         },
         {
           "name": "limit",
@@ -355,6 +358,23 @@
           "type": "string",
           "required": false,
           "description": "Time step interval for time series analysis"
+        },
+        {
+          "name": "table_id_conditions",
+          "type": "array",
+          "required": false,
+          "description": "Scene table-routing conditions, an OR of AND groups",
+          "items": "array"
+        },
+        {
+          "name": "target_type",
+          "type": "string",
+          "required": false,
+          "description": "Target mode. Defaults to index_set",
+          "enum": [
+            "index_set",
+            "scene"
+          ]
         }
       ],
       "permission": {
@@ -368,7 +388,14 @@
           "system_id": "bk_log_search",
           "action_id": "search_log_v2",
           "resource_type": "indices",
-          "resource_arg": "index_set_id"
+          "resource_arg": "index_set_id",
+          "conditional": {
+            "when": "target_type=scene",
+            "system_id": "bk_log_search",
+            "action_id": "view_business_v2",
+            "resource_type": "space",
+            "resource_arg": "bk_biz_id"
+          }
         }
       },
       "endpoint": {
@@ -2365,6 +2392,12 @@
           "required": true,
           "description": "End timestamp in seconds (Unix)",
           "time_unit": "s"
+        },
+        {
+          "name": "global_query",
+          "type": "boolean",
+          "required": false,
+          "description": "Look up label keys for uploaded profiles in global storage. Defaults to false"
         },
         {
           "name": "service_name",

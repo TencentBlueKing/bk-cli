@@ -114,6 +114,8 @@ bk-cli monitor log search_logs \
 
 表中的集群、命名空间及字段名仅说明写法。实际场景和字段应从 `list_log_scenes`、`get_scene_log_fields` 或 `get_index_set_fields` 获取。多个 `--filter` 按 AND 组合，再与查询词组合；它们不是权限隔离规则。
 
+用 `analyze_field --field_name '<字段名>' --since 15m` 查看字段分布。可以用 `--index_set_id` 指定索引集，或用 `--scene` 和可选的 `--where` 指定场景。场景模式用 `--query_string` 过滤日志行。
+
 需要查看一条命中日志前后的内容时，先保存该记录，再查询上下文：
 
 ```bash
@@ -269,9 +271,9 @@ bk-cli monitor permission apply --bk_biz_id '<业务ID>' --tool search_logs \
 
 这里 JSON 中的索引集 ID 应替换为整数，不带引号。上述单工具 `permission check/apply` 需要服务端判定，不支持 `--dry-run`。
 
-CLI 会根据服务端结果说明缺少哪类权限，并返回可用的申请链接。用户自行打开链接申请；预检通过和取得链接都不等于已获得授权。具体工具支持的 MCP 权限与原生权限路径以其帮助和服务端契约为准。
+CLI 会根据服务端结果说明缺少哪类权限，并返回可用的申请链接。用户自行打开链接申请。`all_of` 下的权限需要全部满足，`any_of` 下满足任一项即可。具体工具的权限路径见帮助和服务端契约。
 
-旧版业务权限 API 可能只返回 `authorized`，没有 `state`。CLI 仅在服务端 Schema 明确为旧版业务权限、工具唯一、Action 与业务匹配且授权结论一致时兼容；冲突响应仍拒绝。SQL 使用 BkBase 结果表，可从同业务 `collect list_result_tables --scenario_id bkdata` 发现，不应将时序分组表当作 BkBase 表；预检通过不代表查询或平台表归属校验已通过。
+旧版业务权限 API 通过 `authorized` 和 `missing_permissions` 返回判定。CLI 核对 Schema、工具、Action 与业务后展示缺失项。SQL 使用 BkBase 结果表。`collect list_result_tables --scenario_id bkdata` 可以查带 ES 存储的表，结果可能包含关联空间的表。SQL 执行时会重新检查表归属。
 
 ### 根据错误类型处理，而不是盲目重试
 
@@ -314,7 +316,7 @@ bk-cli monitor status --offline
 
 ## 通用请求参数与输出
 
-业务命令逐一调用对应的 HTTP API；GET 参数位于 query（数组按重复 key 发送），POST 参数位于 JSON body。`--body` 接受完整业务参数对象、`@file` 或 stdin；提供 `--body` 时它就是请求参数，具名参数、`--since`、`--scene/--where/--filter`、`--from` 等本地合成都不会改写它，只有 Profile 补齐缺失字段并检查范围冲突。结构化参数按当前命令帮助传 JSON。
+业务命令逐一调用对应的 HTTP API。GET 参数位于 query，标量数组按重复 key 发送，预览中统一展示在 `request.params`。POST 参数位于 JSON body。`--body` 接受业务参数对象、`@file` 或 stdin，用来替代具名参数和 `--since`、`--scene/--where/--filter`、`--from` 等便捷参数。顶层时间仍会转换，Profile 仍会补齐缺失字段、检查范围冲突，并将 `log.filters` 叠加到 `search_logs` 的日志行过滤。结构化参数按当前命令帮助传 JSON。
 
 - `--stage` 选择网关 stage，默认 `prod`；context 选择部署，两者独立。
 - `--header` 可重复，支持本次请求的租户和其他 header 覆盖；相同选项也用于权限与 Profile 预检的中间请求。认证规则和脱敏约定见共享 Skill。

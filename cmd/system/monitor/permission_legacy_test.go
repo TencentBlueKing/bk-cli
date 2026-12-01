@@ -93,8 +93,19 @@ var _ = Describe("Legacy space permission responses", func() {
 						},
 					}
 				case "lookup_permissions":
+					var missing []any
+					if !scopeAuth {
+						missing = []any{
+							map[string]any{
+								"action_id": "using_metrics_mcp",
+								"resource":  map[string]any{"bk_biz_id": scopeBiz},
+								"apply_url": "https://iam.example.com/apply/metrics",
+							},
+						}
+					}
 					data = map[string]any{
-						"authorized": summary,
+						"authorized":          summary,
+						"missing_permissions": missing,
 						"scopes": []any{
 							map[string]any{
 								"tool_name":  "execute_sql_query",
@@ -117,12 +128,21 @@ var _ = Describe("Legacy space permission responses", func() {
 			Expect(systemtest.SetupTestContext(server.URL)).To(Succeed())
 			cmd := newPermissionCheckCmd(systemtest.BuildDeps(false))
 			setFlags(cmd, "bk_biz_id", "100100", "tool", "execute_sql_query")
-			cmd.SetErr(&bytes.Buffer{})
+			var stderr bytes.Buffer
+			cmd.SetErr(&stderr)
 			_, err := systemtest.CaptureCommandStdout(func() error { return cmd.RunE(cmd, nil) })
 			if wantReady {
 				Expect(err).NotTo(HaveOccurred())
 			} else {
 				Expect(err).To(HaveOccurred())
+				if !summary && !scopeAuth && scopeBiz == "100100" {
+					Expect(stderr.String()).To(ContainSubstring("all_of_permissions"))
+					Expect(
+						stderr.String(),
+					).To(
+						ContainSubstring("https://iam.example.com/apply/metrics"),
+					)
+				}
 			}
 			Expect(calls).To(Equal([]string{"lookup_tool", "lookup_tool_schema", "lookup_permissions"}))
 		},
@@ -132,4 +152,30 @@ var _ = Describe("Legacy space permission responses", func() {
 		Entry("conflicting denial", false, true, "100100", false),
 		Entry("wrong business", true, true, "200200", false),
 	)
+
+	It("reports only missing actions and rejects invalid legacy targets", func() {
+		actions := map[string]bool{"using_log_collection_mcp": true, "view_business_v2": true}
+		entry := map[string]any{
+			"tool_name": "list_log_collectors", "action_id": "view_business_v2",
+			"resource":  map[string]any{"bk_biz_id": "100100"},
+			"apply_url": "https://iam.example.com/apply/business",
+		}
+		targets := legacyPermissionTargets("list_log_collectors", "100100", actions, []any{entry})
+		Expect(targets).To(Equal([]map[string]string{
+			{
+				"action_id":     "view_business_v2",
+				"resource_type": "space",
+				"apply_url":     "https://iam.example.com/apply/business",
+			},
+		}))
+		Expect(legacyPermissionTargets("list_log_collectors", "200200", actions, []any{entry})).To(BeNil())
+		Expect(legacyPermissionTargets("another_tool", "100100", actions, []any{entry})).To(BeNil())
+		Expect(
+			legacyPermissionTargets("list_log_collectors", "100100", actions, []any{entry, entry}),
+		).To(
+			BeNil(),
+		)
+		entry["action_id"] = "unrecognized"
+		Expect(legacyPermissionTargets("list_log_collectors", "100100", actions, []any{entry})).To(BeNil())
+	})
 })

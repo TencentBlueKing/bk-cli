@@ -177,6 +177,11 @@ func toolArgs(cmd *cobra.Command, item tool, body, since string, hasWindow bool)
 		}
 		return nil, monitorapi.InputError("missing_arguments", hint+"。", next...)
 	}
+	if item.Name == "analyze_field" {
+		if err := validateAnalyzeFieldTarget(args); err != nil {
+			return nil, err
+		}
+	}
 	recordProfileArgs(currentProfile(cmd), args)
 	return args, nil
 }
@@ -302,7 +307,8 @@ func longHelp(item tool, hasWindow bool) string {
 	}
 	lines = append(
 		lines,
-		"Use --body for the full tool_args JSON; when provided it is sent as-is and named/convenience flags are not applied.",
+		"Use --body for tool_args JSON in place of named and convenience flags.",
+		"Time conversion and Profile defaults, scope checks, and log row filters still apply.",
 		"",
 	)
 	lines = append(lines, permissionLines(item)...)

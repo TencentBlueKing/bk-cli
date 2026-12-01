@@ -110,6 +110,32 @@ var _ = Describe("reviewed Monitor request contracts", func() {
 		Expect(query["log_access_type"]).To(Equal([]string{"linux", "bkdata"}))
 		Expect(query["bk_biz_id"]).To(Equal([]string{"100100"}))
 		Expect(rawQuery).NotTo(ContainSubstring("%5B"))
+
+		preview := toolCommand("list_log_collectors", true)
+		setFlags(preview, "bk_biz_id", "100100", "log_access_type", "linux,bkdata")
+		env, err := runProfileCommand(preview)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(env["request"]).To(HaveKeyWithValue("url", HaveSuffix("/mcp/list_log_collectors/")))
+		Expect(previewArgs(env)).To(HaveKeyWithValue("log_access_type", []any{"linux", "bkdata"}))
+	})
+
+	It("keeps only supported resource identifiers in a permission hint", func() {
+		hint := permissionHint("synthetic", "apply", "list_time_series_metrics", "100100", map[string]any{
+			"table_id":     "synthetic.table_id",
+			"table":        "synthetic.table",
+			"id":           123,
+			"alert_id":     "synthetic-alert",
+			"sql":          "synthetic SQL",
+			"query_string": "synthetic query",
+			"conditions":   []any{"synthetic filter"},
+		})
+		Expect(hint).To(ContainSubstring(`"table_id":"synthetic.table_id"`))
+		Expect(hint).To(ContainSubstring(`"table":"synthetic.table"`))
+		Expect(hint).To(ContainSubstring(`"id":123`))
+		Expect(hint).To(ContainSubstring(`"alert_id":"synthetic-alert"`))
+		Expect(hint).NotTo(ContainSubstring("sql"))
+		Expect(hint).NotTo(ContainSubstring("query_string"))
+		Expect(hint).NotTo(ContainSubstring("conditions"))
 	})
 
 	DescribeTable(
