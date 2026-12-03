@@ -11,6 +11,7 @@
         "query"
       ],
       "prerequisites": [
+        "find_metrics",
         "list_time_series_groups",
         "list_time_series_metrics"
       ],
@@ -264,6 +265,91 @@
           "table_id",
           "bk_biz_id"
         ],
+        "auth": {
+          "userVerifiedRequired": true,
+          "appVerifiedRequired": false,
+          "resourcePermissionRequired": true
+        }
+      }
+    },
+    {
+      "module": "metric",
+      "category": "metrics",
+      "name": "find_metrics",
+      "short": "Find metrics by keyword, result table or alert, with PromQL templates",
+      "capabilities": [
+        "discovery"
+      ],
+      "prerequisites": [],
+      "params": [
+        {
+          "name": "alert_id",
+          "type": "string",
+          "required": false,
+          "description": "Alert ID in this business; returns the alert's metrics, related_tables, label_filters and a suggested time_range. Also needs alert query permission. 本业务告警 ID；返回告警指标、相关结果表、标签过滤和建议时间窗，另需告警查看权限。"
+        },
+        {
+          "name": "bk_biz_id",
+          "type": "string",
+          "required": true,
+          "description": "Business ID 业务ID"
+        },
+        {
+          "name": "data_source_label",
+          "type": "array",
+          "items": "string",
+          "required": false,
+          "description": "Optional data sources 可选数据源",
+          "enum": [
+            "bk_monitor",
+            "custom",
+            "bk_data",
+            "bk_log_search"
+          ]
+        },
+        {
+          "name": "keyword",
+          "type": "string",
+          "required": false,
+          "description": "Keyword such as kafka, cpu or custom:table:metric 关键字，例如 kafka、cpu 或 custom:表:指标"
+        },
+        {
+          "name": "page",
+          "type": "integer",
+          "required": false,
+          "description": "Page number, starts from 1. 页码，从 1 开始。"
+        },
+        {
+          "name": "page_size",
+          "type": "integer",
+          "required": false,
+          "description": "Items per page, at most 50. 每页条数，最多 50。"
+        },
+        {
+          "name": "table_id",
+          "type": "string",
+          "required": false,
+          "description": "Result table ID, e.g. system.cpu_summary; may come from alert.related_tables 结果表 ID，可取自 alert.related_tables"
+        }
+      ],
+      "permission": {
+        "mode": "mcp_then_native",
+        "mcp": {
+          "system_id": "bk_monitorv3",
+          "action_id": "using_metrics_mcp",
+          "resource_type": "space"
+        },
+        "native": {
+          "system_id": "bk_monitorv3",
+          "action_id": "explore_metric_v2",
+          "resource_type": "space",
+          "resource_arg": "bk_biz_id"
+        }
+      },
+      "endpoint": {
+        "method": "POST",
+        "path": "/mcp/find_metrics/",
+        "query_params": [],
         "auth": {
           "userVerifiedRequired": true,
           "appVerifiedRequired": false,
@@ -550,6 +636,71 @@
         "path": "/mcp/list_index_sets/",
         "query_params": [
           "bk_biz_id"
+        ],
+        "auth": {
+          "userVerifiedRequired": true,
+          "appVerifiedRequired": false,
+          "resourcePermissionRequired": true
+        }
+      }
+    },
+    {
+      "module": "log",
+      "category": "log",
+      "name": "find_index_sets",
+      "short": "Find log index sets by keyword and return only locating fields",
+      "capabilities": [
+        "discovery"
+      ],
+      "prerequisites": [],
+      "params": [
+        {
+          "name": "bk_biz_id",
+          "type": "string",
+          "required": true,
+          "description": "Business ID 业务ID"
+        },
+        {
+          "name": "keyword",
+          "type": "string",
+          "required": false,
+          "description": "Match index set name, ID, result table ID or tag 匹配索引集名称、ID、结果表 ID 或标签"
+        },
+        {
+          "name": "page",
+          "type": "integer",
+          "required": false,
+          "description": "Page number, starts from 1. 页码，从 1 开始。"
+        },
+        {
+          "name": "page_size",
+          "type": "integer",
+          "required": false,
+          "description": "Items per page, at most 100. 每页条数，最多 100。"
+        }
+      ],
+      "permission": {
+        "mode": "mcp_then_native",
+        "mcp": {
+          "system_id": "bk_monitorv3",
+          "action_id": "using_log_mcp",
+          "resource_type": "space"
+        },
+        "native": {
+          "system_id": "bk_log_search",
+          "action_id": "view_business_v2",
+          "resource_type": "space",
+          "resource_arg": "bk_biz_id"
+        }
+      },
+      "endpoint": {
+        "method": "GET",
+        "path": "/mcp/find_index_sets/",
+        "query_params": [
+          "bk_biz_id",
+          "keyword",
+          "page",
+          "page_size"
         ],
         "auth": {
           "userVerifiedRequired": true,
@@ -2662,6 +2813,71 @@
         "path": "/mcp/list_apm_applications/",
         "query_params": [
           "bk_biz_id"
+        ],
+        "auth": {
+          "userVerifiedRequired": true,
+          "appVerifiedRequired": false,
+          "resourcePermissionRequired": true
+        }
+      }
+    },
+    {
+      "module": "apm",
+      "category": "apm",
+      "name": "find_apm_applications",
+      "short": "Find APM applications by keyword without report tokens",
+      "capabilities": [
+        "discovery"
+      ],
+      "prerequisites": [],
+      "params": [
+        {
+          "name": "bk_biz_id",
+          "type": "string",
+          "required": true,
+          "description": "Business ID 业务ID"
+        },
+        {
+          "name": "keyword",
+          "type": "string",
+          "required": false,
+          "description": "Match app_name, alias or description 匹配应用名、别名或描述"
+        },
+        {
+          "name": "page",
+          "type": "integer",
+          "required": false,
+          "description": "Page number, starts from 1. 页码，从 1 开始。"
+        },
+        {
+          "name": "page_size",
+          "type": "integer",
+          "required": false,
+          "description": "Items per page, at most 100. 每页条数，最多 100。"
+        }
+      ],
+      "permission": {
+        "mode": "mcp_then_native",
+        "mcp": {
+          "system_id": "bk_monitorv3",
+          "action_id": "using_apm_mcp",
+          "resource_type": "space"
+        },
+        "native": {
+          "system_id": "bk_monitorv3",
+          "action_id": "view_business_v2",
+          "resource_type": "space",
+          "resource_arg": "bk_biz_id"
+        }
+      },
+      "endpoint": {
+        "method": "GET",
+        "path": "/mcp/find_apm_applications/",
+        "query_params": [
+          "bk_biz_id",
+          "keyword",
+          "page",
+          "page_size"
         ],
         "auth": {
           "userVerifiedRequired": true,
