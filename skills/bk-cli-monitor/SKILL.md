@@ -95,6 +95,16 @@ bk-cli monitor log search_logs \
   --query_string 'ERROR OR WARN' --since 15m --limit 20
 ```
 
+只知道关键词时，可以用 `find` 一次查业务空间、指标、索引集和 APM 应用。每类资源分别调用自己的接口和权限，某类无权或失败只写在该类结果的 `error` 里，不影响其他类；全部失败时命令按错误退出。空间结果已带好 `bk_biz_id`。
+
+```bash
+# 不知道业务 ID：按名称找空间
+bk-cli monitor find --type space --keyword '<业务名称关键词>'
+
+# 在业务内按关键词找全部资源类型；只要一类时加 --type metric|index_set|apm_application
+bk-cli monitor find --bk_biz_id '<业务ID>' --keyword kafka
+```
+
 出现多个候选时，应结合业务名称、数据来源和采集范围选择，不把列表第一项当作默认答案。已知正确标识时可以直接查询，不必每次重复发现资源。
 
 ## 3. 典型排查场景
@@ -113,6 +123,8 @@ bk-cli monitor log search_logs \
 | `--query_string` | 输入关键词或复杂查询表达式 | `--query_string 'ERROR OR WARN'` |
 
 表中的集群、命名空间及字段名仅说明写法。实际场景和字段应从 `list_log_scenes`、`get_scene_log_fields` 或 `get_index_set_fields` 获取。多个 `--filter` 按 AND 组合，再与查询词组合；它们不是权限隔离规则。
+
+用 `analyze_field --field_name '<字段名>' --since 15m` 查看字段分布。可以用 `--index_set_id` 指定索引集，或用 `--scene` 和可选的 `--where` 指定场景。场景模式用 `--query_string` 过滤日志行。
 
 需要查看一条命中日志前后的内容时，先保存该记录，再查询上下文：
 
@@ -146,7 +158,19 @@ bk-cli monitor metric execute_range_query \
   --bk_biz_id '<业务ID>' --promql '<PromQL表达式>' --since 1h --step 1m
 ```
 
-CLI 不会根据表名自动生成或改写 PromQL。需要固定查询口径时，可由 SRE 在 V2 Profile 中维护具名查询；指标含义和计算方式仍需由业务确认。
+不知道指标在哪张表时，用 `find --type metric` 按关键词、结果表或告警查找。结果里的 `promql_metric` 是 PromQL 指标名，`promql_templates` 是服务端按指标类型给出的常用写法（瞬时值取均值、最大值和 Top 10；计数器取速率和增量；直方图取 P99/P95），可直接交给 `execute_range_query`。指标类型由指标名后缀推断，口径仍以业务定义为准。
+
+```bash
+# 从告警出发：返回告警自身指标、related_tables、按告警维度生成的标签过滤和建议时间窗
+bk-cli monitor find --type metric --bk_biz_id '<业务ID>' --alert_id '<告警ID>'
+
+# 看告警相关表里的其他指标；模板会带上告警维度过滤
+bk-cli monitor find --type metric --bk_biz_id '<业务ID>' --alert_id '<告警ID>' --table_id '<related_tables 中的表>'
+```
+
+`--alert_id` 还需要告警查看权限。建议时间窗是告警开始前 30 分钟到告警结束；查询跨度仍不能超过 24 小时。
+
+除 `find` 给出的模板外，CLI 不会根据表名自动生成或改写 PromQL。需要固定查询口径时，可由 SRE 在 V2 Profile 中维护具名查询；指标含义和计算方式仍需由业务确认。
 
 ### 3.3 告警：从告警详情继续查关联日志
 
@@ -217,14 +241,14 @@ bk-cli monitor log search_logs \
 
 ## 5. 能力范围与命令发现
 
-当前提供 **11 个业务模块、65 个只读工具**。下表是命令覆盖范围，不表示每个工具在所有部署中都可用；实际可用性还取决于服务版本、数据接入和当前用户权限。
+当前提供 **11 个业务模块、68 个只读工具**。下表是命令覆盖范围，不表示每个工具在所有部署中都可用；实际可用性还取决于服务版本、数据接入和当前用户权限。
 
 | 模块 | 工具数 | 可以查询什么 |
 | --- | ---: | --- |
-| `log` | 9 | 日志场景、索引集、字段、日志、上下文及聚类结果 |
-| `metric` | 4 | 指标组、字段、PromQL 和 SQL 查询 |
+| `log` | 10 | 日志场景、索引集（含关键词查找）、字段、日志、上下文及聚类结果 |
+| `metric` | 5 | 指标查找与 PromQL 模板、指标组、字段、PromQL 和 SQL 查询 |
 | `alert` | 12 | 告警、详情、事件和关联观测数据 |
-| `apm` | 11 | APM 应用、服务、Span、Trace 和性能剖析 |
+| `apm` | 12 | APM 应用（含关键词查找）、服务、Span、Trace 和性能剖析 |
 | `event` | 3 | 自定义事件和日志关键字事件 |
 | `relation` | 2 | 资源关系的即时和时间段查询 |
 | `space` | 2 | 业务空间和集群目录 |
@@ -233,7 +257,7 @@ bk-cli monitor log search_logs \
 | `collect` | 8 | 日志采集、索引集分组及清洗预览，只读查看 |
 | `extract` | 4 | 日志提取范围及任务状态，不发起提取或下载 |
 
-另外提供 `tools`、`permission`、`profile` 和 `status` 辅助命令，不计入上述 65 个工具。
+另外提供 `find`、`tools`、`permission`、`profile` 和 `status` 辅助命令，不计入上述 68 个工具。
 
 不知道用哪个工具，或不确定参数时：
 
@@ -269,9 +293,9 @@ bk-cli monitor permission apply --bk_biz_id '<业务ID>' --tool search_logs \
 
 这里 JSON 中的索引集 ID 应替换为整数，不带引号。上述单工具 `permission check/apply` 需要服务端判定，不支持 `--dry-run`。
 
-CLI 会根据服务端结果说明缺少哪类权限，并返回可用的申请链接。用户自行打开链接申请；预检通过和取得链接都不等于已获得授权。具体工具支持的 MCP 权限与原生权限路径以其帮助和服务端契约为准。
+CLI 会根据服务端结果说明缺少哪类权限，并返回可用的申请链接。用户自行打开链接申请。`all_of` 下的权限需要全部满足，`any_of` 下满足任一项即可。具体工具的权限路径见帮助和服务端契约。
 
-旧版业务权限 API 可能只返回 `authorized`，没有 `state`。CLI 仅在服务端 Schema 明确为旧版业务权限、工具唯一、Action 与业务匹配且授权结论一致时兼容；冲突响应仍拒绝。SQL 使用 BkBase 结果表，可从同业务 `collect list_result_tables --scenario_id bkdata` 发现，不应将时序分组表当作 BkBase 表；预检通过不代表查询或平台表归属校验已通过。
+旧版业务权限 API 通过 `authorized` 和 `missing_permissions` 返回判定。CLI 核对 Schema、工具、Action 与业务后展示缺失项。SQL 使用 BkBase 结果表。`collect list_result_tables --scenario_id bkdata` 可以查带 ES 存储的表，结果可能包含关联空间的表。SQL 执行时会重新检查表归属。
 
 ### 根据错误类型处理，而不是盲目重试
 
@@ -314,7 +338,7 @@ bk-cli monitor status --offline
 
 ## 通用请求参数与输出
 
-业务命令逐一调用对应的 HTTP API；GET 参数位于 query（数组按重复 key 发送），POST 参数位于 JSON body。`--body` 接受完整业务参数对象、`@file` 或 stdin；提供 `--body` 时它就是请求参数，具名参数、`--since`、`--scene/--where/--filter`、`--from` 等本地合成都不会改写它，只有 Profile 补齐缺失字段并检查范围冲突。结构化参数按当前命令帮助传 JSON。
+业务命令逐一调用对应的 HTTP API。GET 参数位于 query，标量数组按重复 key 发送，预览中统一展示在 `request.params`。POST 参数位于 JSON body。`--body` 接受业务参数对象、`@file` 或 stdin，用来替代具名参数和 `--since`、`--scene/--where/--filter`、`--from` 等便捷参数。顶层时间仍会转换，Profile 仍会补齐缺失字段、检查范围冲突，并将 `log.filters` 叠加到 `search_logs` 的日志行过滤。结构化参数按当前命令帮助传 JSON。
 
 - `--stage` 选择网关 stage，默认 `prod`；context 选择部署，两者独立。
 - `--header` 可重复，支持本次请求的租户和其他 header 覆盖；相同选项也用于权限与 Profile 预检的中间请求。认证规则和脱敏约定见共享 Skill。

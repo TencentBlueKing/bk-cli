@@ -70,7 +70,7 @@ func NewSystemSpec() systemcmd.SystemSpec {
 		Name:        "monitor",
 		Description: "BlueKing Monitor user-mode observability commands",
 		RegisterGoActions: func(parent *cobra.Command, deps systemcmd.BuildDeps) error {
-			parent.AddCommand(newStatusCmd(deps))
+			parent.AddCommand(newStatusCmd(deps), newFindCmd(deps))
 			return nil
 		},
 		Subsystems: subsystems,
@@ -103,6 +103,9 @@ func nextCommands(name, biz string) []string {
 		if command := commandName(previous); command != "" {
 			if biz != "" && biz != "<nil>" && hasParam(toolsByName[previous], "bk_biz_id") {
 				command += " --bk_biz_id " + biz
+			}
+			if name == "execute_sql_query" && previous == "list_result_tables" {
+				command += " --scenario_id bkdata"
 			}
 			commands = append(commands, command)
 		}

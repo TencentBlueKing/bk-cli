@@ -1,5 +1,5 @@
 id: MONITOR-014
-name: Accept an explicit legacy SQL permission for the exact business
+name: Accept a legacy grant and show all missing legacy IAM actions
 tags: [coverage-system_go, suite-integration]
 steps:
   - name: init
@@ -17,3 +17,19 @@ steps:
       checks:
         - {path: data.decision, equals: ready}
         - {path: data.steps.2.authorization_source, equals: legacy_mcp}
+  - name: link to a single missing legacy permission without tool_name on the missing entry
+    command: [monitor, permission, apply, --bk_biz_id, '100200', --tool, execute_sql_query, --header, 'X-Mock-Scenario:MONITOR-014']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.decision, equals: apply_required}
+        - {path: data.applications.0.all_of.0.action_id, equals: using_metrics_mcp}
+        - {path: data.applications.0.all_of.0.apply_url, equals: 'https://iam.example.com/apply/using_metrics_mcp'}
+  - name: show both required actions when applying for a module
+    command: [monitor, permission, apply, --bk_biz_id, '100200', --module, collect, --header, 'X-Mock-Scenario:MONITOR-014']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.applications.0.tool, equals: list_log_collectors}
+        - {path: data.applications.0.all_of.0.action_id, equals: using_log_collection_mcp}
+        - {path: data.applications.0.all_of.1.action_id, equals: view_business_v2}

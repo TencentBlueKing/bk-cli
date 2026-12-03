@@ -90,6 +90,8 @@ steps:
         - {path: data.sources.traces.context, equals: cloud}
         - {path: data.sources.logs.authentication, equals: verified}
         - {path: data.sources.traces.authentication, equals: verified}
+        - {path: data.sources.logs.catalog_status, equals: info}
+        - {path: data.sources.logs.status, equals: pass}
   - name: selected trace source must not replace active context
     command: [context, status]
     expect:

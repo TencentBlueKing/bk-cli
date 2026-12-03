@@ -24,6 +24,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -62,6 +63,8 @@ type RequestSpec struct {
 	Method      string
 	Path        string
 	ParamsJSON  string
+	// QueryArrayValues specifies the wire values for form/explode arrays in ParamsJSON.
+	QueryArrayValues url.Values
 
 	// BodyJSON is the standard JSON request body used by raw API calls and most
 	// system actions. BodyReader is for generic non-JSON payloads such as
@@ -247,17 +250,18 @@ func executeRequest(runtime *Runtime, spec RequestSpec, timeoutErrorLabel string
 	}
 
 	reqSpec := &api.Request{
-		Method:        spec.Method,
-		URL:           fullURL,
-		ParamsJSON:    spec.ParamsJSON,
-		BodyJSON:      spec.BodyJSON,
-		BodyReader:    spec.BodyReader,
-		ContentType:   spec.ContentType,
-		ContentLength: spec.ContentLength,
-		DryRunBody:    spec.DryRunBody,
-		Headers:       headerMap,
-		AuthHeaders:   authHeaders,
-		TenantID:      resolveTenantID(runtime.Config),
+		Method:           spec.Method,
+		URL:              fullURL,
+		ParamsJSON:       spec.ParamsJSON,
+		QueryArrayValues: spec.QueryArrayValues,
+		BodyJSON:         spec.BodyJSON,
+		BodyReader:       spec.BodyReader,
+		ContentType:      spec.ContentType,
+		ContentLength:    spec.ContentLength,
+		DryRunBody:       spec.DryRunBody,
+		Headers:          headerMap,
+		AuthHeaders:      authHeaders,
+		TenantID:         resolveTenantID(runtime.Config),
 	}
 
 	httpReq, err := reqSpec.Build()

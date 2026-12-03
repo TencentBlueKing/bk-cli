@@ -1,0 +1,37 @@
+id: MONITOR-015
+name: Analyze a log field by scene or index set
+tags: [coverage-system_go, suite-integration]
+steps:
+  - name: init
+    command: [context, init, --bk_api_url_tmpl, '${MOCK_API_BASE_URL}/{gateway_name}']
+    expect: {exit_code: 0}
+  - name: login
+    command: [auth, login, --access_token, integration-token]
+    expect: {exit_code: 0}
+  - name: analyze by scene flags
+    command: [monitor, log, analyze_field, --bk_biz_id, '100100', --field_name, level, --since, 15m, --scene, host, --where, 'serverIp=192.0.2.10']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.path, equals: /bk-monitor/prod/mcp/analyze_field/}
+        - {path: data.tool_args.target_type, equals: scene}
+        - {path: data.tool_args.table_id_conditions.0.0.value.0, equals: host}
+        - {path: data.tool_args.table_id_conditions.0.1.value.0, equals: '192.0.2.10'}
+  - name: analyze with explicit scene body and no index set
+    command:
+      - monitor
+      - log
+      - analyze_field
+      - --body
+      - '{"bk_biz_id":"100100","field_name":"level","target_type":"scene","table_id_conditions":[[{"field_name":"scene","value":["host"],"op":"eq"}]],"start_time":"1710000000","end_time":"1710000060"}'
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.tool_args.target_type, equals: scene}
+        - {path: data.tool_args.table_id_conditions.0.0.value.0, equals: host}
+  - name: analyze by index set
+    command: [monitor, log, analyze_field, --bk_biz_id, '100100', --field_name, level, --since, 15m, --index_set_id, '101001']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.tool_args.index_set_id, equals: 101001}

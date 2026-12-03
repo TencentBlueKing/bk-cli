@@ -31,6 +31,8 @@ import (
 
 const permissionQueryLimit = 20
 
+const permissionApplyNext = "在 IAM 确认申请。all_of 下的权限要逐项满足，any_of 下满足任一项即可。审批通过后重试。"
+
 func newPermissionSpec() systemcmd.SystemSpec {
 	return systemcmd.SystemSpec{
 		Name:        "permission",
@@ -160,9 +162,8 @@ func newPermissionApplyCmd(deps systemcmd.BuildDeps) *cobra.Command {
 		Short: "Get IAM apply links for missing permissions",
 		Long: `Get apply links for permissions that bk-monitor explicitly reports as missing.
 
-This command does not submit an application and does not grant permission. Open
-one link in a browser and confirm the request in IAM. Each tool accepts either
-the MCP permission or the native SaaS permission.`,
+Open the reported apply_url links and confirm the requests in IAM. Satisfy all
+items under all_of or any one item under any_of.`,
 		Example: "  bk-cli monitor permission apply --bk_biz_id <bk_biz_id> --tool list_alerts\n" +
 			"  bk-cli monitor permission apply --bk_biz_id <bk_biz_id> --module alert",
 		Args: cobra.NoArgs,
@@ -205,9 +206,20 @@ func applyTool(cmd *cobra.Command, rt *monitorapi.Runtime, biz, name string, val
 		"bk_biz_id":    biz,
 		"tool":         name,
 		"request_id":   decision.RequestID,
-		"applications": []any{map[string]any{"tool": name, "any_of": decision.AnyOf}},
-		"next":         "在浏览器打开任一 apply_url 并在 IAM 确认申请；审批通过后重新执行原命令。",
+		"applications": []any{permissionApplication(name, decision)},
+		"next":         permissionApplyNext,
 	}})
+}
+
+func permissionApplication(name string, decision *monitorapi.Decision) map[string]any {
+	application := map[string]any{"tool": name}
+	if len(decision.AllOf) > 0 {
+		application["all_of"] = decision.AllOf
+	}
+	if len(decision.AnyOf) > 0 {
+		application["any_of"] = decision.AnyOf
+	}
+	return application
 }
 
 func applyModule(cmd *cobra.Command, rt *monitorapi.Runtime, biz, moduleName string) error {
@@ -247,14 +259,9 @@ func applyModule(cmd *cobra.Command, rt *monitorapi.Runtime, biz, moduleName str
 	for _, name := range missing {
 		_, err := check(rt, biz, name, map[string]any{})
 		if decision, ok := monitorapi.IsJudgment(err); ok && decision.Code == "permission_missing" {
-			applications = append(
-				applications,
-				map[string]any{
-					"tool":       name,
-					"request_id": decision.RequestID,
-					"any_of":     decision.AnyOf,
-				},
-			)
+			application := permissionApplication(name, decision)
+			application["request_id"] = decision.RequestID
+			applications = append(applications, application)
 		} else if err != nil {
 			return err
 		}
@@ -268,7 +275,7 @@ func applyModule(cmd *cobra.Command, rt *monitorapi.Runtime, biz, moduleName str
 		data["meaning"] = "该模块没有业务级缺权。requires_resource 工具需要按具体资源运行 permission apply --tool。"
 	} else {
 		data["decision"] = "apply_required"
-		data["next"] = "在浏览器打开任一 apply_url 并在 IAM 确认申请；审批通过后重新执行原命令。"
+		data["next"] = permissionApplyNext
 	}
 	return writeMonitorEnvelope(cmd, &output.Envelope{OK: true, Data: data})
 }
