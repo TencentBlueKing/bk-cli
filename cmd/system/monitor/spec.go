@@ -70,7 +70,7 @@ func NewSystemSpec() systemcmd.SystemSpec {
 		Name:        "monitor",
 		Description: "BlueKing Monitor user-mode observability commands",
 		RegisterGoActions: func(parent *cobra.Command, deps systemcmd.BuildDeps) error {
-			parent.AddCommand(newStatusCmd(deps))
+			parent.AddCommand(newStatusCmd(deps), newFindCmd(deps))
 			return nil
 		},
 		Subsystems: subsystems,
