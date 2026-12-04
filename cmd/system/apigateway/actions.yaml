@@ -50,11 +50,22 @@ actions:
       - name: keyword
         in: query
         type: string
-        description: "Search keyword"
+        description: "Fuzzy search by resource name, description, or label name"
+        required: false
+      - name: fields
+        in: query
+        type: string
+        description: "Comma-separated response fields. Defaults to id,name."
+        required: false
+      - name: has_openapi_schema
+        in: query
+        type: bool
+        description: "Filter by whether the request schema has been declared. Omit to list both."
         required: false
     examples:
       - "bk-cli apigateway list_gateway_apis --gateway_name bk-iam"
       - "bk-cli apigateway list_gateway_apis --gateway_name bk-iam --keyword system"
+      - "bk-cli apigateway list_gateway_apis --gateway_name bk-iam --fields id,name,method --has_openapi_schema=false"
     timeout: 30s
 
   - name: retrieve_gateway_api_details

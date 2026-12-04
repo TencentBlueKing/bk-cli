@@ -184,17 +184,21 @@ bk-cli apigateway list_gateways --keyword "identity"
 列出某个网关下的 API（资源）。
 
 ```bash
-bk-cli apigateway list_gateway_apis --gateway_name <name> [--keyword <keyword>]
+bk-cli apigateway list_gateway_apis --gateway_name <name> [--keyword <keyword>] \
+  [--fields <field1,field2,...>] [--has_openapi_schema=<true|false>]
 ```
 
 | Flag | 类型 | 必填 | 说明 |
 |------|------|------|------|
 | `--gateway_name` | string | **是** | 网关名称，必须匹配 `^[a-z][a-z0-9-]{2,29}$` |
-| `--keyword` | string | 否 | 搜索关键词 |
+| `--keyword` | string | 否 | 模糊匹配资源名称、描述或标签名称 |
+| `--fields` | string | 否 | 逗号分隔的返回字段，例如 `id,name,method`。省略时服务端默认返回 `id` 和 `name` |
+| `--has_openapi_schema` | bool | 否 | `true` 筛选已声明请求参数的资源（含明确声明无请求参数），`false` 筛选未声明的资源。省略时不按此条件过滤 |
 
 ```bash
 bk-cli apigateway list_gateway_apis --gateway_name bk-iam
 bk-cli apigateway list_gateway_apis --gateway_name bk-iam --keyword "create"
+bk-cli apigateway list_gateway_apis --gateway_name bk-iam --fields id,name,method --has_openapi_schema=false
 bk-cli apigateway list_gateway_apis --gateway_name bk-iam --header 'X-Request-Id:req-001'
 ```
 
