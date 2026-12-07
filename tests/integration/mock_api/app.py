@@ -72,6 +72,57 @@ NEGATIVE_SCENARIOS: dict[str, tuple[int, dict[str, Any]]] = {
 }
 
 
+def diagnostic_find_fixture(args: dict[str, Any]):
+    fixture_metric = {"metric_id": "demo.table.value", "metric_field": "value"}
+    new_fields = {"mode", "candidate_limit", "include_all_templates", "window_page", "entity_ref"}
+    if "mode" not in args:
+        if new_fields.intersection(args) or args.get("page") != 1 or args.get("page_size") != 20:
+            return jsonify({"result": False, "message": "unexpected legacy find arguments"}), 400
+        return jsonify({"result": True, "data": {"total": 1, "metrics": [fixture_metric]}})
+
+    if (
+        args["mode"] != "diagnostic"
+        or {"page", "page_size"}.intersection(args)
+        or args.get("bk_biz_id") != "2"
+        or args.get("alert_id") != "fixture-alert"
+    ):
+        return jsonify({"result": False, "message": "unexpected diagnostic arguments"}), 400
+    if args.get("table_id") == "demo.table" and args.get("keyword") == "demo":
+        branch, group = "table_filter", "table_metrics"
+        if args.get("data_source_label") != ["custom"]:
+            return jsonify({"result": False, "message": "missing table data source filter"}), 400
+    elif args.get("keyword") == "demo" and "table_id" not in args:
+        branch, group = "keyword_search", "keyword_matches"
+    elif "keyword" not in args and "table_id" not in args:
+        branch, group = "alert_only", "alert_object_metrics"
+        if (
+            args.get("candidate_limit") != 2
+            or args.get("entity_ref") != "host:42"
+            or args.get("window_page") != 2
+            or args.get("include_all_templates") is not True
+        ):
+            return jsonify({"result": False, "message": "missing diagnostic selection or page"}), 400
+    else:
+        return jsonify({"result": False, "message": "unexpected diagnostic branch arguments"}), 400
+
+    template = {"promql": 'demo_value{bk_host_id="42"}', "entity_scoped": True, "recommended_step": "1m"}
+    matches = {"items": [{**fixture_metric, "entity_ref": "host:42", "templates": [template]}], "total": 1}
+    if branch == "table_filter":
+        matches.update({"table_id": "demo.table", "table_status": "partial", "truncated": True, "has_more": True})
+    return jsonify({"result": True, "data": {
+        "mode": "diagnostic",
+        "branch": branch,
+        "status": "partial" if branch == "table_filter" else "ok",
+        "entities": [{"entity_ref": "host:42", "selected": args.get("entity_ref") == "host:42"}],
+        "alert": {"alert_id": "fixture-alert", "analysis_window": {"window_page": args.get("window_page")}},
+        "probe_status": "not_probed",
+        "strategy_promqls": [{"promql": template["promql"]}],
+        "related_tables": [{"table_id": "demo.table"}],
+        "trigger_metrics": {"items": [fixture_metric], "total": 1},
+        group: matches,
+    }})
+
+
 def create_app(test_config: dict[str, Any] | None = None) -> Flask:
     app = Flask(__name__)
     if test_config:
@@ -417,6 +468,38 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
                     if args.get("id") == "missing-alert":
                         return jsonify({"result": False, "code": 3324002, "message": "synthetic alert not found"})
                     return jsonify({"result": True, "data": {"id": args["id"], "bk_biz_id": args["bk_biz_id"]}})
+            if active_scenario() == "MONITOR-016":
+                if tool_name == "find_index_sets":
+                    return jsonify({"result": False, "message": "fixture denied"}), 403
+                if tool_name == "find_log_collectors":
+                    page = args.get("page")
+                    if (
+                        request.method != "GET"
+                        or args.get("bk_biz_id") != "2"
+                        or args.get("keyword") != "demo"
+                        or args.get("page_size") != 1
+                        or page not in (1, 2)
+                    ):
+                        return jsonify({"result": False, "message": "unexpected collector search arguments"}), 400
+                    return jsonify({"result": True, "data": {
+                        "type": "log_collector", "status": "success", "total": 2, "page": page, "page_size": 1,
+                        "items": [{
+                            "type": "log_collector", "id": page, "name": f"demo {page}", "bk_biz_id": 2,
+                            "matched_by": "name",
+                            "next_tool": {"name": "get_log_collector",
+                                          "arguments": {"bk_biz_id": 2, "collector_config_id": page}},
+                        }],
+                        "has_more": page == 1,
+                        "continuation": {"bk_biz_id": 2, "keyword": "demo", "page": 2, "page_size": 1}
+                        if page == 1 else None,
+                    }})
+            if active_scenario() == "MONITOR-017":
+                if tool_name == "find_metrics" and request.method == "POST":
+                    return diagnostic_find_fixture(args)
+                if tool_name == "find_log_collectors" and request.method == "GET":
+                    if args != {"bk_biz_id": "2", "keyword": "demo", "page": 1, "page_size": 20}:
+                        return jsonify({"result": False, "message": "diagnostic arguments leaked to collectors"}), 400
+                    return jsonify({"result": False, "message": "fixture denied"}), 403
             if tool_name in ("find_relations", "find_relations_range"):
                 code = 400 if args.get("bk_biz_id") == "900008" else 200
                 items = [{"code": code, "target_list": []} for _ in args.get("query_list", [])]

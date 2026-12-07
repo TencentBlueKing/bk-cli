@@ -95,17 +95,23 @@ bk-cli monitor log search_logs \
   --query_string 'ERROR OR WARN' --since 15m --limit 20
 ```
 
-只知道关键词时，可以用 `find` 一次查业务空间、指标、索引集和 APM 应用。每类资源分别调用自己的接口和权限，某类无权或失败只写在该类结果的 `error` 里，不影响其他类；全部失败时命令按错误退出。空间结果已带好 `bk_biz_id`。
+只知道关键词时，可以用 `find` 一次查业务空间、指标、索引集、APM 应用和日志采集项。每类资源分别调用自己的接口和权限，某类无权或失败只写在该类结果的 `error` 里，不影响其他类；全部失败时命令按错误退出。空间结果已带好 `bk_biz_id`。不传关键词时，默认列出业务内的指标、索引集和 APM 应用。
 
 ```bash
 # 不知道业务 ID：按名称找空间
 bk-cli monitor find --type space --keyword '<业务名称关键词>'
 
-# 在业务内按关键词找全部资源类型；只要一类时加 --type metric|index_set|apm_application
+# 在业务内按关键词找全部资源类型
 bk-cli monitor find --bk_biz_id '<业务ID>' --keyword kafka
+
+# 只找日志索引集和日志采集项，也可重复使用 --type
+bk-cli monitor find --type index_set,log_collector --bk_biz_id '<业务ID>' --keyword kafka
+
+# 如果日志采集项的 has_more 为 true，使用 continuation 给出的页码和每页条数
+bk-cli monitor find --type log_collector --bk_biz_id '<业务ID>' --keyword kafka --page 2 --page_size 20
 ```
 
-出现多个候选时，应结合业务名称、数据来源和采集范围选择，不把列表第一项当作默认答案。已知正确标识时可以直接查询，不必每次重复发现资源。
+日志采集项只返回当前用户可查看的结果。需要详情时，将条目的 `next_tool.arguments` 交给 `bk-cli monitor collect get_log_collector`。出现多个候选时，应结合业务名称、数据来源和采集范围选择。已知正确标识时可以直接查询。
 
 ## 3. 典型排查场景
 
@@ -169,6 +175,18 @@ bk-cli monitor find --type metric --bk_biz_id '<业务ID>' --alert_id '<告警ID
 ```
 
 `--alert_id` 还需要告警查看权限。建议时间窗是告警开始前 30 分钟到告警结束；查询跨度仍不能超过 24 小时。
+
+排查告警时，可显式加 `--mode diagnostic`。只传告警 ID 会返回触发指标、策略 PromQL、候选实体和同实体的其他候选指标；传关键词时看 `keyword_matches`；传结果表 ID 后，即使同时传关键词，也只在该表内查，结果见 `table_metrics`。
+
+```bash
+bk-cli monitor find --type metric --mode diagnostic --bk_biz_id '<业务ID>' --alert_id '<告警ID>'
+bk-cli monitor find --type metric --mode diagnostic --bk_biz_id '<业务ID>' --alert_id '<告警ID>' --keyword 'kafka lag'
+bk-cli monitor find --type metric --mode diagnostic --bk_biz_id '<业务ID>' --alert_id '<告警ID>' --table_id '<表ID>'
+```
+
+告警包含多个实体时，从 `entities[].entity_ref` 选定实体再传 `--entity_ref`。时间窗见 `alert.analysis_window.segments`，需要继续翻页时，将 `next_window_page` 传给 `--window_page`。每组默认返回最多 5 个候选，可用 `--candidate_limit` 调到 20。候选的 `templates` 默认只返回最相关的一条，需要更多时加 `--include_all_templates`。
+
+诊断结果来自指标目录。用 `execute_range_query` 按分段时间窗执行选定模板，核对是否有数据点及序列是否属于选定实体。
 
 除 `find` 给出的模板外，CLI 不会根据表名自动生成或改写 PromQL。需要固定查询口径时，可由 SRE 在 V2 Profile 中维护具名查询；指标含义和计算方式仍需由业务确认。
 

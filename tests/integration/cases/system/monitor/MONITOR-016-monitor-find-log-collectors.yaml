@@ -1,0 +1,31 @@
+id: MONITOR-016
+name: Find readable log collectors with pagination and partial failure
+tags: [coverage-system_go, suite-integration]
+steps:
+  - name: init
+    command: [context, init, --bk_api_url_tmpl, '${MOCK_API_BASE_URL}/{gateway_name}']
+    expect: {exit_code: 0}
+  - name: login
+    command: [auth, login, --access_token, integration-token]
+    expect: {exit_code: 0}
+  - name: find a collector when index sets are denied
+    command: [monitor, find, --type, 'index_set,log_collector', --bk_biz_id, '2', --keyword, demo, --page_size, '1', --header, 'X-Mock-Scenario:MONITOR-016']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.results.0.type, equals: index_set}
+        - {path: data.results.0.error.code, equals: permission_denied}
+        - {path: data.results.1.tool, equals: find_log_collectors}
+        - {path: data.results.1.total, equals: 2}
+        - {path: data.results.1.items.0.next_tool.name, equals: get_log_collector}
+        - {path: data.results.1.items.0.next_tool.arguments.collector_config_id, equals: 1}
+        - {path: data.results.1.has_more, equals: true}
+        - {path: data.results.1.continuation.page, equals: 2}
+  - name: find the next collector page
+    command: [monitor, find, --type, log_collector, --bk_biz_id, '2', --keyword, demo, --page_size, '1', --page, '2', --header, 'X-Mock-Scenario:MONITOR-016']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.results.0.items.0.id, equals: 2}
+        - {path: data.results.0.page, equals: 2}
+        - {path: data.results.0.has_more, equals: false}

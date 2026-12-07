@@ -276,7 +276,7 @@
       "module": "metric",
       "category": "metrics",
       "name": "find_metrics",
-      "short": "Find metrics by keyword, result table or alert, with PromQL templates",
+      "short": "Find metrics by keyword, result table or alert, with PromQL templates and optional diagnosis",
       "capabilities": [
         "discovery"
       ],
@@ -295,6 +295,12 @@
           "description": "Business ID 业务ID"
         },
         {
+          "name": "candidate_limit",
+          "type": "integer",
+          "required": false,
+          "description": "Diagnostic candidates per group (default 5, max 20)"
+        },
+        {
           "name": "data_source_label",
           "type": "array",
           "items": "string",
@@ -308,10 +314,32 @@
           ]
         },
         {
+          "name": "entity_ref",
+          "type": "string",
+          "required": false,
+          "description": "Diagnostic entity_ref from entities[]; requires an alert"
+        },
+        {
+          "name": "include_all_templates",
+          "type": "boolean",
+          "required": false,
+          "description": "Return all diagnostic templates per candidate (default false)"
+        },
+        {
           "name": "keyword",
           "type": "string",
           "required": false,
           "description": "Keyword such as kafka, cpu or custom:table:metric 关键字，例如 kafka、cpu 或 custom:表:指标"
+        },
+        {
+          "name": "mode",
+          "type": "string",
+          "required": false,
+          "description": "Metric find mode; omit for legacy output",
+          "enum": [
+            "legacy",
+            "diagnostic"
+          ]
         },
         {
           "name": "page",
@@ -330,6 +358,12 @@
           "type": "string",
           "required": false,
           "description": "Result table ID, e.g. system.cpu_summary; may come from alert.related_tables 结果表 ID，可取自 alert.related_tables"
+        },
+        {
+          "name": "window_page",
+          "type": "integer",
+          "required": false,
+          "description": "Diagnostic alert analysis window page, starting from 1"
         }
       ],
       "permission": {
@@ -4063,6 +4097,71 @@
         "query_params": [
           "bk_biz_id",
           "index_set_id"
+        ],
+        "auth": {
+          "userVerifiedRequired": true,
+          "appVerifiedRequired": false,
+          "resourcePermissionRequired": true
+        }
+      }
+    },
+    {
+      "module": "collect",
+      "category": "log_collection",
+      "name": "find_log_collectors",
+      "short": "Find readable log collector configurations in a business by keyword",
+      "capabilities": [
+        "discovery"
+      ],
+      "prerequisites": [],
+      "params": [
+        {
+          "name": "bk_biz_id",
+          "type": "integer",
+          "required": true,
+          "description": "Business ID. 业务 ID。"
+        },
+        {
+          "name": "keyword",
+          "type": "string",
+          "required": true,
+          "description": "Search term, 1 to 128 characters. 搜索词，长度为 1 至 128 个字符。"
+        },
+        {
+          "name": "page",
+          "type": "integer",
+          "required": false,
+          "description": "Page number, starting from 1. 页码，从 1 开始。"
+        },
+        {
+          "name": "page_size",
+          "type": "integer",
+          "required": false,
+          "description": "Items per page, at most 100. 每页最多 100 项。"
+        }
+      ],
+      "permission": {
+        "mode": "mcp_then_native",
+        "mcp": {
+          "system_id": "bk_monitorv3",
+          "action_id": "using_log_collection_mcp",
+          "resource_type": "space"
+        },
+        "native": {
+          "system_id": "bk_monitorv3",
+          "action_id": "view_business_v2",
+          "resource_type": "space",
+          "resource_arg": "bk_biz_id"
+        }
+      },
+      "endpoint": {
+        "method": "GET",
+        "path": "/mcp/find_log_collectors/",
+        "query_params": [
+          "bk_biz_id",
+          "keyword",
+          "page",
+          "page_size"
         ],
         "auth": {
           "userVerifiedRequired": true,
