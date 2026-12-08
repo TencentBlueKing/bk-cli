@@ -23,12 +23,14 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 
 	json "github.com/goccy/go-json"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
 	systemtest "github.com/TencentBlueKing/bk-cli/cmd/system/testutil"
+	"github.com/TencentBlueKing/bk-cli/internal/config"
 	"github.com/TencentBlueKing/bk-cli/internal/output"
 )
 
@@ -311,4 +313,253 @@ var _ = Describe("monitor find", func() {
 		),
 		Entry("business types without business", "missing_arguments", "keyword", "kafka"),
 	)
+
+	Context("profile scoping and business alias checks", func() {
+		var dir, v1File, v2File string
+
+		BeforeEach(func() {
+			dir = GinkgoT().TempDir()
+			GinkgoT().Setenv("BK_CLI_CONFIG_DIR", dir)
+			GinkgoT().Setenv("BK_CLI_MONITOR_PROFILE_FILE", "")
+			v1File = filepath.Join(dir, "v1.yaml")
+			v2File = filepath.Join(dir, "v2.yaml")
+			Expect(os.WriteFile(v1File, []byte(testProfiles), 0o600)).To(Succeed())
+			Expect(os.WriteFile(v2File, []byte(testProfilesV2), 0o600)).To(Succeed())
+		})
+
+		It("rejects --bk-biz-id alias conflicts and accepts matching alias under V1 and V2 profiles", func() {
+			var called int
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				defer GinkgoRecover()
+				called++
+				body := readMonitorRequest(r)
+				Expect(body["bk_biz_id"]).To(Equal("100100"))
+				_, _ = w.Write([]byte(`{"result":true,"data":{"total":0,"metrics":[]}}`))
+			}))
+			DeferCleanup(server.Close)
+			Expect(systemtest.SetupTestContext(server.URL)).To(Succeed())
+			Expect(
+				config.CreateContext(
+					"cloud",
+					&config.Config{BkAPIURLTmpl: server.URL + "/{gateway_name}"},
+				),
+			).To(Succeed())
+			cred, err := os.ReadFile(config.CredentialsPath("default"))
+			Expect(err).NotTo(HaveOccurred())
+			Expect(os.WriteFile(config.CredentialsPath("cloud"), cred, 0o600)).To(Succeed())
+
+			// V1 conflict via --bk-biz-id alias must stop before any request.
+			cmd := newFindCmd(v2Deps(false))
+			setFlags(
+				cmd,
+				"type",
+				"metric",
+				"profile",
+				"worker",
+				"profile_file",
+				v1File,
+				"bk-biz-id",
+				"200200",
+			)
+			_, err = runProfileCommand(cmd)
+			Expect(err.(*output.CLIError).Code).To(Equal("profile_business_mismatch"))
+			Expect(called).To(Equal(0))
+
+			// V2 conflict via --bk-biz-id alias must stop before any request.
+			cmd = newFindCmd(v2Deps(false))
+			setFlags(
+				cmd,
+				"type", "metric",
+				"profile", "monitor-prod",
+				"component", "backend",
+				"binding", "traffic",
+				"profile_file", v2File,
+				"bk-biz-id", "200200",
+			)
+			_, err = runProfileCommand(cmd)
+			Expect(err.(*output.CLIError).Code).To(Equal("profile_business_mismatch"))
+			Expect(called).To(Equal(0))
+
+			// Matching --bk-biz-id succeeds without marking bk_biz_id as profile-applied.
+			cmd = newFindCmd(v2Deps(false))
+			setFlags(
+				cmd,
+				"type",
+				"metric",
+				"profile",
+				"worker",
+				"profile_file",
+				v1File,
+				"bk-biz-id",
+				"100100",
+			)
+			env, err := runProfileCommand(cmd)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(called).To(Equal(1))
+			Expect(env["profile"]).To(HaveKeyWithValue("applied_fields", BeEmpty()))
+
+			cmd = newFindCmd(v2Deps(false))
+			setFlags(
+				cmd,
+				"type", "metric",
+				"profile", "monitor-prod",
+				"component", "backend",
+				"binding", "traffic",
+				"profile_file", v2File,
+				"bk-biz-id", "100100",
+			)
+			env, err = runProfileCommand(cmd)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(called).To(Equal(2))
+			Expect(env["profile"]).To(HaveKeyWithValue("applied_fields", BeEmpty()))
+		})
+
+		DescribeTable(
+			"enforces V2 binding capability boundaries for monitor find",
+			func(code string, values ...string) {
+				cmd := newFindCmd(v2Deps(true))
+				args := append([]string{"profile", "monitor-prod", "profile_file", v2File}, values...)
+				setFlags(cmd, args...)
+				_, err := runProfileCommand(cmd)
+				Expect(err.(*output.CLIError).Code).To(Equal(code))
+			},
+			Entry(
+				"metric type with log binding",
+				"profile_binding_mismatch",
+				"component", "backend", "binding", "log", "type", "metric",
+			),
+			Entry(
+				"metric type not bound on worker",
+				"profile_binding_missing",
+				"component", "worker", "type", "metric",
+			),
+			Entry(
+				"metric type ambiguous across multiple metric bindings",
+				"needs_binding",
+				"component", "backend", "type", "metric",
+			),
+			Entry(
+				"multi-type find with explicit binding",
+				"profile_binding_mismatch",
+				"component", "backend", "binding", "log", "type", "metric,index_set",
+			),
+			Entry(
+				"multi-type find without binding",
+				"profile_binding_mismatch",
+				"component", "backend", "type", "metric,index_set",
+			),
+			Entry(
+				"explicit --type all under V2 profile",
+				"profile_binding_mismatch",
+				"component", "backend", "binding", "log", "type", "all",
+			),
+			Entry(
+				"non-find module binding without --type",
+				"profile_binding_mismatch",
+				"component", "backend", "binding", "policy",
+			),
+			Entry(
+				"omitted --type and --binding on multi-binding component",
+				"needs_binding",
+				"component", "backend",
+			),
+		)
+
+		It("routes V2 find requests to each binding's heterogeneous source and scopes omitted --type", func() {
+			type hit struct {
+				server string
+				tool   string
+				biz    string
+			}
+			var hits []hit
+			handler := func(label string) http.HandlerFunc {
+				return func(w http.ResponseWriter, r *http.Request) {
+					defer GinkgoRecover()
+					tool := facade(r.URL.Path)
+					biz := r.URL.Query().Get("bk_biz_id")
+					if body := readMonitorRequest(r); biz == "" && body["bk_biz_id"] != nil {
+						biz = jsonText(body["bk_biz_id"])
+					}
+					hits = append(hits, hit{server: label, tool: tool, biz: biz})
+					switch tool {
+					case "find_metrics":
+						_, _ = w.Write(
+							[]byte(`{"result":true,"data":{"total":0,"metrics":[]}}`),
+						)
+					default:
+						_, _ = w.Write([]byte(`{"result":true,"data":{"total":0,"items":[]}}`))
+					}
+				}
+			}
+			logsServer := httptest.NewServer(handler("logs"))
+			tracesServer := httptest.NewServer(handler("traces"))
+			DeferCleanup(logsServer.Close)
+			DeferCleanup(tracesServer.Close)
+			Expect(systemtest.SetupTestContext(logsServer.URL)).To(Succeed())
+			Expect(
+				config.CreateContext(
+					"cloud",
+					&config.Config{BkAPIURLTmpl: tracesServer.URL + "/{gateway_name}"},
+				),
+			).To(Succeed())
+			cred, err := os.ReadFile(config.CredentialsPath("default"))
+			Expect(err).NotTo(HaveOccurred())
+			Expect(os.WriteFile(config.CredentialsPath("cloud"), cred, 0o600)).To(Succeed())
+
+			// 1. Explicit metric binding routes to traces source (cloud / 100100).
+			cmd := newFindCmd(v2Deps(false))
+			setFlags(
+				cmd,
+				"profile", "monitor-prod", "profile_file", v2File,
+				"component", "backend", "binding", "traffic", "type", "metric",
+			)
+			env, err := runProfileCommand(cmd)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(env["profile"]).To(HaveKeyWithValue("module", "metric"))
+			Expect(env["profile"]).To(HaveKeyWithValue("context", "cloud"))
+			Expect(hits).To(Equal([]hit{{server: "traces", tool: "find_metrics", biz: "100100"}}))
+
+			// 2. Auto-selected single log binding routes index_set to logs source (default / 200200).
+			hits = nil
+			cmd = newFindCmd(v2Deps(false))
+			setFlags(
+				cmd,
+				"profile", "monitor-prod", "profile_file", v2File,
+				"component", "backend", "type", "index_set",
+			)
+			env, err = runProfileCommand(cmd)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(env["profile"]).To(HaveKeyWithValue("module", "log"))
+			Expect(env["profile"]).To(HaveKeyWithValue("context", "default"))
+			Expect(hits).To(Equal([]hit{{server: "logs", tool: "find_index_sets", biz: "200200"}}))
+
+			// 3. Omitting --type with --binding log stays on index_set and never queries metrics/apm on
+			// logs source.
+			hits = nil
+			cmd = newFindCmd(v2Deps(false))
+			setFlags(
+				cmd,
+				"profile", "monitor-prod", "profile_file", v2File,
+				"component", "backend", "binding", "log", "keyword", "kafka",
+			)
+			env, err = runProfileCommand(cmd)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(env["profile"]).To(HaveKeyWithValue("module", "log"))
+			Expect(hits).To(Equal([]hit{{server: "logs", tool: "find_index_sets", biz: "200200"}}))
+
+			// 4. Auto-selected single apm binding routes apm_application to traces source (cloud / 100100).
+			hits = nil
+			cmd = newFindCmd(v2Deps(false))
+			setFlags(
+				cmd,
+				"profile", "monitor-prod", "profile_file", v2File,
+				"component", "backend", "type", "apm_application",
+			)
+			env, err = runProfileCommand(cmd)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(env["profile"]).To(HaveKeyWithValue("module", "apm"))
+			Expect(env["profile"]).To(HaveKeyWithValue("context", "cloud"))
+			Expect(hits).To(Equal([]hit{{server: "traces", tool: "find_apm_applications", biz: "100100"}}))
+		})
+	})
 })

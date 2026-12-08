@@ -193,8 +193,24 @@ func (o findOptions) validateDiagnostic(cmd *cobra.Command, types []string) erro
 }
 
 func (o findOptions) selectedTypes() ([]string, error) {
+	types, err := parseExplicitFindTypes(o.kinds)
+	if err != nil {
+		return nil, err
+	}
+	if len(types) == 0 || types[0] == "all" {
+		types = types[:0]
+		for _, source := range findSources {
+			if o.keyword != "" || (source.Type != "space" && source.Type != "log_collector") {
+				types = append(types, source.Type)
+			}
+		}
+	}
+	return types, nil
+}
+
+func parseExplicitFindTypes(rawKinds []string) ([]string, error) {
 	var types []string
-	for _, value := range o.kinds {
+	for _, value := range rawKinds {
 		for raw := range strings.SplitSeq(value, ",") {
 			kind := strings.TrimSpace(raw)
 			if kind != "all" && findTool(kind) == "" {
@@ -211,15 +227,47 @@ func (o findOptions) selectedTypes() ([]string, error) {
 	if len(types) > 1 && slices.Contains(types, "all") {
 		return nil, monitorapi.InputError("invalid_type", "--type all 需要单独使用。")
 	}
-	if len(types) == 0 || types[0] == "all" {
-		types = types[:0]
-		for _, source := range findSources {
-			if o.keyword != "" || (source.Type != "space" && source.Type != "log_collector") {
-				types = append(types, source.Type)
-			}
+	return types, nil
+}
+
+func findTypeModule(kind string) string {
+	if tool := findTool(kind); tool != "" {
+		if item, ok := toolsByName[tool]; ok {
+			return item.Module
 		}
 	}
-	return types, nil
+	return ""
+}
+
+func findTypeForModule(module string) string {
+	for _, source := range findSources {
+		if item, ok := toolsByName[source.Tool]; ok && item.Module == module {
+			return source.Type
+		}
+	}
+	return ""
+}
+
+func requestedFindProfileModule(cmd *cobra.Command) (string, string, error) {
+	if cmd.Name() != "find" {
+		return "", "", nil
+	}
+	rawKinds, _ := cmd.Flags().GetStringArray("type")
+	types, err := parseExplicitFindTypes(rawKinds)
+	if err != nil {
+		return "", "", err
+	}
+	if len(types) == 0 {
+		return "", "", nil
+	}
+	if len(types) > 1 || types[0] == "all" {
+		return "", "", monitorapi.InputError(
+			"profile_binding_mismatch",
+			"V2 Profile 每次只能绑定单个能力来源，不能使用 --type all 或跨模块的多类型；请指定单个 --type，或省略 --type 并用 --binding 选择。",
+		)
+	}
+	kind := types[0]
+	return findTypeModule(kind), findTool(kind), nil
 }
 
 func (o findOptions) args(kind string) map[string]any {
