@@ -192,6 +192,45 @@ var _ = Describe("Request.Build", func() {
 		Expect(req.URL.Query().Get("size")).To(Equal("10"))
 	})
 
+	It("expands declared repeated query keys from ParamsJSON while preserving other array params", func() {
+		r := &api.Request{
+			Method:            "GET",
+			URL:               "https://example.com/api?empty=stale",
+			ParamsJSON:        `{"log_access_type":["linux","bkdata"],"ids":[1,9007199254740993,true],"raw_list":["a","b"],"empty":[],"scalar":"ok"}`,
+			RepeatedQueryKeys: []string{"log_access_type", "ids", "empty", "scalar", "missing", ""},
+		}
+
+		req, err := r.Build()
+		Expect(err).NotTo(HaveOccurred())
+		Expect(req.URL.Query()["log_access_type"]).To(Equal([]string{"linux", "bkdata"}))
+		Expect(req.URL.Query()["ids"]).To(Equal([]string{"1", "9007199254740993", "true"}))
+		Expect(req.URL.Query()["raw_list"]).To(Equal([]string{`["a","b"]`}))
+		Expect(req.URL.Query()).NotTo(HaveKey("empty"))
+		Expect(req.URL.Query()["scalar"]).To(Equal([]string{"ok"}))
+
+		dryRun := api.BuildDryRunEnvelope(r)
+		Expect(dryRun.Request.Params).To(HaveKeyWithValue("log_access_type", []any{"linux", "bkdata"}))
+		Expect(dryRun.Request.Params).To(HaveKeyWithValue("raw_list", []any{"a", "b"}))
+	})
+
+	DescribeTable("rejects non-scalar elements in repeated query arrays",
+		func(paramsJSON, expectedErr string) {
+			r := &api.Request{
+				Method:            "GET",
+				URL:               "https://example.com/api",
+				ParamsJSON:        paramsJSON,
+				RepeatedQueryKeys: []string{"items"},
+			}
+
+			_, err := r.Build()
+			Expect(err).To(HaveOccurred())
+			Expect(err.Error()).To(ContainSubstring(expectedErr))
+		},
+		Entry("object element", `{"items":[{"k":"v"}]}`, "scalar elements"),
+		Entry("nested array element", `{"items":[["a"]]}`, "scalar elements"),
+		Entry("null element", `{"items":["a",null]}`, "null"),
+	)
+
 	It("rejects URLs without an http or https scheme", func() {
 		r := &api.Request{
 			Method: "GET",
