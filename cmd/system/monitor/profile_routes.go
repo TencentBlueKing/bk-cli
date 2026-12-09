@@ -33,25 +33,28 @@ func profileInspection(cmd *cobra.Command) bool {
 		(cmd.Name() == "check" && cmd.Flags().Lookup("tool") == nil)
 }
 
-func requestedProfileModule(cmd *cobra.Command) (string, string) {
+func requestedProfileModule(cmd *cobra.Command) (string, string, error) {
+	if cmd.Name() == "find" {
+		return requestedFindProfileModule(cmd)
+	}
 	if item, ok := toolsByName[cmd.Name()]; ok {
-		return item.Module, item.Name
+		return item.Module, item.Name, nil
 	}
 	if name, _ := cmd.Flags().GetString("tool"); name != "" {
 		if item, ok := toolsByName[name]; ok {
-			return item.Module, name
+			return item.Module, name, nil
 		}
 	}
 	for _, flag := range []string{"module", "category"} {
 		if value, _ := cmd.Flags().GetString(flag); value != "" {
 			for _, m := range modules {
 				if m.Name == value || m.Category == value {
-					return m.Name, ""
+					return m.Name, "", nil
 				}
 			}
 		}
 	}
-	return "", ""
+	return "", "", nil
 }
 
 func selectV2Profile(cmd *cobra.Command, p *selectedProfile) error {
@@ -74,17 +77,15 @@ func selectV2Profile(cmd *cobra.Command, p *selectedProfile) error {
 		return monitorapi.InputError("component_not_found", "Profile 中不存在该 component。")
 	}
 	p.Component = component
-	module, toolName := requestedProfileModule(cmd)
+	module, toolName, err := requestedProfileModule(cmd)
+	if err != nil {
+		return err
+	}
 	if binding == "" {
 		if profileInspection(cmd) {
 			return nil
 		}
-		candidates := []string{}
-		for _, name := range sortedKeys(c.Bindings) {
-			if module == "" || c.Bindings[name].Module == module {
-				candidates = append(candidates, name)
-			}
-		}
+		candidates := v2BindingCandidates(cmd, c.Bindings, module)
 		if len(candidates) == 0 {
 			return monitorapi.InputError("profile_binding_missing", "该组件没有此 module 的绑定；不会回退到其他组件或当前默认环境。")
 		}
@@ -103,6 +104,9 @@ func selectV2Profile(cmd *cobra.Command, p *selectedProfile) error {
 	if module != "" && module != b.Module {
 		return monitorapi.InputError("profile_binding_mismatch", "binding.module 与当前命令不一致；不会切换到其他能力。")
 	}
+	if err := scopeV2FindBinding(cmd, b.Module); err != nil {
+		return err
+	}
 	if err := activateBinding(p, component, binding, toolName); err != nil {
 		return err
 	}
@@ -117,6 +121,35 @@ func selectV2Profile(cmd *cobra.Command, p *selectedProfile) error {
 				return err
 			}
 		}
+	}
+	return nil
+}
+
+func v2BindingCandidates(cmd *cobra.Command, bindings map[string]profileBinding, module string) []string {
+	candidates := []string{}
+	for _, name := range sortedKeys(bindings) {
+		b := bindings[name]
+		if module != "" && b.Module != module {
+			continue
+		}
+		if cmd.Name() == "find" && findTypeForModule(b.Module) == "" {
+			continue
+		}
+		candidates = append(candidates, name)
+	}
+	return candidates
+}
+
+func scopeV2FindBinding(cmd *cobra.Command, module string) error {
+	if cmd.Name() != "find" {
+		return nil
+	}
+	findType := findTypeForModule(module)
+	if findType == "" {
+		return monitorapi.InputError("profile_binding_mismatch", "binding.module 与当前命令不一致；不会切换到其他能力。")
+	}
+	if flag := cmd.Flags().Lookup("type"); flag != nil && !flag.Changed {
+		return flag.Value.Set(findType)
 	}
 	return nil
 }
@@ -147,10 +180,16 @@ func bindProfileRuntime(cmd *cobra.Command, deps systemcmd.BuildDeps, p *selecte
 		)
 	}
 	if flag := cmd.Flags().Lookup("bk_biz_id"); flag != nil {
-		if flag.Changed && flag.Value.String() != p.Profile.BizID {
+		alias := cmd.Flags().Lookup("bk-biz-id")
+		changed := flag.Changed || (alias != nil && alias.Changed)
+		value := flag.Value.String()
+		if !flag.Changed && alias != nil && alias.Changed {
+			value = alias.Value.String()
+		}
+		if changed && value != p.Profile.BizID {
 			return deps, monitorapi.InputError("profile_business_mismatch", "--bk_biz_id 与所选绑定的数据来源业务不一致。")
 		}
-		if !flag.Changed {
+		if !changed {
 			if err := flag.Value.Set(p.Profile.BizID); err != nil {
 				return deps, err
 			}

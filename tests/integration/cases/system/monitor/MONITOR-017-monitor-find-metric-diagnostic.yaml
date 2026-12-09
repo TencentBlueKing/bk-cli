@@ -1,0 +1,66 @@
+id: MONITOR-017
+name: Run metric diagnostic branches and preserve legacy search
+tags: [coverage-system_go, suite-integration]
+steps:
+  - name: init
+    command: [context, init, --bk_api_url_tmpl, '${MOCK_API_BASE_URL}/{gateway_name}']
+    expect: {exit_code: 0}
+  - name: login
+    command: [auth, login, --access_token, integration-token]
+    expect: {exit_code: 0}
+  - name: call the legacy API without new arguments
+    command: [monitor, find, --type, metric, --bk_biz_id, '2', --mode, legacy, --keyword, demo, --header, 'X-Mock-Scenario:MONITOR-017']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.results.0.total, equals: 1}
+        - {path: data.results.0.items.0.metric_field, equals: value}
+  - name: diagnose an alert and select a fault window page
+    command:
+      - monitor
+      - find
+      - --type
+      - metric
+      - --bk_biz_id
+      - '2'
+      - --mode
+      - diagnostic
+      - --alert_id
+      - fixture-alert
+      - --entity-ref
+      - 'host:42'
+      - --candidate_limit
+      - '2'
+      - --window_page
+      - '2'
+      - --include_all_templates
+      - --header
+      - 'X-Mock-Scenario:MONITOR-017'
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.results.0.branch, equals: alert_only}
+        - {path: data.results.0.alert.analysis_window.window_page, equals: 2}
+        - {path: data.results.0.entities.0.selected, equals: true}
+        - {path: data.results.0.trigger_metrics.items.0.metric_field, equals: value}
+        - {path: data.results.0.strategy_promqls.0.promql, equals: 'demo_value{bk_host_id="42"}'}
+        - {path: data.results.0.alert_object_metrics.items.0.templates.0.promql, equals: 'demo_value{bk_host_id="42"}'}
+        - {path: data.results.0.probe_status, equals: not_probed}
+  - name: preserve keyword matches when log collector search fails
+    command: [monitor, find, --type, 'metric,log_collector', --bk_biz_id, '2', --mode, diagnostic, --alert_id, fixture-alert, --keyword, demo, --header, 'X-Mock-Scenario:MONITOR-017']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.results.0.branch, equals: keyword_search}
+        - {path: data.results.0.keyword_matches.items.0.templates.0.entity_scoped, equals: true}
+        - {path: data.results.1.error.code, equals: permission_denied}
+  - name: use the table branch with an alert and keyword
+    command: [monitor, find, --type, metric, --bk_biz_id, '2', --mode, diagnostic, --alert_id, fixture-alert, --table_id, demo.table, --keyword, demo, --data_source_label, custom, --header, 'X-Mock-Scenario:MONITOR-017']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.results.0.branch, equals: table_filter}
+        - {path: data.results.0.status, equals: partial}
+        - {path: data.results.0.related_tables.0.table_id, equals: demo.table}
+        - {path: data.results.0.table_metrics.truncated, equals: true}
+        - {path: data.results.0.table_metrics.items.0.templates.0.recommended_step, equals: 1m}

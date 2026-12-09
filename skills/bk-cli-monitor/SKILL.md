@@ -95,7 +95,23 @@ bk-cli monitor log search_logs \
   --query_string 'ERROR OR WARN' --since 15m --limit 20
 ```
 
-出现多个候选时，应结合业务名称、数据来源和采集范围选择，不把列表第一项当作默认答案。已知正确标识时可以直接查询，不必每次重复发现资源。
+只知道关键词时，可以用 `find` 一次查业务空间、指标、索引集、APM 应用和日志采集项。每类资源分别调用自己的接口和权限，某类无权或失败只写在该类结果的 `error` 里，不影响其他类；全部失败时命令按错误退出。空间结果已带好 `bk_biz_id`。不传关键词时，默认列出业务内的指标、索引集和 APM 应用。
+
+```bash
+# 不知道业务 ID：按名称找空间
+bk-cli monitor find --type space --keyword '<业务名称关键词>'
+
+# 在业务内按关键词找全部资源类型
+bk-cli monitor find --bk_biz_id '<业务ID>' --keyword kafka
+
+# 只找日志索引集和日志采集项，也可重复使用 --type
+bk-cli monitor find --type index_set,log_collector --bk_biz_id '<业务ID>' --keyword kafka
+
+# 如果日志采集项的 has_more 为 true，使用 continuation 给出的页码和每页条数
+bk-cli monitor find --type log_collector --bk_biz_id '<业务ID>' --keyword kafka --page 2 --page_size 20
+```
+
+日志采集项只返回当前用户可查看的结果。需要详情时，将条目的 `next_tool.arguments` 交给 `bk-cli monitor collect get_log_collector`。出现多个候选时，应结合业务名称、数据来源和采集范围选择。已知正确标识时可以直接查询。
 
 ## 3. 典型排查场景
 
@@ -148,7 +164,31 @@ bk-cli monitor metric execute_range_query \
   --bk_biz_id '<业务ID>' --promql '<PromQL表达式>' --since 1h --step 1m
 ```
 
-CLI 不会根据表名自动生成或改写 PromQL。需要固定查询口径时，可由 SRE 在 V2 Profile 中维护具名查询；指标含义和计算方式仍需由业务确认。
+不知道指标在哪张表时，用 `find --type metric` 按关键词、结果表或告警查找。结果里的 `promql_metric` 是 PromQL 指标名，`promql_templates` 是服务端按指标类型给出的常用写法（瞬时值取均值、最大值和 Top 10；计数器取速率和增量；直方图取 P99/P95），可直接交给 `execute_range_query`。指标类型由指标名后缀推断，口径仍以业务定义为准。
+
+```bash
+# 从告警出发：返回告警自身指标、related_tables、按告警维度生成的标签过滤和建议时间窗
+bk-cli monitor find --type metric --bk_biz_id '<业务ID>' --alert_id '<告警ID>'
+
+# 看告警相关表里的其他指标；模板会带上告警维度过滤
+bk-cli monitor find --type metric --bk_biz_id '<业务ID>' --alert_id '<告警ID>' --table_id '<related_tables 中的表>'
+```
+
+`--alert_id` 还需要告警查看权限。建议时间窗是告警开始前 30 分钟到告警结束；查询跨度仍不能超过 24 小时。
+
+排查告警时，可显式加 `--mode diagnostic`。只传告警 ID 会返回触发指标、策略 PromQL、候选实体和同实体的其他候选指标；传关键词时看 `keyword_matches`；传结果表 ID 后，即使同时传关键词，也只在该表内查，结果见 `table_metrics`。
+
+```bash
+bk-cli monitor find --type metric --mode diagnostic --bk_biz_id '<业务ID>' --alert_id '<告警ID>'
+bk-cli monitor find --type metric --mode diagnostic --bk_biz_id '<业务ID>' --alert_id '<告警ID>' --keyword 'kafka lag'
+bk-cli monitor find --type metric --mode diagnostic --bk_biz_id '<业务ID>' --alert_id '<告警ID>' --table_id '<表ID>'
+```
+
+告警包含多个实体时，从 `entities[].entity_ref` 选定实体再传 `--entity_ref`。时间窗见 `alert.analysis_window.segments`，需要继续翻页时，将 `next_window_page` 传给 `--window_page`。每组默认返回最多 5 个候选，可用 `--candidate_limit` 调到 20。候选的 `templates` 默认只返回最相关的一条，需要更多时加 `--include_all_templates`。
+
+诊断结果来自指标目录。用 `execute_range_query` 按分段时间窗执行选定模板，核对是否有数据点及序列是否属于选定实体。
+
+除 `find` 给出的模板外，CLI 不会根据表名自动生成或改写 PromQL。需要固定查询口径时，可由 SRE 在 V2 Profile 中维护具名查询；指标含义和计算方式仍需由业务确认。
 
 ### 3.3 告警：从告警详情继续查关联日志
 
@@ -219,23 +259,23 @@ bk-cli monitor log search_logs \
 
 ## 5. 能力范围与命令发现
 
-当前提供 **11 个业务模块、65 个只读工具**。下表是命令覆盖范围，不表示每个工具在所有部署中都可用；实际可用性还取决于服务版本、数据接入和当前用户权限。
+当前提供 **11 个业务模块、69 个只读工具**。下表是命令覆盖范围，不表示每个工具在所有部署中都可用；实际可用性还取决于服务版本、数据接入和当前用户权限。
 
 | 模块 | 工具数 | 可以查询什么 |
 | --- | ---: | --- |
-| `log` | 9 | 日志场景、索引集、字段、日志、上下文及聚类结果 |
-| `metric` | 4 | 指标组、字段、PromQL 和 SQL 查询 |
+| `log` | 10 | 日志场景、索引集（含关键词查找）、字段、日志、上下文及聚类结果 |
+| `metric` | 5 | 指标查找与 PromQL 模板、指标组、字段、PromQL 和 SQL 查询 |
 | `alert` | 12 | 告警、详情、事件和关联观测数据 |
-| `apm` | 11 | APM 应用、服务、Span、Trace 和性能剖析 |
+| `apm` | 12 | APM 应用（含关键词查找）、服务、Span、Trace 和性能剖析 |
 | `event` | 3 | 自定义事件和日志关键字事件 |
 | `relation` | 2 | 资源关系的即时和时间段查询 |
 | `space` | 2 | 业务空间和集群目录 |
 | `dashboard` | 2 | 仪表盘目录及详情 |
 | `alarm` | 8 | 告警策略、屏蔽、通知组及处理套餐配置，只读查看 |
-| `collect` | 8 | 日志采集、索引集分组及清洗预览，只读查看 |
+| `collect` | 9 | 日志采集、索引集分组及清洗预览，只读查看 |
 | `extract` | 4 | 日志提取范围及任务状态，不发起提取或下载 |
 
-另外提供 `tools`、`permission`、`profile` 和 `status` 辅助命令，不计入上述 65 个工具。
+另外提供 `find`、`tools`、`permission`、`profile` 和 `status` 辅助命令，不计入上述 69 个工具。
 
 不知道用哪个工具，或不确定参数时：
 

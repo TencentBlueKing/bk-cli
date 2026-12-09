@@ -55,7 +55,7 @@ var _ = Describe("monitor command tree", func() {
 
 	It("exposes every reviewed read-only tool in exactly one module", func() {
 		Expect(catalogErr).NotTo(HaveOccurred())
-		Expect(catalogData.Tools).To(HaveLen(65))
+		Expect(catalogData.Tools).To(HaveLen(69))
 		seen := map[string]bool{}
 		for _, item := range catalogData.Tools {
 			Expect(seen).NotTo(HaveKey(item.Name))
