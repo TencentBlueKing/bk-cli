@@ -188,7 +188,9 @@ func v2SourceRuntime(
 	remote, _ := monitorapi.Map(reply.Data)["catalog_version"].(string)
 	row["status"], row["authentication"], row["request_id"] = "pass", "verified", reply.RequestID
 	row["catalog_local"], row["catalog_remote"] = catalogData.Version, remote
-	if remote != catalogData.Version {
+	catalogStatus, meaning := catalogDiagnostic(remote)
+	row["catalog_status"], row["catalog_meaning"] = catalogStatus, meaning
+	if catalogStatus == "warn" {
 		row["status"] = "warn"
 	}
 	return bound, row, 0

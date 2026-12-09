@@ -574,6 +574,7 @@ var _ = Describe("requestexec", func() {
 				Expect(r.Method).To(Equal(http.MethodPost))
 				Expect(r.URL.Path).To(Equal("/bk-apigateway/prod/api/v1/demo/"))
 				Expect(r.URL.Query().Get("page")).To(Equal("1"))
+				Expect(r.URL.Query()["tag"]).To(Equal([]string{"alpha", "beta"}))
 				Expect(r.Header.Get("X-Bk-Tenant-Id")).To(Equal("tenant-from-context"))
 				Expect(
 					r.Header.Get("X-Bkapi-Authorization"),
@@ -594,12 +595,13 @@ var _ = Describe("requestexec", func() {
 			Expect(err).NotTo(HaveOccurred())
 
 			result, err := ExecuteRequest(runtime, RequestSpec{
-				GatewayName: "bk-apigateway",
-				Method:      http.MethodPost,
-				Path:        "/api/v1/demo/",
-				ParamsJSON:  `{"page":1}`,
-				BodyJSON:    `{"name":"demo"}`,
-				Headers:     []string{"X-Custom:true"},
+				GatewayName:       "bk-apigateway",
+				Method:            http.MethodPost,
+				Path:              "/api/v1/demo/",
+				ParamsJSON:        `{"page":1,"tag":["alpha","beta"]}`,
+				RepeatedQueryKeys: []string{"tag"},
+				BodyJSON:          `{"name":"demo"}`,
+				Headers:           []string{"X-Custom:true"},
 				AuthConfig: &api.AuthRequirements{
 					AppVerifiedRequired: true,
 				},

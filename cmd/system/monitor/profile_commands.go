@@ -269,6 +269,9 @@ func diagnosticFailure(name string, err error) (map[string]any, int) {
 		if len(decision.AnyOf) > 0 {
 			row["any_of_permissions"] = decision.AnyOf
 		}
+		if len(decision.AllOf) > 0 {
+			row["all_of_permissions"] = decision.AllOf
+		}
 		return row, decision.ExitCode
 	}
 	var cli *output.CLIError

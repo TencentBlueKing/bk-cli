@@ -273,7 +273,9 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
                     "data": {
                         "tools": [
                             {
-                                "name": payload.get("tool_name") or "list_alerts",
+                                "name": payload.get("tool_name") or (
+                                    "list_log_collectors" if active_scenario() == "MONITOR-014" else "list_alerts"
+                                ),
                                 "risk": "query",
                                 "requires_confirmation": False,
                                 "permission_state": "missing",
@@ -287,6 +289,11 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
             if (request_body() or {}).get("tool_name") == "execute_sql_query":
                 return jsonify({"result": True, "data": {"catalog_version": "integration", "permission": {
                     "action_id": "using_metrics_mcp", "resource_type": "space", "resource_arg": "bk_biz_id"
+                }}})
+            if active_scenario() == "MONITOR-014" and (request_body() or {}).get("tool_name") == "list_log_collectors":
+                return jsonify({"result": True, "data": {"permission": {
+                    "action_id": "using_log_collection_mcp", "additional_action_ids": ["view_business_v2"],
+                    "resource_type": "space", "resource_arg": "bk_biz_id",
                 }}})
             return jsonify(
                 {
@@ -312,6 +319,26 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
                     "tool_name": tool_name, "authorized": True, "action_id": "using_metrics_mcp",
                     "resource": {"bk_biz_id": "100100"}
                 }]}})
+            if active_scenario() == "MONITOR-014":
+                fixture = {
+                    "execute_sql_query": ["using_metrics_mcp"],
+                    "list_log_collectors": ["using_log_collection_mcp", "view_business_v2"],
+                }
+                actions = fixture[tool_name]
+                resource = {"bk_biz_id": payload["bk_biz_id"]}
+                scope = {"tool_name": tool_name, "authorized": False, "action_id": actions[0], "resource": resource}
+                if len(actions) > 1:
+                    scope["additional_action_ids"] = actions[1:]
+                missing = [
+                    {"action_id": action, "resource": resource, "apply_url": f"https://iam.example.com/apply/{action}"}
+                    for action in actions
+                ]
+                if len(actions) > 1:
+                    for item in missing:
+                        item.update(tool_name=tool_name, authorized=False)
+                return jsonify({"result": True, "data": {
+                    "authorized": False, "scopes": [scope], "missing_permissions": missing,
+                }})
             # Two synthetic V2 evidence sources for MONITOR-009.
             if payload.get("bk_biz_id") in ("10007", "10008"):
                 return jsonify({"result": True, "data": {"authorized": True, "scopes": [{"tool_name": tool_name, "state": "granted"}]}})

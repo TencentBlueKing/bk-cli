@@ -35,7 +35,9 @@ func permissionHint(contextName, action, name, biz string, values map[string]any
 	}
 	command := "bk-cli monitor permission " + action + " --bk_biz_id " + bizArg + " --tool " + name
 	resource := map[string]any{}
-	for _, key := range []string{"index_set_id", "target_type", "app_name", "service_name", "dashboard_uid"} {
+	for _, key := range []string{
+		"index_set_id", "target_type", "table_id", "table", "id", "alert_id", "app_name", "service_name", "dashboard_uid",
+	} {
 		if value, exists := values[key]; exists {
 			switch value.(type) {
 			case string, int, int64, json.Number:

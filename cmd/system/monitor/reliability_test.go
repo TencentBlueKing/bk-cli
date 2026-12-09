@@ -80,7 +80,7 @@ var _ = Describe("monitor reliability boundaries", func() {
 				}
 				setFlags(cmd, p.Name, value)
 			}
-			if item.Name == "search_logs" {
+			if item.Name == "search_logs" || item.Name == "analyze_field" {
 				setFlags(cmd, "index_set_id", "101003")
 			}
 			if window {

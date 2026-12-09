@@ -26,6 +26,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"sort"
 	"strings"
 	"time"
@@ -278,40 +279,105 @@ func sortedHeaderKeys(header http.Header) []string {
 
 // AddQueryParams adds JSON-parsed params as URL query parameters.
 func AddQueryParams(req *http.Request, paramsJSON string) error {
+	return addQueryParams(req, paramsJSON, nil)
+}
+
+func addQueryParams(req *http.Request, paramsJSON string, repeatedKeys []string) error {
 	if paramsJSON == "" {
 		return nil
 	}
 
-	params, err := parseQueryValues(paramsJSON)
+	params, err := parseQueryValues(paramsJSON, repeatedKeys)
 	if err != nil {
 		return fmt.Errorf("invalid --query JSON: %w", err)
 	}
 
 	q := req.URL.Query()
-	for k, v := range params {
-		q.Set(k, v)
+	for k, values := range params {
+		if len(values) == 0 {
+			q.Del(k)
+			continue
+		}
+		q[k] = values
 	}
 	req.URL.RawQuery = q.Encode()
 
 	return nil
 }
 
-func parseQueryValues(paramsJSON string) (map[string]string, error) {
+func parseQueryValues(paramsJSON string, repeatedKeys []string) (url.Values, error) {
 	var rawParams map[string]json.RawMessage
 	if err := json.Unmarshal([]byte(paramsJSON), &rawParams); err != nil {
 		return nil, err
 	}
 
-	params := make(map[string]string, len(rawParams))
+	repeated := make(map[string]struct{}, len(repeatedKeys))
+	for _, key := range repeatedKeys {
+		if key != "" {
+			repeated[key] = struct{}{}
+		}
+	}
+
+	params := make(url.Values, len(rawParams))
 	for key, raw := range rawParams {
+		if _, expand := repeated[key]; expand {
+			values, expanded, err := stringifyRepeatedQueryArray(raw)
+			if err != nil {
+				return nil, fmt.Errorf("invalid query value for %q: %w", key, err)
+			}
+			if expanded {
+				params[key] = values
+				continue
+			}
+		}
+
 		value, err := stringifyQueryValue(raw)
 		if err != nil {
 			return nil, fmt.Errorf("invalid query value for %q: %w", key, err)
 		}
-		params[key] = value
+		params[key] = []string{value}
 	}
 
 	return params, nil
+}
+
+func stringifyRepeatedQueryArray(raw json.RawMessage) ([]string, bool, error) {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || trimmed[0] != '[' {
+		return nil, false, nil
+	}
+
+	var items []json.RawMessage
+	if err := json.Unmarshal(trimmed, &items); err != nil {
+		return nil, false, err
+	}
+
+	values := make([]string, 0, len(items))
+	for _, item := range items {
+		value, err := stringifyRepeatedScalarValue(item)
+		if err != nil {
+			return nil, false, err
+		}
+		values = append(values, value)
+	}
+
+	return values, true, nil
+}
+
+func stringifyRepeatedScalarValue(raw json.RawMessage) (string, error) {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 {
+		return "", fmt.Errorf("empty JSON value")
+	}
+
+	switch trimmed[0] {
+	case '{', '[':
+		return "", fmt.Errorf("repeated query arrays only support scalar elements")
+	case 'n':
+		return "", fmt.Errorf("repeated query arrays cannot contain null")
+	default:
+		return stringifyQueryValue(trimmed)
+	}
 }
 
 func stringifyQueryValue(raw json.RawMessage) (string, error) {
