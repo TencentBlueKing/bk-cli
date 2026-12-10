@@ -28,6 +28,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"unicode"
 
 	"github.com/spf13/cobra"
 
@@ -193,7 +194,13 @@ func executeMarketDownload(cmd *cobra.Command, runtime *syslib.Runtime, opts mar
 		spec.ParamsJSON = params
 	}
 	spec.HandleResponse = func(resp *http.Response) (any, error) {
-		temp, err := os.CreateTemp("", "bk-cli-skill-*.zip")
+		// Resolve the trusted system temporary parent; package and user paths
+		// still use the anchored checks that reject symlinks.
+		temporary, err := filepath.EvalSymlinks(os.TempDir())
+		if err != nil {
+			return nil, skillError(err, true)
+		}
+		temp, err := os.CreateTemp(temporary, "bk-cli-skill-*.zip")
 		if err != nil {
 			return nil, skillError(err, true)
 		}
@@ -280,7 +287,8 @@ func executeMarketDownload(cmd *cobra.Command, runtime *syslib.Runtime, opts mar
 func downloadFilename(disposition, id, version string) string {
 	_, params, err := mime.ParseMediaType(disposition)
 	filename := params["filename"]
-	if err == nil && filename != "" && !strings.ContainsAny(filename, "/\\:") &&
+	if err == nil && strings.HasSuffix(filename, ".zip") && !strings.HasPrefix(filename, ".") &&
+		strings.IndexFunc(filename, unicode.IsControl) < 0 && !strings.ContainsAny(filename, "/\\:") &&
 		!strings.Contains(filename, "..") &&
 		filepath.Base(filename) == filename {
 		return filename

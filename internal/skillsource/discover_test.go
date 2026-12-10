@@ -19,12 +19,18 @@
 package skillsource
 
 import (
+	"errors"
+	"fmt"
+	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+
+	"github.com/TencentBlueKing/bk-cli/internal/skillpkg"
 )
 
 func writeSkill(root, relative, content string) string {
@@ -36,7 +42,7 @@ func writeSkill(root, relative, content string) string {
 
 var _ = Describe("Discover", func() {
 	It("finds root and nested skills, sorts choices, and skips .git", func() {
-		root := GinkgoT().TempDir()
+		root := sourceTestDir()
 		writeSkill(root, ".", "---\nname: root-skill\n---\n# Skill")
 		tool := writeSkill(root, "packages/folder", "---\nname: tool\n---\n# Tool")
 		fallback := writeSkill(root, "fallback", "# No frontmatter")
@@ -59,7 +65,7 @@ var _ = Describe("Discover", func() {
 	})
 
 	It("returns actionable choices for an unknown or ambiguous selection", func() {
-		root := GinkgoT().TempDir()
+		root := sourceTestDir()
 		writeSkill(root, "one", "---\nname: same\n---")
 		writeSkill(root, "two", "---\nname: same\n---")
 		_, err := Discover(root, "same")
@@ -73,7 +79,7 @@ var _ = Describe("Discover", func() {
 	})
 
 	It("prefers frontmatter names over directory aliases", func() {
-		root := GinkgoT().TempDir()
+		root := sourceTestDir()
 		first := writeSkill(root, "first", "---\nname: second\n---")
 		writeSkill(root, "second", "---\nname: other\n---")
 		selected, err := Discover(root, "second")
@@ -81,31 +87,93 @@ var _ = Describe("Discover", func() {
 		Expect(selected).To(Equal([]Candidate{{Name: "second", Directory: first}}))
 	})
 
-	It("rejects links without following them, including root ancestors", func() {
-		root := GinkgoT().TempDir()
-		outside := GinkgoT().TempDir()
-		writeSkill(outside, "skill", "# Skill")
+	It("skips unrelated links without following them and rejects linked root ancestors", func() {
+		root := sourceTestDir()
+		outside := sourceTestDir()
+		writeSkill(outside, "skill", "---\nname: outside\n---\n# Skill")
+		valid := writeSkill(root, "valid", "---\nname: valid\ndescription: Valid skill\n---")
 		Expect(os.Symlink(outside, filepath.Join(root, "linked"))).To(Succeed())
-		_, err := Discover(root, "")
-		Expect(err).To(MatchError(ContainSubstring("symlink")))
+		Expect(
+			os.Symlink(filepath.Join(outside, "skill", "SKILL.md"), filepath.Join(root, "SKILL.md")),
+		).To(
+			Succeed(),
+		)
+		Expect(os.Symlink("missing", filepath.Join(root, "CLAUDE.md"))).To(Succeed())
+		candidates, err := Discover(root, "")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(candidates).To(Equal([]Candidate{{Name: "valid", Directory: valid}}))
+		selected, err := Discover(root, "valid")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(selected).To(Equal(candidates))
+		p, err := skillpkg.OpenLocal(valid)
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(p.Close)
 		_, err = Discover(filepath.Join(root, "linked", "skill"), "")
 		Expect(err).To(MatchError(ContainSubstring("symlink")))
 	})
 
-	It("rejects unsafe names, malformed frontmatter, and oversized metadata", func() {
+	It("skips unrelated unsafe names, malformed frontmatter, and oversized metadata", func() {
 		for _, content := range []string{
 			"---\nname: ../../escape\n---", "---\nname: [bad\n---", "---\nname: missing-close",
 			"---\nname: []\n---", strings.Repeat("x", maxSkillBytes+1),
 		} {
-			root := GinkgoT().TempDir()
-			writeSkill(root, "skill", content)
-			_, err := Discover(root, "")
-			Expect(err).To(HaveOccurred())
+			root := sourceTestDir()
+			writeSkill(root, "invalid", content)
+			valid := writeSkill(root, "valid", "---\nname: valid\n---")
+			candidates, err := Discover(root, "")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(candidates).To(Equal([]Candidate{{Name: "valid", Directory: valid}}))
+			selected, err := Discover(root, "valid")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(selected).To(Equal(candidates))
+			_, err = Discover(root, "invalid")
+			Expect(err).To(MatchError(ContainSubstring("matches 0 skills")))
 		}
 	})
 
+	It("keeps selected package validation independent from discovery", func() {
+		root := sourceTestDir()
+		valid := writeSkill(root, "valid", "---\nname: valid\ndescription: Valid skill\n---")
+		Expect(os.Symlink("missing", filepath.Join(valid, "link"))).To(Succeed())
+		candidates, err := Discover(root, "valid")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(candidates).To(Equal([]Candidate{{Name: "valid", Directory: valid}}))
+		_, err = skillpkg.OpenLocal(valid)
+		Expect(errors.Is(err, skillpkg.ErrInvalidPackage)).To(BeTrue())
+	})
+
+	DescribeTable("skips unrelated nonregular files",
+		func(relative string) {
+			if runtime.GOOS == "windows" {
+				Skip("Unix socket fixture")
+			}
+			root := sourceTestDir()
+			valid := writeSkill(root, "valid", "---\nname: valid\n---")
+			location := filepath.Join(root, relative)
+			Expect(os.MkdirAll(filepath.Dir(location), 0o700)).To(Succeed())
+			listener, err := net.Listen("unix", location)
+			Expect(err).NotTo(HaveOccurred())
+			DeferCleanup(listener.Close)
+			candidates, err := Discover(root, "valid")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(candidates).To(Equal([]Candidate{{Name: "valid", Directory: valid}}))
+		},
+		Entry("ordinary socket", "socket"),
+		Entry("socket named SKILL.md", "invalid/SKILL.md"),
+	)
+
+	It("bounds entry counts even when unrelated links are skipped", func() {
+		root := sourceTestDir()
+		writeSkill(root, "valid", "# Skill")
+		for i := 0; i < maxWalkEntries; i++ {
+			Expect(os.Symlink("missing", filepath.Join(root, fmt.Sprintf("link-%05d", i)))).To(Succeed())
+		}
+		_, err := Discover(root, "valid")
+		Expect(err).To(MatchError(ContainSubstring("exceeds 20000 entries")))
+	})
+
 	It("rejects missing skills, unsafe selections, and oversized walks", func() {
-		root := GinkgoT().TempDir()
+		root := sourceTestDir()
 		_, err := Discover(root, "")
 		Expect(err).To(MatchError(ContainSubstring("SKILL.md")))
 		writeSkill(root, "skill", "# Skill")

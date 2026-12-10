@@ -19,11 +19,18 @@
 package skillsource
 
 import (
+	"path/filepath"
 	"testing"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )
+
+func sourceTestDir() string {
+	dir, err := filepath.EvalSymlinks(GinkgoT().TempDir())
+	Expect(err).NotTo(HaveOccurred())
+	return dir
+}
 
 func TestSkillSource(t *testing.T) {
 	RegisterFailHandler(Fail)

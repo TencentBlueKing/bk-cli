@@ -64,7 +64,13 @@ func fetchGitHub(ctx context.Context, source Source, run gitRunner) (Checkout, e
 	}
 	ctx, cancel := context.WithTimeout(ctx, fetchTimeout)
 	defer cancel()
-	root, err := os.MkdirTemp("", "bk-cli-skills-*")
+	// System temporary paths may have trusted symlink ancestors (e.g. on
+	// Darwin). Keep checkout/subdirectory validation on the resolved path.
+	temporary, err := filepath.EvalSymlinks(os.TempDir())
+	if err != nil {
+		return Checkout{}, fmt.Errorf("resolve temporary checkout parent: %w", err)
+	}
+	root, err := os.MkdirTemp(temporary, "bk-cli-skills-*")
 	if err != nil {
 		return Checkout{}, fmt.Errorf("create temporary checkout: %w", err)
 	}

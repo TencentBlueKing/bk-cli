@@ -47,8 +47,10 @@ func newSkillsInstallCmd(deps systemcmd.BuildDeps) *cobra.Command {
 		Short: "Install a complete Skill from marketplace, GitHub or a local directory/zip",
 		Args:  cobra.ExactArgs(1),
 		Long: `Copy a complete Skill into an agent directory, without executing its scripts.
-Default: project .agents/skills. Use --agent codex or claude-code, -g for user
-scope, or --dir for a custom parent directory. Multiple skills require --skill.
+Default: project .agents/skills (user ~/.agents/skills with -g). Codex, Cursor,
+Gemini CLI and GitHub Copilot share this location. Use --agent claude-code for
+.claude/skills, -g for user scope, or --dir for a custom parent directory.
+Multiple skills require --skill.
 The installer records its own source/version/hash, skips identical installations,
 and requires --force for different sources or modified files. It does not restore
 or update upstream skills-lock.json files. --copy is accepted; all installs copy.`,
@@ -191,7 +193,7 @@ or update upstream skills-lock.json files. --copy is accepted; all installs copy
 		&opts.agent,
 		"agent",
 		"",
-		"Target agent: codex or claude-code; omitted uses .agents/skills",
+		"Target agent: codex, cursor, gemini-cli, github-copilot or claude-code; default .agents/skills",
 	)
 	cmd.Flags().BoolVarP(&opts.global, "global", "g", false, "Use user scope instead of project scope")
 	cmd.Flags().StringVar(&opts.dir, "dir", "", "Custom parent directory (exclusive with --agent/--global)")
@@ -218,16 +220,13 @@ func installDirectory(opts skillInstallOptions) (string, error) {
 	}
 	relative := ".agents/skills"
 	switch opts.agent {
-	case "", "codex":
-		if opts.global && opts.agent == "codex" {
-			relative = ".codex/skills"
-		}
+	case "", "codex", "cursor", "gemini-cli", "github-copilot":
 	case "claude-code":
 		relative = ".claude/skills"
 	default:
 		return "", output.UserError(
 			"invalid_argument",
-			"--agent must be codex or claude-code",
+			"--agent must be codex, cursor, gemini-cli, github-copilot or claude-code",
 			"Use --dir for another agent",
 		)
 	}

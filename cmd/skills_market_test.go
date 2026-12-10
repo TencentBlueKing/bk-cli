@@ -75,6 +75,8 @@ var _ = Describe("marketplace skill commands", func() {
 		var err error
 		dir, err = os.MkdirTemp("", "market-command-*")
 		Expect(err).NotTo(HaveOccurred())
+		dir, err = filepath.EvalSymlinks(dir)
+		Expect(err).NotTo(HaveOccurred())
 		old := os.Getenv("BK_CLI_CONFIG_DIR")
 		Expect(os.Setenv("BK_CLI_CONFIG_DIR", filepath.Join(dir, "config"))).To(Succeed())
 		DeferCleanup(func() { _ = os.Setenv("BK_CLI_CONFIG_DIR", old); _ = os.RemoveAll(dir) })
@@ -309,5 +311,9 @@ var _ = Describe("marketplace skill commands", func() {
 		Entry("traversal", `attachment;filename="../other.zip"`, "p_demo", "1", "p_demo-1.zip"),
 		Entry("windows", `attachment;filename="C:\\x.zip"`, "p_demo", "", "p_demo.zip"),
 		Entry("missing", "", "p_a/b", "", "p_a_b.zip"),
+		Entry("dotfile", `attachment;filename=".envrc"`, "p_demo", "1", "p_demo-1.zip"),
+		Entry("project file", `attachment;filename="Makefile"`, "p_demo", "1", "p_demo-1.zip"),
+		Entry("hidden zip", `attachment;filename=".demo.zip"`, "p_demo", "1", "p_demo-1.zip"),
+		Entry("control character", "attachment;filename=\"demo\t.zip\"", "p_demo", "1", "p_demo-1.zip"),
 	)
 })

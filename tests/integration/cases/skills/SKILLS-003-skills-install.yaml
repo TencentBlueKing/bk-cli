@@ -54,3 +54,11 @@ steps:
       checks:
         - {path: dry_run, equals: true}
         - {path: data.mode, equals: copy}
+  - name: preview shared global directory for Cursor
+    command: [--dry-run, skills, install, TencentBlueKing/bk-cli, --skill, bk-cli-shared, --agent, cursor, --global]
+    expect:
+      exit_code: 0
+      checks:
+        - {path: dry_run, equals: true}
+        - {path: data.mode, equals: copy}
+        - {path: data.dir, contains: /.agents/skills}

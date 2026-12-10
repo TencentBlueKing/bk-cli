@@ -30,6 +30,8 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+
+	"github.com/TencentBlueKing/bk-cli/internal/skillpkg"
 )
 
 func fixtureGit(directory string, args ...string) string {
@@ -44,7 +46,7 @@ func fixtureGit(directory string, args ...string) string {
 }
 
 func localGitFixture() (string, string) {
-	repo := GinkgoT().TempDir()
+	repo := sourceTestDir()
 	fixtureGit(repo, "init", "--quiet", "--initial-branch=main", "--template=")
 	writeSkill(repo, "packages/tool", "---\nname: tool\n---\n# Skill")
 	writeSkill(repo, "skills/packages/tool", "---\nname: short-branch-tool\n---\n# Skill")
@@ -109,6 +111,56 @@ func fixtureRunner(repo string, calls *[][]string) gitRunner {
 }
 
 var _ = Describe("GitHub fetching", func() {
+	It("fetches root skills through symlinked TMPDIR with stable hashes and no Git metadata", func() {
+		repo, _ := localGitFixture()
+		writeSkill(repo, "", "---\nname: root-tool\ndescription: Root test skill\n---\n# Root skill")
+		fixtureGit(repo, "add", "SKILL.md")
+		fixtureGit(
+			repo,
+			"-c",
+			"user.name=Fixture",
+			"-c",
+			"user.email=fixture@example.invalid",
+			"commit",
+			"--quiet",
+			"-m",
+			"root skill",
+		)
+		dir, err := filepath.EvalSymlinks(GinkgoT().TempDir())
+		Expect(err).NotTo(HaveOccurred())
+		temporary := filepath.Join(dir, "temporary")
+		Expect(os.Mkdir(temporary, 0o700)).To(Succeed())
+		alias := filepath.Join(dir, "alias")
+		Expect(os.Symlink(temporary, alias)).To(Succeed())
+		GinkgoT().Setenv("TMPDIR", alias)
+		source, err := Parse("owner/repo", "")
+		Expect(err).NotTo(HaveOccurred())
+		var calls [][]string
+		target := filepath.Join(dir, "installed")
+		var firstHash string
+		for i := range 2 {
+			checkout, err := fetchGitHub(context.Background(), source, fixtureRunner(repo, &calls))
+			Expect(err).NotTo(HaveOccurred())
+			DeferCleanup(checkout.Cleanup)
+			pkg, err := skillpkg.OpenLocal(checkout.Directory)
+			Expect(err).NotTo(HaveOccurred())
+			DeferCleanup(pkg.Close)
+			result, err := pkg.Install(target, false, checkout.Source, checkout.Commit)
+			Expect(err).NotTo(HaveOccurred())
+			if i == 0 {
+				firstHash = result.Hash
+				Expect(result.Status).To(Equal("installed"))
+			} else {
+				Expect(result.Hash).To(Equal(firstHash))
+				Expect(result.Status).To(Equal("unchanged"))
+			}
+			Expect(os.Lstat(filepath.Join(result.Path, ".git"))).Error().To(MatchError(os.ErrNotExist))
+			Expect(pkg.Close()).To(Succeed())
+			Expect(checkout.Cleanup()).To(Succeed())
+		}
+		Expect(os.ReadDir(temporary)).To(BeEmpty())
+	})
+
 	It("uses installed Git offline to resolve slash branches and fetch immutable commits", func() {
 		repo, commit := localGitFixture()
 		var calls [][]string
@@ -182,7 +234,7 @@ var _ = Describe("GitHub fetching", func() {
 
 	It("ignores global content filters when checking out untrusted attributes", func() {
 		repo, _ := localGitFixture()
-		home := GinkgoT().TempDir()
+		home := sourceTestDir()
 		GinkgoT().Setenv("HOME", home)
 		marker := filepath.Join(home, "executed")
 		config := "[filter \"untrusted\"]\n\tsmudge = touch " + marker + "\n\trequired = true\n"
@@ -342,7 +394,7 @@ var _ = Describe("remote ref resolution", func() {
 	})
 
 	It("rejects system and global URL rewrites from outside an ambient repository", func() {
-		home := GinkgoT().TempDir()
+		home := sourceTestDir()
 		GinkgoT().Setenv("HOME", home)
 		Expect(
 			os.WriteFile(
@@ -355,7 +407,7 @@ var _ = Describe("remote ref resolution", func() {
 		)
 		_, err := runGit(
 			context.Background(),
-			GinkgoT().TempDir(),
+			sourceTestDir(),
 			false,
 			"ls-remote",
 			"--",

@@ -51,6 +51,8 @@ type Candidate struct {
 // selection returns all candidates so the caller can report non-interactive
 // choices. Selection first matches frontmatter name, then a relative directory.
 // File count, depth, and metadata size are bounded; .git directories are skipped.
+// Links, special files, and invalid metadata are ignored; the caller must
+// independently validate the contents of a selected package.
 func Discover(root, selected string) ([]Candidate, error) {
 	root, err := filepath.Abs(root)
 	if err != nil {
@@ -89,21 +91,18 @@ func Discover(root, selected string) ([]Candidate, error) {
 		if strings.Count(filepath.ToSlash(relative), "/") >= maxWalkDepth {
 			return fmt.Errorf("skill discovery exceeds depth %d", maxWalkDepth)
 		}
-		if entry.Type()&os.ModeSymlink != 0 {
-			return fmt.Errorf("symlink is not allowed in skill sources: %s", relative)
-		}
 		if entry.IsDir() {
 			return nil
 		}
 		if entry.Type()&os.ModeType != 0 {
-			return fmt.Errorf("non-regular file is not allowed in skill sources: %s", relative)
+			return nil
 		}
 		if entry.Name() != "SKILL.md" {
 			return nil
 		}
 		name, err := readSkillName(location)
 		if err != nil {
-			return fmt.Errorf("read %s: %w", relative, err)
+			return nil //nolint:nilerr // Invalid candidates must not prevent selecting another valid Skill.
 		}
 		candidates = append(candidates, Candidate{Name: name, Directory: filepath.Dir(location)})
 		return nil

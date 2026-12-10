@@ -38,6 +38,8 @@ var _ = Describe("skill installation command", func() {
 		var err error
 		dir, err = os.MkdirTemp("", "install-command-*")
 		Expect(err).NotTo(HaveOccurred())
+		dir, err = filepath.EvalSymlinks(dir)
+		Expect(err).NotTo(HaveOccurred())
 		old := os.Getenv("BK_CLI_CONFIG_DIR")
 		Expect(os.Setenv("BK_CLI_CONFIG_DIR", filepath.Join(dir, "config"))).To(Succeed())
 		DeferCleanup(func() { _ = os.Setenv("BK_CLI_CONFIG_DIR", old); _ = os.RemoveAll(dir) })
@@ -187,6 +189,7 @@ var _ = Describe("skill installation command", func() {
 		Expect(err).To(HaveOccurred())
 	})
 	It("maps explicit agent/scope to stable directory conventions", func() {
+		GinkgoT().Setenv("HOME", dir)
 		target, err := installDirectory(skillInstallOptions{agent: "claude-code"})
 		Expect(err).NotTo(HaveOccurred())
 		Expect(target).To(HaveSuffix(filepath.Join(".claude", "skills")))
@@ -194,6 +197,28 @@ var _ = Describe("skill installation command", func() {
 		Expect(err).NotTo(HaveOccurred())
 		target, err = installDirectory(skillInstallOptions{agent: "codex", global: true})
 		Expect(err).NotTo(HaveOccurred())
-		Expect(target).To(Equal(filepath.Join(home, ".codex", "skills")))
+		Expect(target).To(Equal(filepath.Join(home, ".agents", "skills")))
+		for _, agent := range []string{"cursor", "gemini-cli", "github-copilot"} {
+			target, err = installDirectory(skillInstallOptions{agent: agent})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(target).To(HaveSuffix(filepath.Join(".agents", "skills")))
+			target, err = installDirectory(skillInstallOptions{agent: agent, global: true})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(target).To(Equal(filepath.Join(home, ".agents", "skills")))
+		}
+		// Global installation is exercised only inside an isolated temporary home.
+		source := filepath.Join(dir, "demo.zip")
+		Expect(os.WriteFile(source, testSkillZip(), 0o600)).To(Succeed())
+		env, err := runMarketCommand(
+			newSkillsInstallCmd(testutil.BuildDeps(false)),
+			source,
+			"--agent",
+			"codex",
+			"--global",
+		)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(env.Data).To(HaveKeyWithValue("path", filepath.Join(home, ".agents", "skills", "demo")))
+		Expect(os.ReadFile(filepath.Join(home, ".agents", "skills", "demo", "SKILL.md"))).NotTo(BeEmpty())
+		Expect(os.Stat(filepath.Join(home, ".codex"))).Error().To(MatchError(os.ErrNotExist))
 	})
 })

@@ -197,6 +197,7 @@ func OpenZip(filename string) (*Package, error) {
 // OpenLocal snapshots the entire directory, including references, scripts,
 // assets and empty directories. Name comes from SKILL.md, independent of the
 // source basename. Symlink ancestors and special files are rejected.
+// Git metadata directories and worktree .git files are excluded at every level.
 // A root tracking record is excluded only after its fields and content hash are
 // verified. Its source/version are not propagated into a subsequent Install.
 func OpenLocal(dir string) (*Package, error) {
@@ -254,6 +255,9 @@ func snapshotLocal(root *os.Root, name string, installed bool) (*Package, error)
 				info, err := dir.Lstat(child.Name())
 				if err != nil {
 					return err
+				}
+				if child.Name() == ".git" && (info.IsDir() || info.Mode().IsRegular()) {
+					continue
 				}
 				if installed && relative == MetadataFilename {
 					if !info.Mode().IsRegular() {

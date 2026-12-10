@@ -16,13 +16,14 @@ For the full design contract, see [docs/design.md](docs/design.md).
 - **Multi-context support**: manage credentials for multiple BlueKing deployments
 - **Environment diagnostics**: use `bk-cli doctor` to check contexts, credentials, URL rendering, and gateway connectivity, with credential values masked
 - **Automation-friendly output**: JSON envelopes with an `ok` field, machine-readable errors, and predictable exit codes; API responses preserve JSON number precision
-- **Built-in result filtering**: `api`, system actions, and `skills search/download/install` accept `--jq '<expression>'` over the complete final envelope, emitting one JSON value per line without an external jq installation
+- **Built-in result filtering**: `api` and system actions accept `--jq '<expression>'` over the complete final envelope, emitting one JSON value per line without an external jq installation
 - **Flexible request body input**: `--body` supports inline JSON, `@file` file reads, and stdin
 - **Rich system commands**: built-in BlueKing system subcommands, with raw `api` calls kept as a fallback
-- **Agent skills**: inspect version-matched embedded guidance with `bk-cli skills list/read`, or raw Markdown with `skills read --raw`; use `skills search/download` for gateway Skill marketplace packages and `skills install <source>` to install complete skills from SkillHub, GitHub, or a local directory/zip
+- **Embedded agent skills**: inspect version-matched usage guidance for bk-cli itself and its system commands with `bk-cli skills list` and `bk-cli skills read <name>`; use `skills read --raw` for raw Markdown
+- **Gateway SKILL marketplace**: use `bk-cli skills search/download` to discover and download skills that orchestrate gateway APIs; `skills install <source>` installs complete skills from SkillHub, GitHub, or a local directory/zip
 - **Personal token login**: `bk-cli auth login --personal_token='<personal-token>'` uses a token from the personal center to call APIs that support Bearer authentication
 - **Encrypted credential storage**: AES-256-GCM encryption per context
-- **Single binary**: installing skills from GitHub requires an installed `git` and existing Git authentication; other features need no additional runtime
+- **Single binary**: with no runtime dependencies
 
 ## Quick Start
 
@@ -34,18 +35,20 @@ Bash examples wrap URL templates and credentials in single quotes. Replace the v
 
 ### Search, Download, and Install Skills
 
-Configure a context and log in using the [shared usage guide](skills/bk-cli-shared/SKILL.md), then search the marketplace for a `skill_id`:
+Start with `bk-cli skills list` and `bk-cli skills read <name>` to inspect version-matched guidance for bk-cli and its system commands. When you need a skill that orchestrates gateway APIs, configure a context and log in using the [shared usage guide](skills/bk-cli-shared/SKILL.md), then search the gateway SKILL marketplace for a `skill_id`:
 
 ```bash
 bk-cli skills search --keyword apigateway \
   --jq '.data.data.results[] | {skill_id, version, related_gateways}'
 bk-cli skills download --skill_id p_bk-apigateway-skill-creator --output ./creator.zip
 bk-cli skills install skillhub:p_bk-apigateway-skill-creator --agent codex
-# Select one skill from a GitHub repository
-bk-cli skills install TencentBlueKing/bk-cli --skill bk-cli-shared --agent codex
 ```
 
-The current implementation defaults to copying into `.agents/skills/<name>/` in the current project. `--agent claude-code` uses `.claude/skills/`, `--global` selects the corresponding user directory, and `--dir <parent>` sets a custom destination that cannot be combined with agent/global options. Each invocation installs one skill; use `--skill` when a source offers multiple choices. Marketplace search and download require no API permission application; check the skill's `related_gateways` permissions separately before running it. For parameters, replacement rules, and troubleshooting, see the [Skill usage guide](skills/bk-cli-skills/SKILL.md), also available through `bk-cli skills read bk-cli-skills`.
+You can also install complete skills from GitHub or a local directory/zip, for example `bk-cli skills install TencentBlueKing/bk-cli --skill bk-cli-shared --agent codex`.
+
+The default and `--agent codex`, `--agent cursor`, `--agent gemini-cli`, and `--agent github-copilot` all copy into `.agents/skills/<name>/` in the current project; adding `--global` uses `~/.agents/skills/<name>/`. `--agent claude-code` uses `.claude/skills/<name>/` in the project; adding `--global` uses `~/.claude/skills/<name>/`. `--dir <parent>` sets a custom destination that cannot be combined with agent/global options. Installation always copies the complete directory.
+
+Each invocation installs one skill; use `--skill` when a source offers multiple choices. Marketplace search and download require no API permission application; check the skill's `related_gateways` permissions separately before running it. For parameters, replacement rules, and troubleshooting, see the [Skill usage guide](skills/bk-cli-skills/SKILL.md), also available through `bk-cli skills read bk-cli-skills`.
 
 For developers:
 

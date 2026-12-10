@@ -49,7 +49,9 @@ func tempDir() string {
 	dir, err := os.MkdirTemp("", "skillpkg-test-")
 	Expect(err).NotTo(HaveOccurred())
 	DeferCleanup(func() { Expect(os.RemoveAll(dir)).To(Succeed()) })
-	return dir
+	resolved, err := filepath.EvalSymlinks(dir)
+	Expect(err).NotTo(HaveOccurred())
+	return resolved
 }
 
 func writeZip(entries ...zipEntry) string {

@@ -20,6 +20,18 @@ steps:
         - {path: data.data.query.keyword, equals: monitor}
         - {path: data.data.query.tag, equals: release}
         - {path: data.data.query.limit, equals: '2'}
+  - name: descending order as a separate value
+    command: [skills, search, --order_by, -published_time]
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.data.query.order_by, equals: -published_time}
+  - name: descending order with equals syntax
+    command: [skills, search, --order_by=-published_time]
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.data.query.order_by, equals: -published_time}
   - name: preview
     command: [--dry-run, skills, search]
     expect:

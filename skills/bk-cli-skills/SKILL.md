@@ -1,6 +1,6 @@
 ---
 name: bk-cli-skills
-description: 当需要用 bk-cli 查看内置 Skill 指引、搜索和下载网关 Skill 市场的 Skill、从 SkillHub/GitHub/本地目录或 zip 安装一个完整 Skill，或排查安装目录、版本、覆盖及运行权限问题时使用。
+description: 当需要用 bk-cli 查看内置的 bk-cli 本身及系统命令使用指引，或搜索、下载网关 SKILL 市场中基于 API 编排的 Skill 时使用；也支持从 SkillHub、GitHub 或本地目录/zip 安装完整 Skill，以及排查安装和运行权限问题。
 ---
 
 # bk-cli skills — 查看、搜索、下载和安装 Skill
@@ -8,6 +8,12 @@ description: 当需要用 bk-cli 查看内置 Skill 指引、搜索和下载网�
 开始前先读 [bk-cli-shared](../bk-cli-shared/SKILL.md)，确认认证、context、tenant、stage、header、dry-run 和结构化输出规则。本指引补充 `skills` 的来源、参数、目标目录和安装行为；`skills search/download/install` 支持内置 `--jq`，`skills list/read` 保持现有行为，不支持该选项。
 
 ## 选择命令与准备环境
+
+内置 Skill 随当前 bk-cli 版本打包，说明 bk-cli 本身及各系统命令的用法。使用 `skills list/read` 查阅，例如 `bk-cli-shared` 提供共享使用规则，`bk-cli-apigateway` 提供网关命令指引；这些内容与当前 CLI 版本对应。
+
+网关 SKILL 市场提供基于网关 API 编排的 Skill，用于完成具体业务流程。使用 `skills search/download` 发现和获取市场包，关注版本、业务说明及 `related_gateways`。市场内容由服务端发布，与二进制内置的命令使用指引分别维护。
+
+需要安装完整 Skill 目录时，还可使用 `skills install <source>`，从 SkillHub、GitHub 或本地目录/zip 获取，作为查阅内置指引和使用市场 Skill 的补充。
 
 | 命令 | 来源与用途 |
 |------|------------|
@@ -24,7 +30,7 @@ bk-cli skills read bk-cli-shared/references/api-debug.md --raw
 bk-cli skills read bk-cli-shared references/api-debug.md
 ```
 
-市场命令需要有效 BlueKing context 和登录身份。部署的 `bk-apigateway` 网关需已发布 `GET /api/v2/open/skills/` 和 `GET /api/v2/open/skills/{skill_id}/download/` 两个资源；默认 stage 为 `prod`。它们只要求应用认证，不需要申请市场接口权限。认证方式和部署对个人 token 的支持以共享指引及服务端为准。
+`skills search/download` 仅依赖应用认证。
 
 GitHub 安装需要已安装的 `git`，使用已有 Git 认证访问仓库；bk-cli 不替 Git 登录，BlueKing 登录也不提供 GitHub 访问权限。本地安装需要可读的完整 Skill 目录或 zip。目标父目录需要写权限。安装始终复制完整目录，包含 references、scripts、assets；不创建符号链接，也不运行 Skill 中的脚本。
 
@@ -73,7 +79,7 @@ bk-cli skills download --skill_id ID [--version VERSION] \
 | `--output ./dist/skill.zip` | 保存到指定 zip 文件，自动创建缺失的父目录；目标不能是目录 |
 | `--dir ./agent-skills` | 解压到 `./agent-skills/<name>/`，自动创建父目录，不保留 zip |
 
-文件名缺失或包含不安全路径时，回退为 `{skill_id}-{version}.zip`，未指定版本时为 `{skill_id}.zip`。解压后的目录名取自包内 Skill 名称，不能用 `skill_id` 推测。
+服务端文件名须以 `.zip` 结尾，不能以 `.` 开头，也不能包含控制字符或不安全路径；缺失或不符合要求时，回退为 `{skill_id}-{version}.zip`，未指定版本时为 `{skill_id}.zip`。解压后的目录名取自包内 Skill 名称，不能用 `skill_id` 推测。
 
 ```bash
 # 下载线上版本到当前目录
@@ -97,7 +103,7 @@ bk-cli skills download --skill_id p_bk-apigateway-skill-creator \
 ## 安装一个 Skill
 
 ```bash
-bk-cli skills install <source> [--skill NAME] [--agent codex|claude-code] \
+bk-cli skills install <source> [--skill NAME] [--agent AGENT] \
   [-g|--global] [--dir PARENT] [--ref REF] [--version HUBVER] \
   [--copy] [--force] [--stage STAGE] [--header 'Key:Value'] [--jq 'EXPR']
 ```
@@ -139,8 +145,13 @@ bk-cli skills install ./downloaded-skills --skill my-skill --agent claude-code -
 | 选项 | 项目范围（默认） | 用户范围（`-g` / `--global`） |
 |------|------------------|-------------------------------|
 | 不指定 agent | `.agents/skills` | `~/.agents/skills` |
-| `--agent codex` | `.agents/skills` | `~/.codex/skills` |
+| `--agent codex` | `.agents/skills` | `~/.agents/skills` |
+| `--agent cursor` | `.agents/skills` | `~/.agents/skills` |
+| `--agent gemini-cli` | `.agents/skills` | `~/.agents/skills` |
+| `--agent github-copilot` | `.agents/skills` | `~/.agents/skills` |
 | `--agent claude-code` | `.claude/skills` | `~/.claude/skills` |
+
+`codex`、`cursor`、`gemini-cli` 和 `github-copilot` 共用 `.agents/skills` 目录，项目与用户范围均如此。
 
 `--dir PARENT` 自定义父目录，与 `--agent` 及 `-g/--global` 互斥。`--copy` 仅用于参数兼容；无论是否传入，安装都复制完整目录。BlueKing `--context` 选择市场连接，不选择项目或用户安装范围。`--stage` 和 `--header` 只用于 Hub 请求，Git/local 来源显式传入时返回参数错误；Git 认证由 Git 自己处理。
 

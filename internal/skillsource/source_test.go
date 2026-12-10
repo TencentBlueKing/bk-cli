@@ -80,7 +80,7 @@ var _ = Describe("Parse", func() {
 	})
 
 	It("accepts existing explicit local directories and ZIP files", func() {
-		root := GinkgoT().TempDir()
+		root := sourceTestDir()
 		dir := filepath.Join(root, "skill")
 		Expect(os.Mkdir(dir, 0o700)).To(Succeed())
 		zip := filepath.Join(root, "market.zip")
@@ -95,7 +95,7 @@ var _ = Describe("Parse", func() {
 	})
 
 	It("expands home paths and distinguishes explicit relative paths from GitHub shorthand", func() {
-		root := GinkgoT().TempDir()
+		root := sourceTestDir()
 		GinkgoT().Setenv("HOME", root)
 		Expect(os.Mkdir(filepath.Join(root, "my-skill"), 0o700)).To(Succeed())
 		source, err := Parse("~/my-skill", "")
@@ -109,7 +109,7 @@ var _ = Describe("Parse", func() {
 	})
 
 	It("parses explicit paths lexically without requiring existing files", func() {
-		root := GinkgoT().TempDir()
+		root := sourceTestDir()
 		file := filepath.Join(root, "SKILL.md")
 		Expect(os.WriteFile(file, nil, 0o600)).To(Succeed())
 		link := filepath.Join(root, "link")
