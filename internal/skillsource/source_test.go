@@ -27,6 +27,21 @@ import (
 )
 
 var _ = Describe("Parse", func() {
+	It("recognizes explicit platform separator paths and expands home without reading files", func() {
+		GinkgoT().Setenv("HOME", sourceTestDir())
+		for _, input := range []string{"." + string(filepath.Separator) + "missing", ".." + string(filepath.Separator) + "missing", "~" + string(filepath.Separator) + "missing", "~"} {
+			source, err := Parse(input, "")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(source.Kind).To(Equal(KindLocal))
+			Expect(filepath.IsAbs(source.Location)).To(BeTrue())
+			if input[0] == '~' {
+				home, err := os.UserHomeDir()
+				Expect(err).NotTo(HaveOccurred())
+				Expect(source.Location).To(HavePrefix(home))
+			}
+		}
+	})
+
 	DescribeTable("accepts GitHub repository formats without networking",
 		func(input string) {
 			source, err := Parse(input, "feature/skills")
@@ -114,7 +129,7 @@ var _ = Describe("Parse", func() {
 		Expect(os.WriteFile(file, nil, 0o600)).To(Succeed())
 		link := filepath.Join(root, "link")
 		Expect(os.Symlink(root, link)).To(Succeed())
-		for _, input := range []string{filepath.Join(root, "missing"), file, link, filepath.Join(link, "SKILL.md")} {
+		for _, input := range []string{filepath.Join(root, "missing"), file, filepath.Join(link, "SKILL.md")} {
 			source, err := Parse(input, "")
 			Expect(err).NotTo(HaveOccurred(), input)
 			Expect(source.Kind).To(Equal(KindLocal))

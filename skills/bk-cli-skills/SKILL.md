@@ -71,7 +71,7 @@ bk-cli skills download --skill_id ID [--version VERSION] \
   [--stage STAGE] [--header 'Key:Value'] [--jq 'EXPR']
 ```
 
-`--skill_id` 必填，取自搜索结果；`--version` 省略时下载线上版本。`--output` 与 `--dir` 互斥，传入的 `~/` 路径会展开为用户主目录。
+`--skill_id` 必填，取自搜索结果；`--version` 省略时下载线上版本。`--output` 与 `--dir` 互斥，传入的 `~/` 路径会展开为用户主目录；Windows 也支持 `~\`。已有项目、来源目录及 Agent 父目录可以经过目录软链接，包内链接和最终 zip/Skill 目标链接仍被拒绝。非法目标父目录在请求前检查；权限、磁盘空间及请求后的目录变化仍可能导致落地失败。
 
 | 目标选项 | 结果 |
 |----------|------|
@@ -116,7 +116,7 @@ bk-cli skills install <source> [--skill NAME] [--agent AGENT] \
 | 本地目录 | `./downloaded-skills` 或 `./my-skill`，包含完整 Skill 文件 |
 | 本地 zip | `./creator.zip`，使用与市场包相同的完整校验 |
 
-每次只安装一个 Skill。来源发现多个 Skill 而未传 `--skill NAME` 时，命令以用户错误退出并返回候选列表；向用户展示选项后，带所选名称重新执行。单个候选可以省略 `--skill`。该参数选择 Skill，不是重命名。`--ref` 用于 GitHub，`--version` 用于 Hub，不能把它们当成通用版本选项。
+每次只安装一个 Skill。来源发现多个 Skill 而未传 `--skill NAME` 时，命令以用户错误退出并返回候选列表；候选包含可复制的 `name (--skill <相对目录>)`；同名歧义也返回 `skill_selection_required`，向用户展示选项后，带所选相对目录重新执行。单个候选可以省略 `--skill`。该参数选择 Skill，不是重命名。Hub 每包只有一个 Skill，不接受 `--skill`，传入时会在请求前拒绝。本地路径按语法识别，Windows 的 `.\my-skill`、`..\my-skill` 和 `~\my-skill` 均支持，不会通过文件存在性猜测来源类型。`--ref` 用于 GitHub，`--version` 用于 Hub，不能把它们当成通用版本选项。
 
 ```bash
 # 从市场安装到当前项目
@@ -157,6 +157,8 @@ bk-cli skills install ./downloaded-skills --skill my-skill --agent claude-code -
 
 安装在 Skill 目录内生成 `.bk-cli-install.json`，记录稳定来源、版本、Skill 名称、内容 hash 和目标。同来源、同版本、同内容且目标未被修改时重复安装跳过。若目标有本地修改或来自其他来源，需要确认替换后传 `--force`；替换整个目录会删除旧文件和本地修改。成功结果为 JSON envelope，包含来源、解析版本、内容 hash、目标与变更状态，可用 `--jq '.data'` 查看。
 
+已安装的目录可作为新的本地来源，即使内容已修改；有效的旧安装记录会被校验并排除，新安装重新计算 hash 和记录本地来源。损坏的记录仍返回 `invalid_source`（exit 1）；修改过的安装目标仍需 `--force`。
+
 bk-cli 使用自身安装记录，不维护上游 `skills-lock.json`，不提供按其锁文件恢复、更新或移除的功能。`install` 必须给出来源，也不支持从二进制内置指引安装；若要安装 bk-cli 自带的完整 Skill，用上述 GitHub 仓库来源，不能把 `skills read --raw` 的输出当成完整安装包。
 
 ## 预览与无重试规则
@@ -170,7 +172,7 @@ bk-cli --dry-run skills install TencentBlueKing/bk-cli --skill bk-cli-shared --a
 bk-cli --dry-run skills install ./creator.zip --dir ./agent-skills
 ```
 
-Hub dry-run 输出共享的脱敏请求预览，不发请求、不读写安装文件。Git/local dry-run 只展示来源、选择和目标计划，不获取 Git、读取或遍历来源，也不写目标。因此预览不能确认来源是否存在、包是否有效、有几个 Skill、目标是否冲突或最终 hash。必填参数和互斥选项仍校验。
+Hub dry-run 输出共享的脱敏请求预览，安装还在 `data` 中提供 `dir`、`source` 和 `mode: copy`，不发请求、不读写安装文件。Git/local dry-run 只展示来源、选择和目标计划，不获取 Git、读取或遍历来源，也不写目标。因此预览不能确认来源是否存在、包是否有效、有几个 Skill、目标是否冲突或最终 hash。必填参数和互斥选项仍校验。
 
 每次 HTTP 200 下载都会增加市场下载数，包括 Hub 安装的下载；后续无效包、目标冲突或写入失败不撤销计数。下载和安装不自动重试。`--jq` 投影失败时原 envelope 会保留，文件可能已经落地；先检查结果和目标，不能把展示失败当作请求未执行。
 
@@ -215,17 +217,20 @@ bk-cli apigateway apply_gateway_permission --gateway_name bk-demo \
 | 现象 | 处理 |
 |------|------|
 | 搜不到预期 Skill | 核对 keyword/tag/type、stage、当前 context 和租户；`list` 只能看 bk-cli 内置指引，其他租户不可见的市场 Skill 不会出现在搜索结果中 |
+| 下载 HTTP 3xx | 当前部署应直接返回 zip；命令不跟随重定向，检查接口部署 |
 | 下载 HTTP 404 | 检查 ID、指定版本、归档状态、所属网关是否启用及租户可见性；上游 JSON 或文本保留在 envelope 的 `data`，不自动重试 |
 | `target_exists`（exit 1） | 检查现有 zip/目录；换目标，或确认整体替换后加 `--force`。目标可预先确定时会先检查，否则 HTTP 200 下载数可能已增加 |
-| `invalid_skill_package`（exit 2） | 包无效、SKILL.md 缺失/无效、不安全路径或链接、压缩包损坏、大小或文件数超限；联系包维护者，下载数可能已增加 |
-| 返回多个安装候选（exit 1） | 展示候选，使用 `--skill NAME` 选择一个后再执行 |
+| `invalid_argument`（exit 1） | 检查目录型 zip 目标、非目录父路径、损坏的目录链接或 Hub 与 `--skill` 组合；可预判的非法目标不会发送请求 |
+| `invalid_source`（exit 1） | 检查本地包内容、文件类型和安装记录；损坏元数据仍拒绝，合法记录的旧 hash 不阻止迁移修改内容 |
+| `invalid_skill_package`（exit 2） | 市场下载包无效、SKILL.md 缺失/无效、不安全路径或链接、压缩包损坏、大小或文件数超限；联系包维护者，下载数可能已增加 |
+| 返回多个安装候选（exit 1） | 展示候选，使用提示里的 `--skill <相对目录>` 选择一个；名称歧义为 `skill_selection_required`，真正无匹配为 `skill_not_found` |
 | 安装来源冲突或目标被修改 | 检查 `.bk-cli-install.json` 与现有目录，保留需要的本地内容后再决定是否 `--force` |
 | Git 来源失败 | 确认 `git` 已安装、仓库及 ref/子目录有效、现有 Git 认证可读仓库；含斜线的 ref 可用 `--ref` 明确指定 |
 | 写入失败（exit 2） | 检查目标父目录权限和磁盘空间；失败不留下半成品，已有目标保留 |
 | `--jq` 执行失败 | 先读取保留的完整 envelope，确认下载/安装是否已经完成；不要自动重试 |
 | 安装成功但调用无权限 | 检查相关网关与资源授权，按上述查询及 apigateway 确认流程处理；市场接口无须申请权限不代表运行 Skill 无须权限 |
 
-排查 Hub 请求先用 `bk-cli doctor --offline`、`--dry-run` 和需要时的 `--verbose`，按共享指引检查 URL、stage、tenant、凭据和 TLS。verbose 输出到 stderr，认证头脱敏，不打印 zip 正文。
+排查 Hub 请求先用 `bk-cli doctor --offline`、`--dry-run` 和需要时的 `--verbose`，按共享指引检查 URL、stage、tenant、凭据和 TLS。下载回调失败时，错误消息保留长度受限且无控制字符的 `X-Request-Id` / `X-Bkapi-Request-Id`，可对应网关日志；不打印任意响应头。verbose 输出到 stderr，认证头脱敏，不打印 zip 正文。GitHub 获取时 verbose 提供阶段提示，Git 原始 stderr 继续隔离。
 
 ## 开发与维护入口
 

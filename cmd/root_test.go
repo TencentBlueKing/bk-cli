@@ -153,7 +153,7 @@ var _ = Describe("version command", func() {
 		Expect(out.String()).To(ContainSubstring("help        [root] Help about any command"))
 		Expect(out.String()).To(
 			ContainSubstring(
-				"skills      [root] Read embedded guidance; search, download and install marketplace skills",
+				"skills      [root] Read guidance, search/download the marketplace, and install Skills from multiple sources",
 			),
 		)
 		Expect(out.String()).To(

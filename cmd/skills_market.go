@@ -20,7 +20,6 @@ package cmd
 
 import (
 	"errors"
-	"fmt"
 	"io"
 	"mime"
 	"net/http"
@@ -108,6 +107,7 @@ type marketDownload struct {
 	id, version, output, dir, stage string
 	headers                         []string
 	force                           bool
+	plan                            map[string]any
 }
 
 func newSkillsDownloadCmd(deps systemcmd.BuildDeps) *cobra.Command {
@@ -170,8 +170,11 @@ func (opts marketDownload) preflight() error {
 	if target == "" && opts.dir == "" && opts.version != "" {
 		target = downloadFilename("", opts.id, opts.version)
 	}
+	if opts.dir != "" {
+		return skillpkg.CheckDirectory(opts.dir)
+	}
 	if target == "" {
-		return nil
+		return skillpkg.CheckDirectory(".")
 	}
 	resolved, err := skillpkg.ExpandPath(target)
 	if err != nil {
@@ -193,9 +196,9 @@ func executeMarketDownload(cmd *cobra.Command, runtime *syslib.Runtime, opts mar
 		}
 		spec.ParamsJSON = params
 	}
-	spec.HandleResponse = func(resp *http.Response) (any, error) {
-		// Resolve the trusted system temporary parent; package and user paths
-		// still use the anchored checks that reject symlinks.
+	spec.HandleResponse = func(resp *http.Response) (result any, err error) {
+		defer func() { err = writeDownloadError(resp, err) }()
+		// Resolve the system temporary parent before creating the download file.
 		temporary, err := filepath.EvalSymlinks(os.TempDir())
 		if err != nil {
 			return nil, skillError(err, true)
@@ -272,6 +275,13 @@ func executeMarketDownload(cmd *cobra.Command, runtime *syslib.Runtime, opts mar
 		return data, nil
 	}
 	return systemcmd.ExecuteRequest(cmd, runtime, "skills download", spec, func(env *output.Envelope) error {
+		if env.DryRun && opts.plan != nil {
+			env.Data = opts.plan
+		}
+		if env.Status >= 300 && env.Status < 400 {
+			env.Message = "Skill download endpoint must return a zip directly; " +
+				"deployment returned a redirect, which was not followed"
+		}
 		if env.Status == http.StatusNotFound {
 			env.Message = "Skill/version not found, archived, gateway disabled or invisible to this tenant; " +
 				"confirm --skill_id with skills search"
@@ -311,12 +321,36 @@ func downloadFilename(disposition, id, version string) string {
 	return base + ".zip"
 }
 
+func writeDownloadError(resp *http.Response, err error) error {
+	var pending *skillDownloadError
+	if !errors.As(err, &pending) {
+		return err
+	}
+	parts := []string{pending.message}
+	for _, key := range []string{"X-Request-Id", "X-Bkapi-Request-Id"} {
+		value := resp.Header.Get(key)
+		if value != "" && len(value) <= 256 && strings.IndexFunc(value, unicode.IsControl) < 0 {
+			parts = append(parts, key+": "+value)
+		}
+	}
+	return output.PrintError(pending.exitCode, pending.code, strings.Join(parts, "; "), pending.hint)
+}
+
+// Download errors are printed once, after the callback attaches safe trace IDs.
+type skillDownloadError struct {
+	exitCode            int
+	code, message, hint string
+}
+
+func (e *skillDownloadError) Error() string { return e.code + ": " + e.message }
+
 func invalidDownloaded(message string) error {
-	return output.SystemError(
+	return &skillDownloadError{
+		output.ExitCodeSystemError,
 		"invalid_skill_package",
 		message,
 		"Download count has already increased; no automatic retry",
-	)
+	}
 }
 
 func skillError(err error, downloaded bool) error {
@@ -324,15 +358,18 @@ func skillError(err error, downloaded bool) error {
 	if downloaded {
 		hint = "Download count has already increased; no automatic retry"
 	}
-	if errors.Is(err, skillpkg.ErrTargetExists) {
-		return output.UserError(
-			"target_exists",
-			err.Error(),
-			"Use --force to replace the existing target. "+hint,
-		)
+	code, exitCode := "skill_write_error", output.ExitCodeSystemError
+	switch {
+	case errors.Is(err, skillpkg.ErrTargetExists):
+		code, exitCode = "target_exists", output.ExitCodeUserError
+		hint = strings.TrimSpace("Use --force to replace the existing target. " + hint)
+	case errors.Is(err, skillpkg.ErrUnsafePath):
+		code, exitCode = "invalid_argument", output.ExitCodeUserError
+	case errors.Is(err, skillpkg.ErrInvalidPackage):
+		code = "invalid_skill_package"
 	}
-	if errors.Is(err, skillpkg.ErrInvalidPackage) {
-		return output.SystemError("invalid_skill_package", err.Error(), hint)
+	if downloaded {
+		return &skillDownloadError{exitCode, code, err.Error(), hint}
 	}
-	return output.SystemError("skill_write_error", fmt.Sprint(err), hint)
+	return output.PrintError(exitCode, code, err.Error(), hint)
 }

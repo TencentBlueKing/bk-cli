@@ -19,6 +19,7 @@
 package skillpkg
 
 import (
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -238,7 +239,9 @@ func readMetadata(root *os.Root, name string) (Metadata, error) {
 	if err := dec.Decode(&extra); !errors.Is(err, io.EOF) {
 		return Metadata{}, invalid("trailing tracking metadata")
 	}
-	if metadata.Name != name || strings.TrimSpace(metadata.Source) == "" || len(metadata.Hash) != 64 ||
+	_, hashErr := hex.DecodeString(metadata.Hash)
+	if hashErr != nil || metadata.Name != name || strings.TrimSpace(metadata.Source) == "" ||
+		len(metadata.Hash) != 64 ||
 		metadata.Mode != "install" ||
 		!filepath.IsAbs(metadata.Target) {
 		return Metadata{}, invalid("invalid tracking metadata fields")

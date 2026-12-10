@@ -28,20 +28,28 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 )
 
 // ExpandPath expands ~ and ~/ using os.UserHomeDir and returns an absolute
-// path. Other tilde forms are rejected; environment variables are not expanded.
+// path, using platform path separators. Other tilde forms are rejected;
+// environment variables are not expanded.
 func ExpandPath(name string) (string, error) {
 	if name == "" {
 		return "", fmt.Errorf("%w: empty path", ErrUnsafePath)
 	}
-	if name == "~" || strings.HasPrefix(name, "~/") {
+	if name == "~" || len(name) > 1 && name[0] == '~' && os.IsPathSeparator(name[1]) {
 		home, err := os.UserHomeDir()
 		if err != nil {
 			return "", err
 		}
-		name = filepath.Join(home, strings.TrimPrefix(strings.TrimPrefix(name, "~"), "/"))
+		name = filepath.Join(
+			home,
+			strings.TrimLeftFunc(
+				name[1:],
+				func(r rune) bool { return r == '/' || r == rune(filepath.Separator) },
+			),
+		)
 	} else if strings.HasPrefix(name, "~") {
 		return "", fmt.Errorf("%w: unsupported tilde expansion %q", ErrUnsafePath, name)
 	}
@@ -49,12 +57,70 @@ func ExpandPath(name string) (string, error) {
 }
 
 func unsafe(name string) error {
-	return fmt.Errorf("%w: symlink or non-directory component %q", ErrUnsafePath, name)
+	return fmt.Errorf("%w: path changed or symlink component %q", ErrUnsafePath, name)
 }
 
-// openDirectory walks one component at a time with an anchored Root. Each new
-// root is checked against the original Lstat identity, never the symlink target.
+// resolveDirectory trusts existing user directory ancestors after resolving
+// symlinks. Missing components remain below that anchor and writers create them
+// through checked Roots. Package entries and final file/package targets never
+// use this normalization.
+func resolveDirectory(absolute string) (string, error) {
+	ancestor := absolute
+	var missing []string
+	for {
+		info, err := os.Lstat(ancestor)
+		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
+			parent := filepath.Dir(ancestor)
+			if parent == ancestor {
+				return "", err
+			}
+			missing = append(missing, filepath.Base(ancestor))
+			ancestor = parent
+			continue
+		}
+		if err != nil {
+			return "", err
+		}
+		resolved, err := filepath.EvalSymlinks(ancestor)
+		if err != nil {
+			if info.Mode()&fs.ModeSymlink != 0 && errors.Is(err, fs.ErrNotExist) {
+				return "", fmt.Errorf("%w: broken directory symlink %q", ErrUnsafePath, ancestor)
+			}
+			return "", err
+		}
+		info, err = os.Stat(resolved)
+		if err != nil {
+			return "", err
+		}
+		if !info.IsDir() {
+			return "", fmt.Errorf("%w: non-directory component %q", ErrUnsafePath, ancestor)
+		}
+		for i := len(missing) - 1; i >= 0; i-- {
+			resolved = filepath.Join(resolved, missing[i])
+		}
+		return resolved, nil
+	}
+}
+
+// CheckDirectory performs read-only preflight of a destination parent, allowing
+// missing directories and existing directory symlinks. It cannot guarantee
+// future write permissions, free space, or unchanged filesystem state.
+func CheckDirectory(name string) error {
+	absolute, err := ExpandPath(name)
+	if err != nil {
+		return err
+	}
+	_, err = resolveDirectory(absolute)
+	return err
+}
+
+// openDirectory resolves existing user ancestors, then walks with anchored Roots.
+// Each opened root is checked against its original Lstat identity.
 func openDirectory(absolute string, create bool) (*os.Root, error) {
+	absolute, err := resolveDirectory(absolute)
+	if err != nil {
+		return nil, err
+	}
 	volume := filepath.VolumeName(absolute)
 	root, err := os.OpenRoot(volume + string(filepath.Separator))
 	if err != nil {
@@ -92,8 +158,11 @@ func openDirectory(absolute string, create bool) (*os.Root, error) {
 }
 
 func openChildDirectory(root *os.Root, name string, before fs.FileInfo) (*os.Root, error) {
-	if !before.IsDir() || before.Mode()&fs.ModeSymlink != 0 {
+	if before.Mode()&fs.ModeSymlink != 0 {
 		return nil, unsafe(name)
+	}
+	if !before.IsDir() {
+		return nil, fmt.Errorf("%w: non-directory component %q", ErrUnsafePath, name)
 	}
 	sub, err := root.OpenRoot(name)
 	if err != nil {
@@ -154,40 +223,31 @@ func CheckTarget(filename string, force bool) error {
 	if err != nil {
 		return err
 	}
-	volume := filepath.VolumeName(absolute)
-	root, err := os.OpenRoot(volume + string(filepath.Separator))
+	if absolute == filepath.Dir(absolute) {
+		return fmt.Errorf("%w: target is a directory", ErrUnsafePath)
+	}
+	parent, err := resolveDirectory(filepath.Dir(absolute))
 	if err != nil {
 		return err
 	}
-	defer func() { _ = root.Close() }()
-	remainder := strings.TrimPrefix(strings.TrimPrefix(absolute, volume), string(filepath.Separator))
-	if remainder == "" {
-		return fmt.Errorf("%w: target is a directory", ErrUnsafePath)
+	info, err := os.Lstat(filepath.Join(parent, filepath.Base(absolute)))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
 	}
-	parts := strings.Split(remainder, string(filepath.Separator))
-	for i, component := range parts {
-		info, err := root.Lstat(component)
-		if errors.Is(err, fs.ErrNotExist) {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		if i == len(parts)-1 {
-			if !info.Mode().IsRegular() {
-				return fmt.Errorf("%w: target is not a regular file: %s", ErrUnsafePath, absolute)
-			}
-			if !force {
-				return fmt.Errorf("%w: %s (use force to replace)", ErrTargetExists, absolute)
-			}
-			return nil
-		}
-		child, err := openChildDirectory(root, component, info)
-		if err != nil {
-			return err
-		}
-		_ = root.Close()
-		root = child
+	if err != nil {
+		return err
+	}
+	if info.Mode()&fs.ModeSymlink != 0 {
+		return unsafe(absolute)
+	}
+	if info.IsDir() {
+		return fmt.Errorf("%w: target is a directory: %s", ErrUnsafePath, absolute)
+	}
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("%w: target is not a regular file: %s", ErrUnsafePath, absolute)
+	}
+	if !force {
+		return fmt.Errorf("%w: %s (use force to replace)", ErrTargetExists, absolute)
 	}
 	return nil
 }
@@ -240,7 +300,7 @@ func stageDirectory(root *os.Root) (string, error) {
 
 // SaveZip copies a bounded regular source file into a sibling staging file and
 // atomically publishes it. It does not validate zip structure: call OpenZip first
-// when the source is untrusted. Neither source nor target can follow symlinks.
+// when the source is untrusted. Existing directory ancestors may follow symlinks; final files cannot.
 func SaveZip(source, destination string, force bool) (overwritten bool, err error) {
 	if err = CheckTarget(destination, force); err != nil {
 		return false, err

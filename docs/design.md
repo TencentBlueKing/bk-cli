@@ -287,7 +287,7 @@ flowchart TD
 
 - `search` 调用 `bk-apigateway` 的 `GET /api/v2/open/skills/`，只发送显式设置的 `--keyword`、`--tag`、`--type`、`--order_by`、`--limit`、`--offset`。未设置时使用服务端默认值：最近发布时间排序、limit 10、offset 0；limit 必须为正、offset 非负，type/order_by 的取值由服务端校验。命令没有位置查询参数或 `--body`。
 - `download --skill_id ID` 调用 `GET /api/v2/open/skills/{skill_id}/download/`，ID 按单个路径段转义；可选 `--version` 指定市场版本，否则下载线上版本。默认保存到当前目录并使用安全的服务端文件名：须以 `.zip` 结尾、不能以 `.` 开头、不能含控制字符或不安全路径；文件名无效时回退为 `{skill_id}-{version}.zip`，未指定版本时为 `{skill_id}.zip`。`--output ZIP` 与 `--dir SKILL_PARENT` 互斥，后者解压到 `<parent>/<name>/`。目录名来自包内唯一顶层目录，不来自 ID。
-- `install <source>` 先解析来源，再获取、发现并选择一个 Skill，最后交由共享包能力复制和追踪。接受 `skillhub:ID`（也接受裸 `p_`/`g_` 市场 ID）、`owner/repo`、GitHub HTTPS 仓库 URL（含 `.git` 或 `/tree/<ref>/<path>`）、本地目录和 zip。GitHub tree 地址的 ref 可以含斜线，不能简单按第一个斜线切分；`--ref` 选择 Git ref，`--version` 只选择 Hub 版本。来源发现多个 Skill 且未指定 `--skill NAME` 时返回带候选列表的用户错误，不交互、不批量安装。
+- `install <source>` 先解析来源，再获取、发现并选择一个 Skill，最后交由共享包能力复制和追踪。接受 `skillhub:ID`（也接受裸 `p_`/`g_` 市场 ID）、`owner/repo`、GitHub HTTPS 仓库 URL（含 `.git` 或 `/tree/<ref>/<path>`）、本地目录和 zip。GitHub tree 地址的 ref 可以含斜线，不能简单按第一个斜线切分；`--ref` 选择 Git ref，`--version` 只选择 Hub 版本。来源发现多个 Skill 且未指定 `--skill NAME` 时返回带可复制相对路径候选的 `skill_selection_required`，名称歧义用同一错误码，无匹配仍为 `skill_not_found`。不交互、不批量安装；Hub 来源不接受 `--skill`，在请求前拒绝。本地路径纯语法解析支持平台分隔符和 home 展开，不以存在性覆盖 GitHub 简写含义。
 
 共享请求 spec 的可选 `HandleResponse` 回调仅在 HTTP 200 时接管响应体消费，返回的结构化结果作为 envelope 的 `data`。共享层仍负责认证、tenant、URL、timeout、脱敏日志、响应头和关闭响应体；未提供回调的调用方沿用原有解析行为。dry-run 不调用回调；非 200 仍按原路径解析 JSON 或原始文本。使用该回调的下载请求不跟随重定向，避免转发凭据或重复请求。
 
@@ -295,7 +295,7 @@ SkillHub 下载回调把响应体流式写入临时 zip，限制压缩包 **32 M
 
 `internal/skillsource` 负责来源解析、GitHub/local 获取与发现选择；Git 来源需要系统已安装 `git`，复用现有 Git 认证，不传递 BlueKing 凭据。`internal/skillpkg` 负责完整目录校验、内容 hash、暂存、复制、整体替换及安装追踪。市场 zip 必须恰有一个合法顶层目录，含有效 frontmatter 的 `SKILL.md`，其 name 与目录名一致、description 非空；拒绝越界路径、绝对路径、Windows 盘符或反斜杠路径、符号链接和特殊文件，完整验证后才提交。复制保留 references/scripts/assets 的相对结构，不执行脚本，不创建符号链接。权限归一化为目录 0755、普通文件 0644，可保留普通文件的可执行位。
 
-Git checkout 在创建临时工作目录前，将可信的系统临时父目录解析为规范路径；来源路径及 checkout 子目录仍拒绝符号链接。候选发现跳过 `.git` 目录，不跟随链接，忽略无关的特殊文件和无效 Skill 元数据；选中包仍须独立完成严格校验。Git/local 包快照在每一层排除 `.git` 目录及普通 worktree `.git` 文件，不读取其内容，不计入包大小、条目限制、内容 hash 或安装文件。
+Git checkout 在创建临时工作目录前，将可信的系统临时父目录解析为规范路径；用户来源目录祖先可以经过软链接；checkout 内选择的子目录和包内路径仍拒绝符号链接。候选发现跳过 `.git` 目录，不跟随链接，忽略无关的特殊文件和无效 Skill 元数据；选中包仍须独立完成严格校验。Git/local 包快照在每一层排除 `.git` 目录及普通 worktree `.git` 文件，不读取其内容，不计入包大小、条目限制、内容 hash 或安装文件。
 
 以下安装目录是当前实现的默认选择，与 BlueKing context 无关：
 
@@ -312,11 +312,13 @@ Git checkout 在创建临时工作目录前，将可信的系统临时父目录�
 
 项目路径以当前工作目录为基准；自定义 `--dir PARENT` 与 `--agent`、`-g/--global` 互斥，最终目录为 `<parent>/<name>/`。路径参数支持 `~/` 展开。`--copy` 是兼容用的无操作选项，所有安装始终复制完整目录。install 的 `--stage`、`--header` 只接受 Hub 来源，Git/local 来源显式使用时返回参数错误。
 
-每个安装目录内的 `.bk-cli-install.json` 记录稳定来源、选中 Skill 名称、解析版本（Hub 版本或 Git commit）、内容 hash 和目标，不保存凭据或临时下载 URL。同来源、同版本、同内容且目标未被修改时重复安装跳过；本地修改、同名来源冲突或需要替换现有内容时要求 `--force`。替换以暂存完成后的整个目录为单位，失败清理暂存并保留已有目标，不合并旧文件。追踪由 bk-cli 自己维护，不读写上游 `skills-lock.json`，不提供其 restore/update/remove 生命周期；也不把内置 `list/read` 内容当作安装来源。
+每个安装目录内的 `.bk-cli-install.json` 记录稳定来源、选中 Skill 名称、解析版本（Hub 版本或 Git commit）、内容 hash 和目标，不保存凭据或临时下载 URL。已存在的用户来源/目标目录祖先可经软链接解析后作为可信路径；缺失分量仍用锚定 Root 逐层创建，包内链接和最终目标链接继续拒绝。合法但 hash 已过时的本地来源追踪记录仅校验字段后排除，重新快照当前内容并记录新的本地来源和 hash；损坏元数据仍拒绝。
 
-下载已有目标且没有 `--force` 返回 `target_exists`（exit 1）；HTTP 200 的无效包或超限返回 `invalid_skill_package`（exit 2）；本地 I/O 错误为 exit 2。HTTP 404 保留上游响应，附加 ID/版本不存在、归档、网关停用或租户不可见的排查提示。能提前确定的 zip 目标先检查冲突；需要下载才能获知的文件名或 Skill 名称在校验后检查。HTTP 200 已计入下载数，即使后续包校验、落地或投影失败也不撤销。下载及安装不自动重试。
+同来源、同版本、同内容且目标未被修改时重复安装跳过；本地修改、同名来源冲突或需要替换现有内容时要求 `--force`。替换以暂存完成后的整个目录为单位，失败清理暂存并保留已有目标，不合并旧文件。追踪由 bk-cli 自己维护，不读写上游 `skills-lock.json`，不提供其 restore/update/remove 生命周期；也不把内置 `list/read` 内容当作安装来源。
 
-dry-run 只做参数和来源形态校验：Hub 来源走共享请求预览，不发请求，也不读写安装文件或调用响应回调；Git/local 来源只报告安装计划，不获取 Git、遍历或读取来源内容、验证包或写入目标，因此不能断言候选 Skill、内容 hash 或目标冲突。安装测试只使用临时 source/project/home/target，不能触碰 worker 的 runtime skills。
+下载已有目标且没有 `--force` 返回 `target_exists`（exit 1）；非法目标路径为 `invalid_argument`（exit 1），无效的本地来源包/元数据为 `invalid_source`（exit 1）；HTTP 200 的无效包或超限返回 `invalid_skill_package`（exit 2）；本地 I/O 错误为 exit 2。HTTP 404 保留上游响应，附加 ID/版本不存在、归档、网关停用或租户不可见的排查提示。3xx 保持禁止跟随并附直接返回 zip 的部署提示；下载回调错误只在最终打印时附加最多 256 字节且无控制字符的两个 request ID 头，不扩展到任意响应头。`--dir`、默认保存 cwd 和 Hub 安装父目录都在请求前做只读合法性预检；该检查不保证后续权限、磁盘空间或目录状态。能提前确定的 zip 目标先检查冲突；需要下载才能获知的文件名或 Skill 名称在校验后检查。HTTP 200 已计入下载数，即使后续包校验、落地或投影失败也不撤销。下载及安装不自动重试。
+
+dry-run 只做参数和来源形态校验：Hub 来源走共享请求预览，安装补充 `data.dir/source/mode`，不发请求，也不读写安装文件或调用响应回调；Git/local 来源只报告安装计划，不获取 Git、遍历或读取来源内容、验证包或写入目标，因此不能断言候选 Skill、内容 hash 或目标冲突。安装测试只使用临时 source/project/home/target，不能触碰 worker 的 runtime skills。
 
 市场搜索、下载及 Hub 安装要求应用认证，不要求用户认证或申请市场接口权限；stage 默认 `prod`，沿用 context、tenant、`--header` 等共享规则。成功获取 Skill 不意味着有运行权限；其 `related_gateways` 所列网关及资源授权应通过 `apigateway list_current_app_permissions` 分别检查，必要时按权限申请流程使用 `apply_gateway_permission`。
 

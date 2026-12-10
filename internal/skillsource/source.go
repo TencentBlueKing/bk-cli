@@ -68,7 +68,10 @@ func Parse(input, ref string) (Source, error) {
 		return Source{}, err
 	}
 	if filepath.IsAbs(input) || strings.HasPrefix(input, "./") ||
-		strings.HasPrefix(input, "../") || strings.HasPrefix(input, "~/") {
+		strings.HasPrefix(input, "../") || strings.HasPrefix(input, "~/") ||
+		strings.HasPrefix(input, "."+string(filepath.Separator)) ||
+		strings.HasPrefix(input, ".."+string(filepath.Separator)) ||
+		strings.HasPrefix(input, "~"+string(filepath.Separator)) || input == "~" {
 		if ref != "" {
 			return Source{}, fmt.Errorf("--ref is supported only for GitHub sources")
 		}
@@ -90,12 +93,18 @@ func Parse(input, ref string) (Source, error) {
 }
 
 func parseLocal(input string) (Source, error) {
-	if strings.HasPrefix(input, "~/") {
+	if input == "~" || len(input) > 1 && input[0] == '~' && os.IsPathSeparator(input[1]) {
 		home, err := os.UserHomeDir()
 		if err != nil {
 			return Source{}, fmt.Errorf("resolve home directory: %w", err)
 		}
-		input = filepath.Join(home, input[2:])
+		input = filepath.Join(
+			home,
+			strings.TrimLeftFunc(
+				input[1:],
+				func(r rune) bool { return r == '/' || r == rune(filepath.Separator) },
+			),
+		)
 	}
 	location, err := filepath.Abs(input)
 	if err != nil {

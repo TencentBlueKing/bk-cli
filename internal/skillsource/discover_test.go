@@ -87,7 +87,7 @@ var _ = Describe("Discover", func() {
 		Expect(selected).To(Equal([]Candidate{{Name: "second", Directory: first}}))
 	})
 
-	It("skips unrelated links without following them and rejects linked root ancestors", func() {
+	It("skips package links without following them and accepts linked user root ancestors", func() {
 		root := sourceTestDir()
 		outside := sourceTestDir()
 		writeSkill(outside, "skill", "---\nname: outside\n---\n# Skill")
@@ -108,8 +108,9 @@ var _ = Describe("Discover", func() {
 		p, err := skillpkg.OpenLocal(valid)
 		Expect(err).NotTo(HaveOccurred())
 		DeferCleanup(p.Close)
-		_, err = Discover(filepath.Join(root, "linked", "skill"), "")
-		Expect(err).To(MatchError(ContainSubstring("symlink")))
+		linked, err := Discover(filepath.Join(root, "linked", "skill"), "")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(linked).To(Equal([]Candidate{{Name: "outside", Directory: filepath.Join(outside, "skill")}}))
 	})
 
 	It("skips unrelated unsafe names, malformed frontmatter, and oversized metadata", func() {

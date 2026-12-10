@@ -403,8 +403,11 @@ var _ = Describe("Local snapshots and provenance", func() {
 		Expect(os.WriteFile(filepath.Join(dir, "demo/extra"), []byte("local"), 0o644)).To(Succeed())
 		_, err = p.Install(dir, false, "market:p_demo", "1")
 		Expect(errors.Is(err, skillpkg.ErrTargetExists)).To(BeTrue())
-		_, err = skillpkg.OpenLocal(filepath.Join(dir, "demo"))
-		Expect(errors.Is(err, skillpkg.ErrInvalidPackage)).To(BeTrue())
+		modified := openLocal(filepath.Join(dir, "demo"))
+		Expect(modified.Hash).NotTo(Equal(p.Hash))
+		copied, err := modified.Install(tempDir(), false, "local:modified", "local")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(readFile(filepath.Join(copied.Path, "extra"))).To(Equal("local"))
 	})
 
 	It("records complete metadata and rejects malformed or forged records", func() {
@@ -424,7 +427,7 @@ var _ = Describe("Local snapshots and provenance", func() {
 			Target:  result.Path,
 			Mode:    "install",
 		}))
-		for _, content := range []string{"{", "{}", original + "{}", strings.Repeat(" ", 65537)} {
+		for _, content := range []string{"{", "{}", original + "{}", strings.Repeat(" ", 65537), strings.Replace(original, p.Hash, strings.Repeat("z", 64), 1)} {
 			Expect(os.WriteFile(filename, []byte(content), 0o644)).To(Succeed())
 			_, err = p.Install(dir, false, "market:p_demo", "1")
 			Expect(errors.Is(err, skillpkg.ErrTargetExists)).To(BeTrue())
@@ -535,26 +538,20 @@ var _ = Describe("Filesystem boundaries and zip saves", func() {
 		Expect(entries).To(HaveLen(1))
 	})
 
-	It("rejects symlink ancestors and targets even with force", func() {
+	It("allows existing directory symlinks while rejecting final file and package links", func() {
 		dir := tempDir()
 		outside := tempDir()
 		link := filepath.Join(dir, "link")
 		Expect(os.Symlink(outside, link)).To(Succeed())
 		source := writeZip(zipEntry{name: "demo/SKILL.md", body: skillDoc})
 		p := openZip(source)
+		Expect(skillpkg.CheckTarget(filepath.Join(link, "skill.zip"), false)).To(Succeed())
+		_, err := skillpkg.SaveZip(source, filepath.Join(link, "skill.zip"), false)
+		Expect(err).NotTo(HaveOccurred())
 		for _, force := range []bool{false, true} {
-			Expect(
-				errors.Is(
-					skillpkg.CheckTarget(filepath.Join(link, "skill.zip"), force),
-					skillpkg.ErrUnsafePath,
-				),
-			).To(
-				BeTrue(),
-			)
-			_, err := skillpkg.SaveZip(source, filepath.Join(link, "skill.zip"), force)
-			Expect(errors.Is(err, skillpkg.ErrUnsafePath)).To(BeTrue())
-			_, err = p.Extract(filepath.Join(link, "nested"), force)
-			Expect(errors.Is(err, skillpkg.ErrUnsafePath)).To(BeTrue())
+			result, err := p.Extract(filepath.Join(link, "nested"), force)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(openLocal(result.Path).Hash).To(Equal(p.Hash))
 			Expect(os.Symlink(outside, filepath.Join(dir, "demo"))).To(Succeed())
 			_, err = p.Extract(dir, force)
 			Expect(errors.Is(err, skillpkg.ErrUnsafePath)).To(BeTrue())
@@ -566,13 +563,11 @@ var _ = Describe("Filesystem boundaries and zip saves", func() {
 		).To(
 			BeTrue(),
 		)
-		_, err := skillpkg.OpenZip(filepath.Join(dir, "file.zip"))
+		_, err = skillpkg.OpenZip(filepath.Join(dir, "file.zip"))
 		Expect(errors.Is(err, skillpkg.ErrUnsafePath)).To(BeTrue())
-		_, err = skillpkg.OpenLocal(link)
-		Expect(errors.Is(err, skillpkg.ErrUnsafePath)).To(BeTrue())
-		children, err := os.ReadDir(outside)
-		Expect(err).NotTo(HaveOccurred())
-		Expect(children).To(BeEmpty())
+		linkedSource := filepath.Join(dir, "linked-source")
+		Expect(os.Symlink(filepath.Join(outside, "nested", "demo"), linkedSource)).To(Succeed())
+		Expect(openLocal(linkedSource).Hash).To(Equal(p.Hash))
 	})
 
 	It("rejects broken symlinks, directories and non-directory parents", func() {
@@ -635,5 +630,56 @@ var _ = Describe("Filesystem boundaries and zip saves", func() {
 		Expect(p.Close()).To(Succeed())
 		_, err = p.Extract(tempDir(), true)
 		Expect(errors.Is(err, os.ErrClosed)).To(BeTrue())
+	})
+})
+
+var _ = Describe("Directory preflight", func() {
+	It("rejects malformed paths and directory link loops without changing the source", func() {
+		Expect(errors.Is(skillpkg.CheckDirectory(""), skillpkg.ErrUnsafePath)).To(BeTrue())
+		Expect(skillpkg.CheckDirectory(filepath.Join(tempDir(), "bad\x00path"))).To(HaveOccurred())
+		dir := tempDir()
+		first := filepath.Join(dir, "first")
+		second := filepath.Join(dir, "second")
+		Expect(os.Symlink(second, first)).To(Succeed())
+		Expect(os.Symlink(first, second)).To(Succeed())
+		Expect(skillpkg.CheckDirectory(first)).To(HaveOccurred())
+		_, err := skillpkg.OpenLocal(first)
+		Expect(err).To(HaveOccurred())
+		_, err = skillpkg.OpenLocal(filepath.Join(dir, "bad\x00path"))
+		Expect(err).To(HaveOccurred())
+		p := openZip(writeZip(zipEntry{name: "demo/SKILL.md", body: skillDoc}))
+		_, err = p.Extract(first, false)
+		Expect(err).To(HaveOccurred())
+		Expect(os.Readlink(first)).To(Equal(second))
+	})
+
+	It("accepts missing children and existing links without creating directories", func() {
+		parent := tempDir()
+		link := filepath.Join(tempDir(), "link")
+		Expect(os.Symlink(parent, link)).To(Succeed())
+		missing := filepath.Join(link, "missing", "child")
+		Expect(skillpkg.CheckDirectory(missing)).To(Succeed())
+		_, err := os.Stat(filepath.Join(parent, "missing"))
+		Expect(os.IsNotExist(err)).To(BeTrue())
+		GinkgoT().Setenv("HOME", parent)
+		home, err := os.UserHomeDir()
+		Expect(err).NotTo(HaveOccurred())
+		expanded, err := skillpkg.ExpandPath("~" + string(filepath.Separator) + "skills")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(expanded).To(Equal(filepath.Join(home, "skills")))
+	})
+	It("rejects broken links and file ancestors with specific input errors", func() {
+		dir := tempDir()
+		broken := filepath.Join(dir, "broken")
+		Expect(os.Symlink("absent", broken)).To(Succeed())
+		err := skillpkg.CheckDirectory(filepath.Join(broken, "child"))
+		Expect(errors.Is(err, skillpkg.ErrUnsafePath)).To(BeTrue())
+		Expect(err.Error()).To(ContainSubstring("broken directory symlink"))
+		file := filepath.Join(dir, "plain")
+		Expect(os.WriteFile(file, []byte("keep"), 0o600)).To(Succeed())
+		err = skillpkg.CheckDirectory(filepath.Join(file, "child"))
+		Expect(errors.Is(err, skillpkg.ErrUnsafePath)).To(BeTrue())
+		Expect(err.Error()).To(ContainSubstring("non-directory component"))
+		Expect(os.ReadFile(file)).To(Equal([]byte("keep")))
 	})
 })

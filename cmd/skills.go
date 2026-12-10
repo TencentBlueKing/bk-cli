@@ -58,7 +58,7 @@ type skillFrontMatter struct {
 func newSkillsCmd(deps systemcmd.BuildDeps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "skills",
-		Short: "Read embedded guidance; search, download and install marketplace skills",
+		Short: "Read guidance, search/download the marketplace, and install Skills from multiple sources",
 		Long: `List/read inspect usage guidance embedded in this CLI build, without requests.
 Search/download access the API gateway Skill marketplace. Install places a full
 skill from skillhub:<id>, GitHub or a local directory/zip into an agent directory.

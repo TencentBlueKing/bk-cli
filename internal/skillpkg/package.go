@@ -196,10 +196,12 @@ func OpenZip(filename string) (*Package, error) {
 
 // OpenLocal snapshots the entire directory, including references, scripts,
 // assets and empty directories. Name comes from SKILL.md, independent of the
-// source basename. Symlink ancestors and special files are rejected.
+// source basename. Existing user directory ancestors may be symlinks; package
+// entries and special files are rejected.
 // Git metadata directories and worktree .git files are excluded at every level.
-// A root tracking record is excluded only after its fields and content hash are
-// verified. Its source/version are not propagated into a subsequent Install.
+// A root tracking record is excluded only after its fields are validated. Modified
+// contents are snapshotted with a new hash. Its source/version are not propagated
+// into a subsequent Install.
 func OpenLocal(dir string) (*Package, error) {
 	absolute, err := ExpandPath(dir)
 	if err != nil {
@@ -220,10 +222,10 @@ func OpenLocal(dir string) (*Package, error) {
 		return nil, err
 	}
 	if tracked {
-		metadata, metadataErr := readMetadata(root, p.name)
-		if metadataErr != nil || metadata.Hash != p.hash {
+		_, metadataErr := readMetadata(root, p.name)
+		if metadataErr != nil {
 			_ = p.Close()
-			return nil, invalid("invalid or modified tracked local directory: %v", metadataErr)
+			return nil, invalid("invalid tracking metadata in local source: %v", metadataErr)
 		}
 	}
 	return p, nil

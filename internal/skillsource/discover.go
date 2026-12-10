@@ -20,6 +20,7 @@ package skillsource
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -38,6 +39,8 @@ const (
 	maxSkillBytes  = 1024 * 1024
 )
 
+var ErrSelectionRequired = errors.New("skill selection required")
+
 var skillNamePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]*$`)
 
 // Candidate describes one complete skill directory. Name comes from SKILL.md
@@ -47,7 +50,8 @@ type Candidate struct {
 	Directory string
 }
 
-// Discover recursively finds SKILL.md without following symlinks. An empty
+// Discover resolves the user source directory, then recursively finds SKILL.md
+// without following package symlinks. An empty
 // selection returns all candidates so the caller can report non-interactive
 // choices. Selection first matches frontmatter name, then a relative directory.
 // File count, depth, and metadata size are bounded; .git directories are skipped.
@@ -58,8 +62,9 @@ func Discover(root, selected string) ([]Candidate, error) {
 	if err != nil {
 		return nil, fmt.Errorf("resolve discovery root: %w", err)
 	}
-	if err := rejectSymlinkPath(root); err != nil {
-		return nil, err
+	root, err = filepath.EvalSymlinks(root)
+	if err != nil {
+		return nil, fmt.Errorf("resolve discovery root: %w", err)
 	}
 	info, err := os.Lstat(root)
 	if err != nil {
@@ -144,15 +149,17 @@ func selectCandidate(root, selected string, candidates []Candidate) ([]Candidate
 		}
 	}
 	if len(matches) != 1 {
-		choices := make([]string, 0, len(candidates))
-		for _, candidate := range candidates {
-			relative, err := filepath.Rel(root, candidate.Directory)
-			if err != nil {
-				return nil, err
-			}
-			choices = append(
-				choices,
-				fmt.Sprintf("%s (--skill %s)", candidate.Name, filepath.ToSlash(relative)),
+		choices, err := CandidateChoices(root, candidates)
+		if err != nil {
+			return nil, err
+		}
+		if len(matches) > 1 {
+			return nil, fmt.Errorf(
+				"%w: --skill %q matches %d skills; choose one of: %s",
+				ErrSelectionRequired,
+				selected,
+				len(matches),
+				strings.Join(choices, ", "),
 			)
 		}
 		return nil, fmt.Errorf(
@@ -163,6 +170,27 @@ func selectCandidate(root, selected string, candidates []Candidate) ([]Candidate
 		)
 	}
 	return matches, nil
+}
+
+// CandidateChoices provides copyable selectors, including for duplicate names.
+func CandidateChoices(root string, candidates []Candidate) ([]string, error) {
+	root, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return nil, err
+	}
+	root, err = filepath.Abs(root)
+	if err != nil {
+		return nil, err
+	}
+	choices := make([]string, 0, len(candidates))
+	for _, candidate := range candidates {
+		relative, err := filepath.Rel(root, candidate.Directory)
+		if err != nil {
+			return nil, err
+		}
+		choices = append(choices, fmt.Sprintf("%s (--skill %s)", candidate.Name, filepath.ToSlash(relative)))
+	}
+	return choices, nil
 }
 
 func readSkillName(location string) (string, error) {

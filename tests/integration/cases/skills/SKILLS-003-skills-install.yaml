@@ -62,3 +62,25 @@ steps:
         - {path: dry_run, equals: true}
         - {path: data.mode, equals: copy}
         - {path: data.dir, contains: /.agents/skills}
+
+  - name: preview marketplace installation target
+    command: [--dry-run, skills, install, 'skillhub:p_integration-demo', --dir, '${BK_CLI_CONFIG_DIR}/../preview']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: dry_run, equals: true}
+        - {path: data.source, equals: 'skillhub:p_integration-demo'}
+        - {path: data.dir, contains: /preview}
+        - {path: data.mode, equals: copy}
+  - name: reject marketplace selection before downloading
+    command: [skills, install, 'skillhub:p_integration-demo', --skill, integration-demo]
+    expect:
+      exit_code: 1
+      checks:
+        - {path: error.code, equals: invalid_argument}
+  - name: reject non-directory install parent
+    command: [skills, install, 'skillhub:p_integration-demo', --dir, '${BK_CLI_CONFIG_DIR}/../demo.zip/child']
+    expect:
+      exit_code: 1
+      checks:
+        - {path: error.code, equals: invalid_argument}

@@ -19,12 +19,11 @@
 package cmd
 
 import (
-	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/spf13/cobra"
 
@@ -79,6 +78,11 @@ or update upstream skills-lock.json files. --copy is accepted; all installs copy
 			return err
 		}
 		dryRun := deps.IsDryRun != nil && deps.IsDryRun()
+		if !dryRun {
+			if err := skillpkg.CheckDirectory(target); err != nil {
+				return skillError(err, false)
+			}
+		}
 		if dryRun && source.Kind != skillsource.KindHub {
 			return output.WriteCommandEnvelope(
 				cmd,
@@ -97,7 +101,7 @@ or update upstream skills-lock.json files. --copy is accepted; all installs copy
 		}
 		install := func(pkg *skillpkg.Package, version string) (any, error) {
 			if opts.skill != "" && pkg.Name != opts.skill &&
-				(source.Kind == skillsource.KindHub || source.Kind == skillsource.KindZIP) {
+				source.Kind == skillsource.KindZIP {
 				return nil, output.UserError(
 					"skill_not_found",
 					fmt.Sprintf("package contains %q, requested %q", pkg.Name, opts.skill),
@@ -129,7 +133,13 @@ or update upstream skills-lock.json files. --copy is accepted; all installs copy
 				cmd,
 				runtime,
 				marketDownload{
-					id:      source.Location,
+					id:  source.Location,
+					dir: target,
+					plan: map[string]any{
+						"dir":    target,
+						"source": source.StableID,
+						"mode":   "copy",
+					},
 					version: opts.version,
 					stage:   opts.stage,
 					headers: opts.headers,
@@ -140,9 +150,10 @@ or update upstream skills-lock.json files. --copy is accepted; all installs copy
 		directory := source.Location
 		version := "local"
 		if source.Kind == skillsource.KindGitHub {
-			ctx, cancel := context.WithTimeout(cmd.Context(), 2*time.Minute)
-			defer cancel()
-			checkout, err := skillsource.FetchGitHub(ctx, source)
+			if deps.IsVerbose != nil && deps.IsVerbose() {
+				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "Fetching GitHub Skill source")
+			}
+			checkout, err := skillsource.FetchGitHub(cmd.Context(), source)
 			if err != nil {
 				return output.SystemError(
 					"skill_source_error",
@@ -157,29 +168,9 @@ or update upstream skills-lock.json files. --copy is accepted; all installs copy
 				source.StableID = checkout.Source
 			}
 		}
-		var pkg *skillpkg.Package
-		if source.Kind == skillsource.KindZIP {
-			pkg, err = skillpkg.OpenZip(directory)
-		} else {
-			candidates, discoverErr := skillsource.Discover(directory, opts.skill)
-			if discoverErr != nil {
-				return output.UserError("skill_not_found", discoverErr.Error(), "")
-			}
-			if len(candidates) != 1 {
-				names := make([]string, 0, len(candidates))
-				for _, candidate := range candidates {
-					names = append(names, candidate.Name)
-				}
-				return output.UserError(
-					"skill_selection_required",
-					"Select one Skill: "+strings.Join(names, ", "),
-					"Repeat with --skill <name>",
-				)
-			}
-			pkg, err = skillpkg.OpenLocal(candidates[0].Directory)
-		}
+		pkg, err := openInstallPackage(source, directory, opts.skill)
 		if err != nil {
-			return skillError(err, false)
+			return err
 		}
 		defer func() { _ = pkg.Close() }()
 		data, err := install(pkg, version)
@@ -188,7 +179,12 @@ or update upstream skills-lock.json files. --copy is accepted; all installs copy
 		}
 		return output.WriteCommandEnvelope(cmd, output.SuccessData(data))
 	}
-	cmd.Flags().StringVar(&opts.skill, "skill", "", "Select one Skill by its frontmatter name")
+	cmd.Flags().StringVar(
+		&opts.skill,
+		"skill",
+		"",
+		"Select by frontmatter name or relative directory (GitHub/local); not supported for Hub",
+	)
 	cmd.Flags().StringVar(
 		&opts.agent,
 		"agent",
@@ -208,6 +204,50 @@ or update upstream skills-lock.json files. --copy is accepted; all installs copy
 	cmd.Flags().BoolVar(&opts.force, "force", false, "Replace conflicting or locally modified installations")
 	systemcmd.AddCommonRequestFlagsWithoutBody(cmd, &opts.stage, &opts.headers)
 	return cmd
+}
+
+func openInstallPackage(source skillsource.Source, directory, selected string) (*skillpkg.Package, error) {
+	var err error
+	var pkg *skillpkg.Package
+	if source.Kind == skillsource.KindZIP {
+		pkg, err = skillpkg.OpenZip(directory)
+	} else {
+		candidates, discoverErr := skillsource.Discover(directory, selected)
+		if discoverErr != nil {
+			code := "skill_not_found"
+			if errors.Is(discoverErr, skillsource.ErrSelectionRequired) {
+				code = "skill_selection_required"
+			}
+			return nil, output.UserError(code, discoverErr.Error(), "")
+		}
+		if len(candidates) != 1 {
+			names, err := skillsource.CandidateChoices(directory, candidates)
+			if err != nil {
+				return nil, output.UserError("invalid_source", err.Error(), "")
+			}
+			return nil, output.UserError(
+				"skill_selection_required",
+				"Select one Skill: "+strings.Join(names, ", "),
+				"Repeat with --skill <relative-path>",
+			)
+		}
+		pkg, err = skillpkg.OpenLocal(candidates[0].Directory)
+	}
+	if err != nil {
+		if source.Kind == skillsource.KindLocal || source.Kind == skillsource.KindZIP {
+			if errors.Is(err, skillpkg.ErrInvalidPackage) ||
+				errors.Is(err, skillpkg.ErrUnsafePath) ||
+				errors.Is(err, os.ErrNotExist) {
+				return nil, output.UserError(
+					"invalid_source",
+					err.Error(),
+					"Check the local Skill contents and tracking metadata",
+				)
+			}
+		}
+		return nil, skillError(err, false)
+	}
+	return pkg, nil
 }
 
 func installDirectory(opts skillInstallOptions) (string, error) {
@@ -263,6 +303,13 @@ func resolveInstallSource(cmd *cobra.Command, input string, opts skillInstallOpt
 			"invalid_source",
 			err.Error(),
 			"Use skillhub:<id>, owner/repo, a GitHub URL, or a local directory/zip",
+		)
+	}
+	if source.Kind == skillsource.KindHub && cmd.Flags().Changed("skill") {
+		return skillsource.Source{}, output.UserError(
+			"invalid_argument",
+			"--skill is not supported for SkillHub sources; each download contains one Skill",
+			"",
 		)
 	}
 	if source.Kind != skillsource.KindHub && opts.version != "" {
