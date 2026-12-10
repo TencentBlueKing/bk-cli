@@ -138,7 +138,7 @@ harness 会将报告写入 `tests/integration/artifacts/latest/`：
 
 ## 如何新增一个用例
 
-1. 选择 `cases/` 下正确的目录。
+1. 选择 `cases/` 下正确的目录；根级 Skill 命令使用 `cases/skills/`，下载和安装目标放到 `${BK_CLI_CONFIG_DIR}/../` 下，避免写入仓库或真实 Agent 目录。
 2. 为一个场景创建一个 `.yaml` 文件。
 3. 添加 `id`、`name` 和有序的 `steps`。
 4. 保持最小化 setup：

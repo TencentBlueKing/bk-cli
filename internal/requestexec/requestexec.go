@@ -81,6 +81,12 @@ type RequestSpec struct {
 	Stage      string
 	Timeout    string
 	AuthConfig api.AuthPolicy
+
+	// HandleResponse consumes an HTTP 200 body instead of JSON decoding. The shared
+	// executor closes the body, preserves response headers and skips it on dry-run
+	// and failures. Callback errors propagate unchanged. Redirects are not followed
+	// for these downloads to avoid leaking authentication or repeating requests.
+	HandleResponse func(*http.Response) (any, error)
 }
 
 // RequestResult contains the envelope produced by a single API request.
@@ -282,6 +288,11 @@ func executeRequest(runtime *Runtime, spec RequestSpec, timeoutErrorLabel string
 	}
 
 	client := api.NewClient(timeout, api.WithInsecureSkipVerify(runtime.Insecure))
+	if spec.HandleResponse != nil {
+		client.HTTPClient.CheckRedirect = func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		}
+	}
 	resp, err := client.Do(httpReq)
 	if err != nil {
 		return nil, output.SystemError("network_error",
@@ -294,6 +305,16 @@ func executeRequest(runtime *Runtime, spec RequestSpec, timeoutErrorLabel string
 
 	if runtime.Verbose {
 		logVerboseResponse(resp)
+	}
+
+	if spec.HandleResponse != nil && resp.StatusCode == http.StatusOK {
+		data, err := spec.HandleResponse(resp)
+		if err != nil {
+			return nil, err
+		}
+		return &RequestResult{
+			Envelope: output.APIResponse(resp.StatusCode, api.ExtractGatewayHeaders(resp), data),
+		}, nil
 	}
 
 	envelope, err := api.BuildResponseEnvelope(resp)

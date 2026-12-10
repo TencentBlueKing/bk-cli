@@ -1,0 +1,29 @@
+id: SKILLS-001
+name: marketplace search preserves query and envelope
+steps:
+  - name: initialize context
+    command: [context, init, --bk_api_url_tmpl, '${MOCK_API_BASE_URL}/{gateway_name}']
+    expect:
+      exit_code: 0
+  - name: login
+    command: [auth, login, --access_token, integration-token]
+    expect:
+      exit_code: 0
+  - name: search
+    command: [skills, search, --keyword, monitor, --tag, release, --type, platform, --order_by, name, --limit, '2', --offset, '0']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: true}
+        - {path: status, equals: 200}
+        - {path: data.data.results.0.skill_id, equals: p_integration-demo}
+        - {path: data.data.query.keyword, equals: monitor}
+        - {path: data.data.query.tag, equals: release}
+        - {path: data.data.query.limit, equals: '2'}
+  - name: preview
+    command: [--dry-run, skills, search]
+    expect:
+      exit_code: 0
+      checks:
+        - {path: dry_run, equals: true}
+        - {path: request.method, equals: GET}

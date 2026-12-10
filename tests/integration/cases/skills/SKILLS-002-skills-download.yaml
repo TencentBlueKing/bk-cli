@@ -1,0 +1,49 @@
+id: SKILLS-002
+name: marketplace download save extract conflict and missing package
+steps:
+  - name: initialize context
+    command: [context, init, --bk_api_url_tmpl, '${MOCK_API_BASE_URL}/{gateway_name}']
+    expect:
+      exit_code: 0
+  - name: login
+    command: [auth, login, --access_token, integration-token]
+    expect:
+      exit_code: 0
+  - name: save zip
+    command: [skills, download, --skill_id, p_integration-demo, --version, 1.0.0, --output, '${BK_CLI_CONFIG_DIR}/../dist/demo.zip']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: true}
+        - {path: data.mode, equals: save}
+        - {path: data.name, equals: integration-demo}
+        - {path: data.version, equals: 1.0.0}
+        - {path: headers.X-Request-Id, equals: skill-trace}
+  - name: refuse existing zip
+    command: [skills, download, --skill_id, p_integration-demo, --output, '${BK_CLI_CONFIG_DIR}/../dist/demo.zip']
+    expect:
+      exit_code: 1
+      checks:
+        - {path: error.code, equals: target_exists}
+  - name: extract complete directory
+    command: [skills, download, --skill_id, p_integration-demo, --dir, '${BK_CLI_CONFIG_DIR}/../downloaded']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.mode, equals: extract}
+        - {path: data.files, equals: 3}
+        - {path: data.overwritten, equals: false}
+  - name: missing skill
+    command: [skills, download, --skill_id, p_missing, --output, '${BK_CLI_CONFIG_DIR}/../missing.zip']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: false}
+        - {path: status, equals: 404}
+        - {path: data.error.code, equals: NOT_FOUND}
+  - name: dry-run existing destination
+    command: [--dry-run, skills, download, --skill_id, p_integration-demo, --output, '${BK_CLI_CONFIG_DIR}/../dist/demo.zip']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: dry_run, equals: true}

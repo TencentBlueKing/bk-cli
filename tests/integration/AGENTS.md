@@ -51,6 +51,7 @@ Use the existing top-level coverage folders:
 - `cases/context/`
 - `cases/auth/`
 - `cases/api/`
+- `cases/skills/` — root Skill marketplace and installation scenarios; place downloaded/installed files under `${BK_CLI_CONFIG_DIR}/../` for per-case isolation
 
 ### System commands
 

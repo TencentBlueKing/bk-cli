@@ -1,0 +1,56 @@
+id: SKILLS-003
+name: marketplace install local archive full directory and repeated installation
+steps:
+  - name: initialize context
+    command: [context, init, --bk_api_url_tmpl, '${MOCK_API_BASE_URL}/{gateway_name}']
+    expect:
+      exit_code: 0
+  - name: login
+    command: [auth, login, --access_token, integration-token]
+    expect:
+      exit_code: 0
+  - name: install from marketplace
+    command: [skills, install, 'skillhub:p_integration-demo', --dir, '${BK_CLI_CONFIG_DIR}/../installed']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: true}
+        - {path: data.state, equals: installed}
+        - {path: data.files, equals: 3}
+        - {path: data.source, equals: 'skillhub:p_integration-demo'}
+        - {path: data.version, equals: 1.0.0}
+  - name: install identical marketplace package
+    command: [skills, install, 'skillhub:p_integration-demo', --dir, '${BK_CLI_CONFIG_DIR}/../installed']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.state, equals: unchanged}
+  - name: save offline archive
+    command: [skills, download, --skill_id, p_integration-demo, --output, '${BK_CLI_CONFIG_DIR}/../demo.zip']
+    expect:
+      exit_code: 0
+  - name: install saved archive
+    command: [skills, install, '${BK_CLI_CONFIG_DIR}/../demo.zip', --dir, '${BK_CLI_CONFIG_DIR}/../offline']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.name, equals: integration-demo}
+        - {path: data.files, equals: 3}
+  - name: extract downloaded directory
+    command: [skills, download, --skill_id, p_integration-demo, --dir, '${BK_CLI_CONFIG_DIR}/../downloaded']
+    expect:
+      exit_code: 0
+  - name: install downloaded directory
+    command: [skills, install, '${BK_CLI_CONFIG_DIR}/../downloaded/integration-demo', --dir, '${BK_CLI_CONFIG_DIR}/../copied', --copy]
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.name, equals: integration-demo}
+        - {path: data.files, equals: 3}
+  - name: preview GitHub install without fetching
+    command: [--dry-run, skills, install, TencentBlueKing/bk-cli, --skill, bk-cli-shared, --agent, codex]
+    expect:
+      exit_code: 0
+      checks:
+        - {path: dry_run, equals: true}
+        - {path: data.mode, equals: copy}

@@ -31,6 +31,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/TencentBlueKing/bk-cli/internal/output"
+	systemcmd "github.com/TencentBlueKing/bk-cli/internal/systemcmd"
 )
 
 var (
@@ -54,11 +55,13 @@ type skillFrontMatter struct {
 	Description string `yaml:"description"`
 }
 
-func newSkillsCmd() *cobra.Command {
+func newSkillsCmd(deps systemcmd.BuildDeps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "skills",
-		Short: "Read embedded bk-cli skill content (list / read)",
-		Long: `Read agent-readable skill content embedded in the bk-cli binary.
+		Short: "Read embedded guidance; search, download and install marketplace skills",
+		Long: `List/read inspect usage guidance embedded in this CLI build, without requests.
+Search/download access the API gateway Skill marketplace. Install places a full
+skill from skillhub:<id>, GitHub or a local directory/zip into an agent directory.
 
 The embedded content is versioned with this CLI build, so agents can inspect the
 matching command usage guidance without downloading files separately.
@@ -66,10 +69,14 @@ matching command usage guidance without downloading files separately.
 Examples:
   bk-cli skills list
   bk-cli skills read bk-cli-shared
-  bk-cli skills read bk-cli-shared/references/api-debug.md`,
+  bk-cli skills read bk-cli-shared/references/api-debug.md
+  bk-cli skills search --keyword monitor
+  bk-cli skills download --skill_id p_bk-apigateway-skill-creator
+  bk-cli skills install skillhub:p_bk-apigateway-skill-creator --agent codex`,
 	}
 	cmd.AddCommand(newSkillsListCmd())
 	cmd.AddCommand(newSkillsReadCmd())
+	cmd.AddCommand(newSkillsSearchCmd(deps), newSkillsDownloadCmd(deps), newSkillsInstallCmd(deps))
 	return cmd
 }
 

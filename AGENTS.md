@@ -118,6 +118,8 @@ Rules that should stay true:
 | `internal/utils` | Small reusable helpers such as CSV parsing |
 | `internal/auth` | OAuth device-flow placeholder |
 | `internal/update` | Self-update implementation |
+| `internal/skillpkg` | Complete Skill package validation, content hashing, safe staging, copying, and installation tracking |
+| `internal/skillsource` | Skill installation source parsing and GitHub/local acquisition, discovery, and selection |
 
 ### `cmd/*`
 
@@ -129,6 +131,7 @@ Rules that should stay true:
 | `cmd/context` | Context lifecycle commands |
 | `cmd/doctor.go` | Root-level environment diagnostics command |
 | `cmd/update` | Self-update command |
+| `cmd/skills*.go` | Root `skills list/read/search/download/install`; embedded guidance, marketplace requests, and installation orchestration |
 | `cmd/system` | Public system commands plus YAML/Go action registration |
 | `cmd/system/testutil` | Shared helpers for system command tests |
 
@@ -142,6 +145,7 @@ Rules that should stay true:
 - `context`
 - `doctor`
 - `help`
+- `skills` (`list/read` embedded guidance; `search/download` marketplace; `install` SkillHub/GitHub/local sources)
 - `update`
 - `version`
 - registered public systems via `cmd/system/register.go`
@@ -180,6 +184,8 @@ The flow is:
 6. if the system has one-level subsystems, add subsystem specs under `SystemSpec.Subsystems`; each subsystem keeps its own `spec.go`, optional `actions.yaml`, and optional Go actions under `cmd/system/<system>/<subsystem>/`
 
 A system with no subcommands is skipped instead of being added as an empty parent.
+
+`skills` is registered directly under the root, not in `systemCatalog()` and not through `actions.yaml`. Its marketplace requests reuse the shared runtime and request executor. Source acquisition and package installation live in `internal/skillsource` and `internal/skillpkg`; their contracts are described in `docs/design.md`.
 
 ### Embedded YAML loading
 
@@ -322,7 +328,7 @@ When a Go-implemented action supports both named flags and raw `--body`, treat `
 
 ## Final result projection
 
-`api` and public system actions register `output.AddJQFlag(cmd)` locally. Go actions inherit it through `AddCommonRequestFlags` / `AddCommonRequestFlagsWithoutBody`; YAML actions register it in their builder. `jq` is reserved for generated flags.
+`api`, public system actions, and `skills search/download/install` register `output.AddJQFlag(cmd)` locally. Go actions inherit it through `AddCommonRequestFlags` / `AddCommonRequestFlagsWithoutBody`; YAML actions register it in their builder. `skills list/read` keep their existing output and do not support `--jq`. `jq` is reserved for generated flags.
 
 Write final request results through `output.WriteCommandEnvelope(cmd, env)` (or `WriteCommandEnvelopeWithMetadata` for command-local provenance), after any result checks, redaction, response mutation, or pagination aggregation. Keep intermediate requests in the shared request layer without projecting them. The output helper compiles during flag parsing, buffers JSON Lines with finite execution/output budgets, bypasses failed envelopes, and preserves completed request results on projection failures. Keep unsupported commands explicit instead of adding a root flag that can be silently ignored. Detailed semantics are defined in `docs/design.md`.
 
@@ -346,6 +352,7 @@ At the implementation level, context, credentials, and request defaults should s
 - package suites live in `*_suite_test.go`
 - use temp dirs plus `DeferCleanup` for cleanup
 - set `BK_CLI_CONFIG_DIR` in tests when config isolation matters
+- Skill installation tests use temporary source, project, home, and destination directories only; never install into the worker's runtime skill directories
 - mock at the HTTP boundary with `httptest`
 - reuse `cmd/system/testutil` before creating new helpers
 - do not add duplicate per-system helper files for logic already covered by shared test helpers

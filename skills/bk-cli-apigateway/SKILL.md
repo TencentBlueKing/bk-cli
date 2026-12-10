@@ -7,6 +7,8 @@ description: 当需要通过 `bk-cli apigateway` 发现 BlueKing API Gateway 中
 
 用于发现网关、浏览网关 API、获取 OpenAPI Schema、查询当前应用已有权限，以及在用户明确确认后申请网关或批量 API 权限。
 
+网关 Skill 市场的搜索、下载与安装使用 `bk-cli skills search/download/install`，完整流程见 [bk-cli-skills](../bk-cli-skills/SKILL.md)。
+
 CRITICAL — 开始前 MUST 先用 Read 工具读取 `../bk-cli-shared/SKILL.md`。共享 skill 负责认证、context、tenant、stage、header/body、dry-run、verbose 等通用使用规则；本 skill 只补充 `apigateway` 命令自己的探索、调用与权限申请路径。
 
 ## 何时优先使用本 Skill

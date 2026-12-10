@@ -217,7 +217,7 @@ flowchart TD
 
 ### 5.5 `internal/requestexec`
 
-负责原始 API 命令与 system action 共用的请求执行规则。
+负责原始 API 命令、system action 与根级 `skills` 市场请求共用的请求执行规则。
 
 职责包括：
 
@@ -226,6 +226,10 @@ flowchart TD
 - 把一次请求从 runtime 状态转换为最终 `api.Request` 并执行。
 
 它的目标是避免 `bk-cli api` 与 system action 各自维护一套近似但不完全一致的请求执行逻辑。
+
+共享请求 spec 的可选 `HandleResponse` 回调仅在 HTTP 200 时接管响应体消费，返回的结构化结果作为 envelope 的 `data`。共享层仍负责认证、tenant、URL、timeout、脱敏日志、响应头和关闭响应体；未提供回调的调用方沿用原有解析行为。dry-run 不调用回调；非 200 仍按原路径解析 JSON 或原始文本。使用该回调的下载请求不跟随重定向，避免转发凭据或重复请求。
+
+SkillHub 下载回调把响应体流式写入临时 zip，限制压缩包 **32 MiB**、解压总量 **128 MiB**、包条目数（含目录及隐式父目录）**4096**。在保存 zip 或解压前完整校验包，包括所有条目的内容及完整性，而不只检查目录表；临时文件在成功和失败路径均清理。最终落地结果生成后才执行 `--jq`，二进制内容不进入 stdout 或 verbose 日志。
 
 ### 5.6 `internal/system`
 
@@ -279,6 +283,34 @@ flowchart TD
 
 这样可以确保即使 Cobra 本身抛出命令解析错误，最终对外仍保持统一的 JSON 错误契约。
 
+### 5.10 根级 `skills` 与安装生命周期
+
+`skills` 直接注册在 root 的 `cmd/skills*.go`，不属于 public system，也不使用 `actions.yaml`。`list/read` 保持读取当前二进制内置指引的行为；`search/download/install` 提供市场发现、制品获取和安装。市场访问复用 `systemcmd.ResolveRuntime -> internal/system -> internal/requestexec`，不另建 HTTP 客户端。
+
+- `search` 调用 `bk-apigateway` 的 `GET /api/v2/open/skills/`，只发送显式设置的 `--keyword`、`--tag`、`--type`、`--order_by`、`--limit`、`--offset`。未设置时使用服务端默认值：最近发布时间排序、limit 10、offset 0；limit 必须为正、offset 非负，type/order_by 的取值由服务端校验。命令没有位置查询参数或 `--body`。
+- `download --skill_id ID` 调用 `GET /api/v2/open/skills/{skill_id}/download/`，ID 按单个路径段转义；可选 `--version` 指定市场版本，否则下载线上版本。默认保存到当前目录并使用安全的服务端文件名；文件名无效时回退为 `{skill_id}-{version}.zip`，未指定版本时为 `{skill_id}.zip`。`--output ZIP` 与 `--dir SKILL_PARENT` 互斥，后者解压到 `<parent>/<name>/`。目录名来自包内唯一顶层目录，不来自 ID。
+- `install <source>` 先解析来源，再获取、发现并选择一个 Skill，最后交由共享包能力复制和追踪。接受 `skillhub:ID`（也接受裸 `p_`/`g_` 市场 ID）、`owner/repo`、GitHub HTTPS 仓库 URL（含 `.git` 或 `/tree/<ref>/<path>`）、本地目录和 zip。GitHub tree 地址的 ref 可以含斜线，不能简单按第一个斜线切分；`--ref` 选择 Git ref，`--version` 只选择 Hub 版本。来源发现多个 Skill 且未指定 `--skill NAME` 时返回带候选列表的用户错误，不交互、不批量安装。
+
+`internal/skillsource` 负责来源解析、GitHub/local 获取与发现选择；Git 来源需要系统已安装 `git`，复用现有 Git 认证，不传递 BlueKing 凭据。`internal/skillpkg` 负责完整目录校验、内容 hash、暂存、复制、整体替换及安装追踪。市场 zip 必须恰有一个合法顶层目录，含有效 frontmatter 的 `SKILL.md`，其 name 与目录名一致、description 非空；拒绝越界路径、绝对路径、Windows 盘符或反斜杠路径、符号链接和特殊文件，完整验证后才提交。复制保留 references/scripts/assets 的相对结构，不执行脚本，不创建符号链接。权限归一化为目录 0755、普通文件 0644，可保留普通文件的可执行位。
+
+以下安装目录是当前实现的默认选择，与 BlueKing context 无关：
+
+| 目标选择 | 项目范围（默认） | 用户范围（`-g` / `--global`） |
+|----------|------------------|--------------------------------|
+| 不指定 agent | `.agents/skills` | `~/.agents/skills` |
+| `--agent codex` | `.agents/skills` | `~/.codex/skills` |
+| `--agent claude-code` | `.claude/skills` | `~/.claude/skills` |
+
+项目路径以当前工作目录为基准；自定义 `--dir PARENT` 与 `--agent`、`-g/--global` 互斥，最终目录为 `<parent>/<name>/`。路径参数支持 `~/` 展开。`--copy` 是兼容用的无操作选项，所有安装始终复制完整目录。install 的 `--stage`、`--header` 只接受 Hub 来源，Git/local 来源显式使用时返回参数错误。
+
+每个安装目录内的 `.bk-cli-install.json` 记录稳定来源、选中 Skill 名称、解析版本（Hub 版本或 Git commit）、内容 hash 和目标，不保存凭据或临时下载 URL。同来源、同版本、同内容且目标未被修改时重复安装跳过；本地修改、同名来源冲突或需要替换现有内容时要求 `--force`。替换以暂存完成后的整个目录为单位，失败清理暂存并保留已有目标，不合并旧文件。追踪由 bk-cli 自己维护，不读写上游 `skills-lock.json`，不提供其 restore/update/remove 生命周期；也不把内置 `list/read` 内容当作安装来源。
+
+下载已有目标且没有 `--force` 返回 `target_exists`（exit 1）；HTTP 200 的无效包或超限返回 `invalid_skill_package`（exit 2）；本地 I/O 错误为 exit 2。HTTP 404 保留上游响应，附加 ID/版本不存在、归档、网关停用或租户不可见的排查提示。能提前确定的 zip 目标先检查冲突；需要下载才能获知的文件名或 Skill 名称在校验后检查。HTTP 200 已计入下载数，即使后续包校验、落地或投影失败也不撤销。下载及安装不自动重试。
+
+dry-run 只做参数和来源形态校验：Hub 来源走共享请求预览，不发请求，也不读写安装文件或调用响应回调；Git/local 来源只报告安装计划，不获取 Git、遍历或读取来源内容、验证包或写入目标，因此不能断言候选 Skill、内容 hash 或目标冲突。安装测试只使用临时 source/project/home/target，不能触碰 worker 的 runtime skills。
+
+市场搜索、下载及 Hub 安装要求应用认证，不要求用户认证或申请市场接口权限；stage 默认 `prod`，沿用 context、tenant、`--header` 等共享规则。成功获取 Skill 不意味着有运行权限；其 `related_gateways` 所列网关及资源授权应通过 `apigateway list_current_app_permissions` 分别检查，必要时按权限申请流程使用 `apply_gateway_permission`。
+
 ## 6. Agent-Friendly 设计优化
 
 bk-cli 针对 Agent 和自动化场景做了多项约束型优化，这些不是"附加体验"，而是主设计目标。
@@ -292,6 +324,8 @@ bk-cli 针对 Agent 和自动化场景做了多项约束型优化，这些不是
 当前 CLI 默认输出为 `json`。
 
 `bk-cli skills read --raw` 是当前唯一显式原始文件输出入口，用于直接读取打包的 Markdown 内容；它不是全局 `--raw` 能力，也不改变执行型命令默认 stdout 为 JSON envelope 的契约。
+
+`skills list/read` 只读内置指引，不发请求；`skills search/download` 及 Hub 来源的 `skills install` 会发市场请求。下载输出 envelope 中的落地元数据，不输出 zip 二进制；安装输出来源、解析版本、内容 hash、目标和变更状态，Git/local 来源的结果也使用统一 envelope。
 
 ### 6.2 错误输出统一写入 stderr
 
@@ -347,7 +381,7 @@ CLI 级错误不混入 stdout，而是输出到 stderr，格式固定为：
 
 ### 7.2 API 响应输出
 
-原始 API 调用或 system action 返回 API 响应时，输出结构为：
+原始 API 调用、system action 或根级 `skills` 市场命令返回 API 响应时，输出结构为：
 
 ```json
 {
@@ -370,6 +404,8 @@ CLI 级错误不混入 stdout，而是输出到 stderr，格式固定为：
 - `headers` 在相关时再附带基础调试头，例如非 2xx 响应时补充 `Traceparent`，或 `Content-Type` / `Content-Length` 提供额外诊断信息时。
 - `data` 保存响应主体；若响应不是 JSON，也应尽量原样保留可消费内容。
 - JSON 响应中的数字必须保留原始字面量，包括嵌套对象、数组、大整数、小数和指数；解码时使用 `UseNumber()`，禁止经 `float64` 中转后再输出。响应消费者需要整数时必须显式解析 `json.Number` 并检查范围；完整响应不是单个有效 JSON 值时保留原始文本。
+
+`skills search` 保留上游响应结构，列表位于 `.data.data.results[]`。`skills download` 仅 HTTP 200 进入包处理并视为成功，`data` 为 `skill_id`、`version`、`name`、`mode`（save/extract）、绝对 `path`、`filename`、zip 字节数 `size`、`overwritten`，extract 另有 `files`；失败响应仍保留上游状态与数据。Hub 安装复用下载回调，成功数据替换为安装结果；Git/local 安装返回本地成功 envelope，不伪造 HTTP 状态。所有结果在落地和状态判断完成后再投影。
 
 ### 7.3 CLI 错误输出
 
@@ -429,9 +465,13 @@ CLI 级错误输出到 stderr：
 - Go-implemented action 可以在同一个 envelope 里额外放入本地编排产生的 `data`，但 `dry_run` 与 `request` 字段的含义必须保持稳定。
 - 如果 Go-implemented action 会做多次上游调用编排，例如分页聚合，则 dry-run 至少要稳定展示第一跳请求，并可在 `data` 中补充分页或编排元数据。
 
+`skills download` 与 Hub 安装的 dry-run 沿用上述 request envelope，并可在 `data` 中补充目标计划；Git/local 安装没有 BlueKing HTTP 请求，返回 `dry_run: true` 和来源、选择及目标计划，不虚构 `request`。两类预览都不访问来源或目标文件内容，不完成包验证或安装。
+
 ### 7.5 内置 `--jq` 结果投影
 
-`api`、YAML action、Go action 和 `cmdb list_biz_hosts_all` 支持独立的本地 `--jq '<expression>'`。该 flag 只在支持的执行命令注册，不是 root persistent flag；context、auth、doctor、version、update、skills 等命令显式使用时返回 unknown flag。帮助仍走原帮助路径，不执行请求。
+`api`、YAML action、Go action、`cmdb list_biz_hosts_all` 和 `skills search/download/install` 支持独立的本地 `--jq '<expression>'`。该 flag 只在支持的执行命令注册，不是 root persistent flag；context、auth、doctor、version、update、`skills list/read` 等命令显式使用时返回 unknown flag。帮助仍走原帮助路径，不执行请求。
+
+`skills search --jq '.data.data.results[] | {skill_id, version, related_gateways}'` 投影市场列表；`skills download --jq '.data.path'` 投影最终落地路径；install 投影最终安装或 dry-run 计划 envelope。投影失败时下载或安装可能已完成，先检查保留的结果和目标，不自动重试。
 
 - 根输入为完整最终 envelope（包括 `.ok`、`.status`、`.headers`、`.data` 或 `.request`），聚合结束后执行一次。未传 flag 时保持原有输出与退出判定。
 - 每个结果输出一行紧凑 JSON，字符串带引号并转义，多个结果形成 JSON Lines；`null` / `false` 不改变原命令退出码，`empty` 不输出字节。不提供外部 jq 的 `-r` / `-e` 或命令行选项。
