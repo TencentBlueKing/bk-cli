@@ -29,7 +29,7 @@
 
 ## 当前目录布局规则
 
-- `context`、`auth` 和原始 `api` 场景直接放在各自对应的目录下
+- `context`、`auth`、原始 `api` 和 `skills` 场景直接放在各自对应的目录下
 - system 场景放在 `cases/system/<system>/` 下
 
 示例：

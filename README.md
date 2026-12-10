@@ -19,7 +19,8 @@
 - **内置结果筛选**: `api` 和 system action 支持 `--jq '<表达式>'`，以完整最终 envelope 为输入，每个结果输出一行 JSON；无需安装外部 jq
 - **灵活请求体输入**: `--body` 支持内联 JSON、`@file` 文件读取和 stdin 输入
 - **丰富的系统命令**: 内置多个 BlueKing system 子命令，也保留原始 `api` 调用作为兜底能力
-- **内置 Agent Skills**: 可通过 `bk-cli skills list` 和 `bk-cli skills read <name>` 查看随当前版本打包的使用指引，`skills read --raw` 可输出原始 Markdown
+- **内置 Agent Skills**: 可通过 `bk-cli skills list` 和 `bk-cli skills read <name>` 查看随当前版本打包的 bk-cli 本身及系统命令使用指引，`skills read --raw` 可输出原始 Markdown
+- **网关 SKILL 市场**: 通过 `bk-cli skills search/download` 搜索、下载基于网关 API 编排的 Skill；`skills install <source>` 支持从 SkillHub、GitHub 或本地目录/zip 安装完整 Skill
 - **个人 token 登录**: `bk-cli auth login --personal_token='<personal-token>'`，使用个人中心生成的 token 调用支持 Bearer 鉴权的 API
 - **加密凭据存储**: 每个上下文使用 AES-256-GCM 加密
 - **单一二进制文件**: 无运行时依赖
@@ -31,6 +32,23 @@
 - [用户指南](docs/user-guide.md)
 
 Bash 示例中的 URL 模板和凭据使用单引号包裹；替换引号内的示例值，避免 `$` 和命令替换被 shell 展开。
+
+### 搜索、下载和安装 Skill
+
+先用 `bk-cli skills list` 和 `bk-cli skills read <name>` 查看与当前版本对应的 bk-cli 及系统命令使用指引。需要基于网关 API 编排的 Skill 时，按[共享使用指引](skills/bk-cli-shared/SKILL.md)配置 context 和登录，再搜索网关 SKILL 市场取得 `skill_id`：
+
+```bash
+bk-cli skills search --keyword apigateway \
+  --jq '.data.data.results[] | {skill_id, version, related_gateways}'
+bk-cli skills download --skill_id p_bk-apigateway-skill-creator --output ./creator.zip
+bk-cli skills install skillhub:p_bk-apigateway-skill-creator --agent codex
+```
+
+也可从 GitHub 或本地目录/zip 安装完整 Skill，例如 `bk-cli skills install TencentBlueKing/bk-cli --skill bk-cli-shared --agent codex`。
+
+默认及 `--agent codex`、`--agent cursor`、`--agent gemini-cli`、`--agent github-copilot` 均复制到当前项目的 `.agents/skills/<name>/`，加 `--global` 使用 `~/.agents/skills/<name>/`。`--agent claude-code` 使用项目的 `.claude/skills/<name>/`，加 `--global` 使用 `~/.claude/skills/<name>/`。`--dir <父目录>` 自定义目标且不能与 agent/global 选项组合，安装始终复制完整目录。
+
+每次安装一个 Skill；来源有多个候选时用 `--skill` 选择。市场搜索和下载无需申请接口权限，运行 Skill 所需的 `related_gateways` 权限需另行检查。完整参数、覆盖规则和排障见[Skill 使用指引](skills/bk-cli-skills/SKILL.md)，也可用 `bk-cli skills read bk-cli-skills` 查看。
 
 开发者：
 

@@ -51,6 +51,7 @@ Use the existing top-level coverage folders:
 - `cases/context/`
 - `cases/auth/`
 - `cases/api/`
+- `cases/skills/`
 
 ### System commands
 

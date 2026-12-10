@@ -17,10 +17,12 @@
 from __future__ import annotations
 
 import json
+import io
+import zipfile
 
 from typing import Any
 
-from flask import Flask, jsonify, request
+from flask import Flask, jsonify, request, Response
 
 NEGATIVE_SCENARIOS: dict[str, tuple[int, dict[str, Any]]] = {
     "SYSGO-002": (
@@ -289,6 +291,25 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
     )
     @app.route("/alternate/<gateway>/<stage>/<path:tail>", methods=["GET", "POST"])
     def generic_gateway(gateway: str, stage: str, tail: str):
+        if gateway == "bk-apigateway" and tail.startswith("api/v2/open/skills/"):
+            if not (request.headers.get("X-Bkapi-Authorization") or request.headers.get("Authorization")):
+                return jsonify({"error": "authentication_required"}), 401
+            if tail == "api/v2/open/skills/":
+                return jsonify({"data": {"count": 1, "results": [{
+                    "skill_id": "p_integration-demo", "name": "integration-demo", "version": "1.0.0",
+                    "type": "platform", "related_gateways": []}], "query": request.args.to_dict()}})
+            if tail == "api/v2/open/skills/p_missing/download/":
+                return jsonify({"error": {"code": "NOT_FOUND", "message": "missing Skill", "details": [], "data": {}}}), 404
+            if tail == "api/v2/open/skills/p_integration-demo/download/":
+                archive = io.BytesIO()
+                with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as package:
+                    package.writestr("integration-demo/SKILL.md", "---\nname: integration-demo\ndescription: Integration Skill\n---\n# Demo\n")
+                    package.writestr("integration-demo/references/api.md", "Synthetic reference\n")
+                    package.writestr("integration-demo/scripts/demo.sh", "echo synthetic\n")
+                return Response(archive.getvalue(), mimetype="application/octet-stream", headers={
+                    "Content-Disposition": 'attachment;filename="p_integration-demo-1.0.0.zip"',
+                    "X-Request-Id": "skill-trace"})
+
         negative = maybe_negative_response(gateway, stage, tail)
         if negative is not None:
             return negative

@@ -35,6 +35,7 @@ import (
 	updatecmd "github.com/TencentBlueKing/bk-cli/cmd/update"
 	internalapi "github.com/TencentBlueKing/bk-cli/internal/api"
 	"github.com/TencentBlueKing/bk-cli/internal/output"
+	systemcmd "github.com/TencentBlueKing/bk-cli/internal/systemcmd"
 )
 
 const (
@@ -164,7 +165,9 @@ Examples:
 	cmd.AddCommand(markRootCommand(authcmd.NewAuthCmd()))
 	cmd.AddCommand(markRootCommand(apicmd.NewAPICmd(GetContext, IsDryRun, IsVerbose, IsInsecure)))
 	cmd.AddCommand(markRootCommand(ctxcmd.NewContextCmd()))
-	cmd.AddCommand(markRootCommand(newSkillsCmd()))
+	cmd.AddCommand(markRootCommand(newSkillsCmd(systemcmd.BuildDeps{
+		GetContext: GetContext, IsDryRun: IsDryRun, IsVerbose: IsVerbose, IsInsecure: IsInsecure,
+	})))
 	cmd.AddCommand(markRootCommand(updatecmd.NewUpdateCmd(GetVersion, IsDryRun)))
 
 	// Register YAML-driven system subcommands
