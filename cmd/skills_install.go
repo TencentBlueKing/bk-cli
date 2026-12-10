@@ -49,7 +49,8 @@ func newSkillsInstallCmd(deps systemcmd.BuildDeps) *cobra.Command {
 Default: project .agents/skills (user ~/.agents/skills with -g). Codex, Cursor,
 Gemini CLI and GitHub Copilot share this location. Use --agent claude-code for
 .claude/skills, -g for user scope, or --dir for a custom parent directory.
-Multiple skills require --skill.
+Multiple skills require --skill. Names take priority over bare directory aliases;
+use --skill ./path to select a directory explicitly, or --skill . for the root.
 The installer records its own source/version/hash, skips identical installations,
 and requires --force for different sources or modified files. It does not restore
 or update upstream skills-lock.json files. --copy is accepted; all installs copy.`,
@@ -183,7 +184,7 @@ or update upstream skills-lock.json files. --copy is accepted; all installs copy
 		&opts.skill,
 		"skill",
 		"",
-		"Select by frontmatter name or relative directory (GitHub/local); not supported for Hub",
+		"Select a name or directory; ./path selects a directory, . selects root (GitHub/local); not for Hub",
 	)
 	cmd.Flags().StringVar(
 		&opts.agent,
@@ -228,7 +229,7 @@ func openInstallPackage(source skillsource.Source, directory, selected string) (
 			return nil, output.UserError(
 				"skill_selection_required",
 				"Select one Skill: "+strings.Join(names, ", "),
-				"Repeat with --skill <relative-path>",
+				"Repeat with --skill ./<relative-path> (or --skill . for the root)",
 			)
 		}
 		pkg, err = skillpkg.OpenLocal(candidates[0].Directory)

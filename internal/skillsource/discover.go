@@ -53,7 +53,8 @@ type Candidate struct {
 // Discover resolves the user source directory, then recursively finds SKILL.md
 // without following package symlinks. An empty
 // selection returns all candidates so the caller can report non-interactive
-// choices. Selection first matches frontmatter name, then a relative directory.
+// choices. Selection first matches frontmatter name, then a relative directory;
+// a ./ prefix selects a directory explicitly, and . selects the root.
 // File count, depth, and metadata size are bounded; .git directories are skipped.
 // Links, special files, and invalid metadata are ignored; the caller must
 // independently validate the contents of a selected package.
@@ -73,7 +74,8 @@ func Discover(root, selected string) ([]Candidate, error) {
 	if !info.IsDir() {
 		return nil, fmt.Errorf("skill discovery root must be a directory")
 	}
-	if selected != "" && (!fs.ValidPath(selected) || strings.ContainsAny(selected, "\\\x00\r\n")) {
+	selector := strings.TrimPrefix(selected, "./")
+	if selected != "" && (!fs.ValidPath(selector) || strings.ContainsAny(selected, "\\\x00\r\n")) {
 		return nil, fmt.Errorf("--skill must be a name or relative directory inside the source")
 	}
 	var candidates []Candidate
@@ -132,9 +134,12 @@ func Discover(root, selected string) ([]Candidate, error) {
 
 func selectCandidate(root, selected string, candidates []Candidate) ([]Candidate, error) {
 	var matches []Candidate
-	for _, candidate := range candidates {
-		if candidate.Name == selected {
-			matches = append(matches, candidate)
+	explicitDirectory := selected == "." || strings.HasPrefix(selected, "./")
+	if !explicitDirectory {
+		for _, candidate := range candidates {
+			if candidate.Name == selected {
+				matches = append(matches, candidate)
+			}
 		}
 	}
 	if len(matches) == 0 {
@@ -143,7 +148,7 @@ func selectCandidate(root, selected string, candidates []Candidate) ([]Candidate
 			if err != nil {
 				return nil, err
 			}
-			if filepath.ToSlash(relative) == selected {
+			if filepath.ToSlash(relative) == strings.TrimPrefix(selected, "./") {
 				matches = append(matches, candidate)
 			}
 		}
@@ -188,7 +193,11 @@ func CandidateChoices(root string, candidates []Candidate) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		choices = append(choices, fmt.Sprintf("%s (--skill %s)", candidate.Name, filepath.ToSlash(relative)))
+		selector := filepath.ToSlash(relative)
+		if selector != "." {
+			selector = "./" + selector
+		}
+		choices = append(choices, fmt.Sprintf("%s (--skill %s)", candidate.Name, selector))
 	}
 	return choices, nil
 }

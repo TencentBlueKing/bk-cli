@@ -264,7 +264,7 @@ func (p *Package) unchanged(parent *os.Root, expected Metadata) bool {
 		metadata.Hash != p.hash {
 		return false
 	}
-	installed, err := snapshotLocal(root, p.name, true)
+	installed, err := snapshotLocal(root, p.name, snapshotOptions{excludeMetadata: true})
 	if err != nil {
 		return false
 	}

@@ -217,7 +217,7 @@ func OpenLocal(dir string) (*Package, error) {
 	if metadataErr != nil && !errors.Is(metadataErr, fs.ErrNotExist) {
 		return nil, metadataErr
 	}
-	p, err := snapshotLocal(root, "", tracked)
+	p, err := snapshotLocal(root, "", snapshotOptions{excludeMetadata: tracked, excludeGit: true})
 	if err != nil {
 		return nil, err
 	}
@@ -231,7 +231,12 @@ func OpenLocal(dir string) (*Package, error) {
 	return p, nil
 }
 
-func snapshotLocal(root *os.Root, name string, installed bool) (*Package, error) {
+type snapshotOptions struct {
+	excludeMetadata bool
+	excludeGit      bool
+}
+
+func snapshotLocal(root *os.Root, name string, options snapshotOptions) (*Package, error) {
 	b, err := newBuilder()
 	if err != nil {
 		return nil, err
@@ -258,10 +263,11 @@ func snapshotLocal(root *os.Root, name string, installed bool) (*Package, error)
 				if err != nil {
 					return err
 				}
-				if child.Name() == ".git" && (info.IsDir() || info.Mode().IsRegular()) {
+				if options.excludeGit && child.Name() == ".git" &&
+					(info.IsDir() || info.Mode().IsRegular()) {
 					continue
 				}
-				if installed && relative == MetadataFilename {
+				if options.excludeMetadata && relative == MetadataFilename {
 					if !info.Mode().IsRegular() {
 						return invalid("tracking metadata is not a regular file")
 					}

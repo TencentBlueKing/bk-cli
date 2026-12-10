@@ -263,10 +263,43 @@ var _ = Describe("skill review regressions", func() {
 				Expect(cli.Code).To(Equal("skill_not_found"))
 			} else {
 				Expect(cli.Code).To(Equal("skill_selection_required"))
-				Expect(cli.Message).To(ContainSubstring("a (--skill examples/a)"))
-				Expect(cli.Message).To(ContainSubstring("a (--skill skills/a)"))
+				Expect(cli.Message).To(ContainSubstring("a (--skill ./examples/a)"))
+				Expect(cli.Message).To(ContainSubstring("a (--skill ./skills/a)"))
 			}
 		}
+	})
+	It("installs the package identified by the suggested directory despite a competing name", func() {
+		root := GinkgoT().TempDir()
+		GinkgoT().Setenv("BK_CLI_CONFIG_DIR", filepath.Join(root, "config"))
+		source := filepath.Join(root, "source")
+		for _, item := range []struct{ directory, name string }{{"first", "second"}, {"second", "other"}} {
+			dir := filepath.Join(source, item.directory)
+			Expect(os.MkdirAll(dir, 0o755)).To(Succeed())
+			Expect(os.WriteFile(
+				filepath.Join(dir, "SKILL.md"),
+				[]byte(
+					"---\nname: "+item.name+"\ndescription: Test package\n---\n",
+				),
+				0o644,
+			)).To(Succeed())
+		}
+		target := filepath.Join(root, "target")
+		_, err := runMarketCommand(newSkillsInstallCmd(testutil.BuildDeps(false)), source, "--dir", target)
+		var cli *output.CLIError
+		Expect(errors.As(err, &cli)).To(BeTrue())
+		Expect(cli.Code).To(Equal("skill_selection_required"))
+		Expect(cli.Message).To(ContainSubstring("other (--skill ./second)"))
+		Expect(target).NotTo(BeADirectory())
+		env, err := runMarketCommand(newSkillsInstallCmd(testutil.BuildDeps(false)),
+			source, "--dir", target, "--skill", "./second")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(env.Data).To(HaveKeyWithValue("name", "other"))
+		Expect(filepath.Join(target, "other", "SKILL.md")).To(BeAnExistingFile())
+		Expect(filepath.Join(target, "second")).NotTo(BeADirectory())
+		env, err = runMarketCommand(newSkillsInstallCmd(testutil.BuildDeps(false)),
+			source, "--dir", target, "--skill", "second")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(env.Data).To(HaveKeyWithValue("name", "second"))
 	})
 	It("keeps a safe request ID on callback errors and explains redirects without following them", func() {
 		dir := GinkgoT().TempDir()

@@ -111,6 +111,49 @@ func fixtureRunner(repo string, calls *[][]string) gitRunner {
 }
 
 var _ = Describe("GitHub fetching", func() {
+	It("fetches hidden tree directories with explicit and inferred refs", func() {
+		repo, _ := localGitFixture()
+		for _, subdir := range []string{".agents/skills/tool", ".claude/skills/tool"} {
+			writeSkill(repo, subdir, "---\nname: tool\ndescription: Hidden tool\n---")
+		}
+		fixtureGit(repo, "add", ".agents", ".claude")
+		fixtureGit(repo, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+			"commit", "--quiet", "-m", "hidden directories")
+		commit := fixtureGit(repo, "rev-parse", "HEAD")
+		for _, subdir := range []string{".agents/skills/tool", ".claude/skills/tool"} {
+			for _, ref := range []string{"", "main"} {
+				source, err := Parse("https://github.com/owner/repo/tree/main/"+subdir, ref)
+				Expect(err).NotTo(HaveOccurred())
+				var calls [][]string
+				checkout, err := fetchGitHub(context.Background(), source, fixtureRunner(repo, &calls))
+				Expect(err).NotTo(HaveOccurred())
+				DeferCleanup(checkout.Cleanup)
+				Expect(checkout.Commit).To(Equal(commit))
+				Expect(checkout.Directory).To(Equal(filepath.Join(checkout.root, "repository", subdir)))
+				Expect(filepath.Join(checkout.Directory, "SKILL.md")).To(BeAnExistingFile())
+				Expect(checkout.Source).To(Equal("github:owner/repo@main:" + subdir))
+			}
+		}
+	})
+
+	It("fetches selected refs despite unrelated legal branch names containing shell punctuation", func() {
+		repo, commit := localGitFixture()
+		for _, branch := range []string{"hello-$USER", "hello-`name`", "hello;name", "hello(name)"} {
+			fixtureGit(repo, "check-ref-format", "refs/heads/"+branch)
+			fixtureGit(repo, "branch", branch)
+		}
+		for _, ref := range []string{"", "main", commit, "v1"} {
+			source, err := Parse("owner/repo", ref)
+			Expect(err).NotTo(HaveOccurred())
+			var calls [][]string
+			checkout, err := fetchGitHub(context.Background(), source, fixtureRunner(repo, &calls))
+			Expect(err).NotTo(HaveOccurred())
+			DeferCleanup(checkout.Cleanup)
+			Expect(checkout.Commit).To(Equal(commit))
+			Expect(calls[2][len(calls[2])-1]).To(Equal(commit))
+		}
+	})
+
 	It("fetches root skills through symlinked TMPDIR with stable hashes and no Git metadata", func() {
 		repo, _ := localGitFixture()
 		writeSkill(repo, "", "---\nname: root-tool\ndescription: Root test skill\n---\n# Root skill")
@@ -338,6 +381,33 @@ var _ = Describe("GitHub fetching", func() {
 var _ = Describe("remote ref resolution", func() {
 	const first = "1111111111111111111111111111111111111111"
 	const second = "2222222222222222222222222222222222222222"
+	It("validates advertisement records separately while retaining strict selected refs", func() {
+		for _, ref := range []string{
+			"refs/heads/hello-$USER", "refs/tags/release;name", "refs/heads/hello`name`",
+		} {
+			Expect(validRemoteRef(ref)).To(BeTrue(), ref)
+		}
+		for _, ref := range []string{
+			"refs/pull/1/head", "refs/heads/", "refs/heads/.hidden", "refs/heads/name.lock",
+			"refs/heads/main.", "refs/heads/../main", "refs/heads/a//b", "refs/heads/a@{b}",
+			"refs/heads/a b", "refs/heads/a\tb", "refs/heads/a\x7fb", "refs/heads/a\\b", "refs/heads/a?b",
+		} {
+			Expect(validRemoteRef(ref)).To(BeFalse(), ref)
+			_, err := parseRemoteRefs(first + "\t" + ref + "\n")
+			Expect(err).To(HaveOccurred(), ref)
+		}
+		for _, advertisement := range []string{
+			"ref: refs/heads/.hidden\tHEAD\n", "ref: refs/pull/1/head\tHEAD\n",
+			first + "\trefs/heads/main^{}\n", "ref: refs/heads/main\tOTHER\n",
+		} {
+			_, err := parseRemoteRefs(advertisement)
+			Expect(err).To(HaveOccurred(), advertisement)
+		}
+		source, err := Parse("https://github.com/owner/repo/tree/hello-$USER/tool", "")
+		Expect(err).NotTo(HaveOccurred())
+		_, _, err = resolveGitHubRef(source, first+"\trefs/heads/hello-$USER\n")
+		Expect(err).To(MatchError(ContainSubstring("shell syntax")))
+	})
 	It("finds the longest complete prefix and peels annotated tags", func() {
 		source, err := Parse("https://github.com/owner/repo/tree/release/v1/packages/tool", "")
 		Expect(err).NotTo(HaveOccurred())

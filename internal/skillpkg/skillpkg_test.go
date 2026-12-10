@@ -162,6 +162,45 @@ var _ = Describe("Skill package installation", func() {
 		Expect(result.Overwritten).To(BeTrue())
 		Expect(result.Status).To(Equal("installed"))
 	})
+
+	DescribeTable("hashes installed .git contents when checking for unchanged packages", func(relative string) {
+		p := openZip(writeZip(
+			zipEntry{name: "demo/SKILL.md", body: skillDoc},
+			zipEntry{name: "demo/" + relative, body: "original"},
+		))
+		dir := tempDir()
+		result, err := p.Install(dir, false, "local:package.zip", "")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(result.Status).To(Equal("installed"))
+		result, err = p.Install(dir, false, "local:package.zip", "")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(result.Status).To(Equal("unchanged"))
+		Expect(os.WriteFile(filepath.Join(result.Path, relative), []byte("edited"), 0o644)).To(Succeed())
+		_, err = p.Install(dir, false, "local:package.zip", "")
+		Expect(errors.Is(err, skillpkg.ErrTargetExists)).To(BeTrue())
+		Expect(readFile(filepath.Join(result.Path, relative))).To(Equal("edited"))
+	},
+		Entry("root Git directory", ".git/config"),
+		Entry("nested Git directory", "nested/.git/config"),
+		Entry("worktree file", ".git"),
+	)
+
+	DescribeTable("detects added .git content in an installed target", func(relative string) {
+		p := openZip(writeZip(zipEntry{name: "demo/SKILL.md", body: skillDoc}))
+		dir := tempDir()
+		result, err := p.Install(dir, false, "local:package.zip", "")
+		Expect(err).NotTo(HaveOccurred())
+		filename := filepath.Join(result.Path, relative)
+		Expect(os.MkdirAll(filepath.Dir(filename), 0o755)).To(Succeed())
+		Expect(os.WriteFile(filename, []byte("local addition"), 0o644)).To(Succeed())
+		_, err = p.Install(dir, false, "local:package.zip", "")
+		Expect(errors.Is(err, skillpkg.ErrTargetExists)).To(BeTrue())
+		Expect(readFile(filename)).To(Equal("local addition"))
+	},
+		Entry("root Git directory", ".git/added"),
+		Entry("nested Git directory", "nested/.git/added"),
+		Entry("worktree file", ".git"),
+	)
 })
 
 func localDir(name string) string {

@@ -156,8 +156,8 @@ func parseGitHub(input, ref string) (Source, error) {
 		return Source{}, fmt.Errorf("GitHub URL must name a repository or /tree/<ref>/<path>")
 	}
 	suffix := strings.Join(parts[3:], "/")
-	if err := validateRef(suffix); err != nil {
-		return Source{}, fmt.Errorf("invalid GitHub tree path: %w", err)
+	if !safeSubdir(suffix) {
+		return Source{}, fmt.Errorf("invalid GitHub tree path")
 	}
 	source.treeSuffix = suffix
 	if ref != "" {

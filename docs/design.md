@@ -295,7 +295,9 @@ SkillHub 下载回调把响应体流式写入临时 zip，限制压缩包 **32 M
 
 `internal/skillsource` 负责来源解析、GitHub/local 获取与发现选择；Git 来源需要系统已安装 `git`，复用现有 Git 认证，不传递 BlueKing 凭据。`internal/skillpkg` 负责完整目录校验、内容 hash、暂存、复制、整体替换及安装追踪。市场 zip 必须恰有一个合法顶层目录，含有效 frontmatter 的 `SKILL.md`，其 name 与目录名一致、description 非空；拒绝越界路径、绝对路径、Windows 盘符或反斜杠路径、符号链接和特殊文件，完整验证后才提交。复制保留 references/scripts/assets 的相对结构，不执行脚本，不创建符号链接。权限归一化为目录 0755、普通文件 0644，可保留普通文件的可执行位。
 
-Git checkout 在创建临时工作目录前，将可信的系统临时父目录解析为规范路径；用户来源目录祖先可以经过软链接；checkout 内选择的子目录和包内路径仍拒绝符号链接。候选发现跳过 `.git` 目录，不跟随链接，忽略无关的特殊文件和无效 Skill 元数据；选中包仍须独立完成严格校验。Git/local 包快照在每一层排除 `.git` 目录及普通 worktree `.git` 文件，不读取其内容，不计入包大小、条目限制、内容 hash 或安装文件。
+Git checkout 在创建临时工作目录前，将可信的系统临时父目录解析为规范路径；用户来源目录祖先可以经过软链接；checkout 内选择的子目录和包内路径仍拒绝符号链接。候选发现跳过 `.git` 目录，不跟随链接，忽略无关的特殊文件和无效 Skill 元数据；选中包仍须独立完成严格校验。裸 selector 优先匹配 frontmatter name，找不到名称才匹配相对目录；`./path` 明确选择目录，`.` 选择根目录，候选提示使用这两种形式以保证选择身份往返一致。Git/local 来源快照在每一层排除 `.git` 目录及普通 worktree `.git` 文件，不读取其内容，不计入包大小、条目限制、内容 hash 或安装文件。已安装目标的快照只排除根安装记录，其他实际内容（包括 zip 安装的普通 `.git` 文件或目录）均参与 hash 和修改检查。
+
+GitHub tree URL 的 ref 与子目录分别校验：未解析的 suffix 先按安全相对路径检查，解析最长匹配分支/标签后再校验所选 ref 与子目录；允许 `.agents`、`.claude`，继续拒绝穿越、`.git`、控制字符及链接。远端公告采用 Git 分支/标签格式校验，允许无关合法名称中的 shell 标点；用户输入及最终所选 ref 保持严格校验。公告继续校验 hash、HEAD、分支/标签命名空间和 peeled tag 记录；fetch 的参数始终是解析出的固定 commit。
 
 以下安装目录是当前实现的默认选择，与 BlueKing context 无关：
 

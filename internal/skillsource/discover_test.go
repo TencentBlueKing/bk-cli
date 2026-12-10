@@ -69,8 +69,8 @@ var _ = Describe("Discover", func() {
 		writeSkill(root, "one", "---\nname: same\n---")
 		writeSkill(root, "two", "---\nname: same\n---")
 		_, err := Discover(root, "same")
-		Expect(err).To(MatchError(ContainSubstring("--skill one")))
-		Expect(err).To(MatchError(ContainSubstring("--skill two")))
+		Expect(err).To(MatchError(ContainSubstring("--skill ./one")))
+		Expect(err).To(MatchError(ContainSubstring("--skill ./two")))
 		_, err = Discover(root, "missing")
 		Expect(err).To(MatchError(ContainSubstring("--skill")))
 		selected, err := Discover(root, "one")
@@ -85,6 +85,32 @@ var _ = Describe("Discover", func() {
 		selected, err := Discover(root, "second")
 		Expect(err).NotTo(HaveOccurred())
 		Expect(selected).To(Equal([]Candidate{{Name: "second", Directory: first}}))
+	})
+
+	It("round trips every suggested selector even when a directory collides with another name", func() {
+		root := sourceTestDir()
+		writeSkill(root, ".", "---\nname: root-tool\n---")
+		writeSkill(root, "first", "---\nname: second\n---")
+		writeSkill(root, "second", "---\nname: other\n---")
+		writeSkill(root, "nested/second", "---\nname: second\n---")
+		candidates, err := Discover(root, "")
+		Expect(err).NotTo(HaveOccurred())
+		choices, err := CandidateChoices(root, candidates)
+		Expect(err).NotTo(HaveOccurred())
+		for i, choice := range choices {
+			_, selector, ok := strings.Cut(choice, " (--skill ")
+			Expect(ok).To(BeTrue())
+			selected, err := Discover(root, strings.TrimSuffix(selector, ")"))
+			Expect(err).NotTo(HaveOccurred(), choice)
+			Expect(selected).To(Equal([]Candidate{candidates[i]}), choice)
+		}
+		selected, err := Discover(root, "./second")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(selected).To(Equal([]Candidate{{Name: "other", Directory: filepath.Join(root, "second")}}))
+		for _, selector := range []string{"./../outside", "./second/../first", "./", "././second", "./second\\child"} {
+			_, err := Discover(root, selector)
+			Expect(err).To(HaveOccurred(), selector)
+		}
 	})
 
 	It("skips package links without following them and accepts linked user root ancestors", func() {

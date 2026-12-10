@@ -174,7 +174,7 @@ var _ = Describe("Anchored filesystem failures", func() {
 		Expect(err).To(HaveOccurred())
 		_, err = replaceDirectory(root, "stage", "target", false, root.Rename)
 		Expect(err).To(HaveOccurred())
-		_, err = snapshotLocal(root, "demo", false)
+		_, err = snapshotLocal(root, "demo", snapshotOptions{})
 		Expect(err).To(HaveOccurred())
 	})
 
@@ -191,7 +191,7 @@ var _ = Describe("Anchored filesystem failures", func() {
 		})
 		_, err := newBuilder()
 		Expect(os.IsNotExist(err)).To(BeTrue())
-		_, err = snapshotLocal(root, "demo", false)
+		_, err = snapshotLocal(root, "demo", snapshotOptions{})
 		Expect(os.IsNotExist(err)).To(BeTrue())
 	})
 

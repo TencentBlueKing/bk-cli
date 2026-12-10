@@ -116,7 +116,9 @@ bk-cli skills install <source> [--skill NAME] [--agent AGENT] \
 | 本地目录 | `./downloaded-skills` 或 `./my-skill`，包含完整 Skill 文件 |
 | 本地 zip | `./creator.zip`，使用与市场包相同的完整校验 |
 
-每次只安装一个 Skill。来源发现多个 Skill 而未传 `--skill NAME` 时，命令以用户错误退出并返回候选列表；候选包含可复制的 `name (--skill <相对目录>)`；同名歧义也返回 `skill_selection_required`，向用户展示选项后，带所选相对目录重新执行。单个候选可以省略 `--skill`。该参数选择 Skill，不是重命名。Hub 每包只有一个 Skill，不接受 `--skill`，传入时会在请求前拒绝。本地路径按语法识别，Windows 的 `.\my-skill`、`..\my-skill` 和 `~\my-skill` 均支持，不会通过文件存在性猜测来源类型。`--ref` 用于 GitHub，`--version` 用于 Hub，不能把它们当成通用版本选项。
+每次只安装一个 Skill。来源发现多个 Skill 而未传 `--skill NAME` 时，命令以用户错误退出并返回候选列表；候选包含可复制的 `name (--skill ./<相对目录>)`，根目录候选使用 `--skill .`。裸名称优先匹配 frontmatter name，找不到名称时才匹配相对目录；`./` 前缀明确按目录选择，避免目录名与另一份 Skill 的名称相撞。同名歧义也返回 `skill_selection_required`，向用户展示选项后，复制所选候选的参数重新执行。单个候选可以省略 `--skill`。该参数选择 Skill，不是重命名。Hub 每包只有一个 Skill，不接受 `--skill`，传入时会在请求前拒绝。本地路径按语法识别，Windows 的 `.\my-skill`、`..\my-skill` 和 `~\my-skill` 均支持，不会通过文件存在性猜测来源类型。`--ref` 用于 GitHub，`--version` 用于 Hub，不能把它们当成通用版本选项。
+
+GitHub tree 地址支持 `.agents/skills` 和 `.claude/skills` 等隐藏目录。省略 `--ref` 时，命令查找与 URL 匹配的最长分支或标签；传入时必须匹配 URL 的完整 ref 前缀。Git/local 目录来源排除 Git 管理数据；zip 中的普通 `.git` 文件和目录属于包内容，会保留并参与已安装目标的修改检查。在目标内新增或修改这些内容同样需要 `--force` 才能替换。
 
 ```bash
 # 从市场安装到当前项目

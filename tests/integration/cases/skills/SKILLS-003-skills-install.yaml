@@ -63,6 +63,23 @@ steps:
         - {path: data.mode, equals: copy}
         - {path: data.dir, contains: /.agents/skills}
 
+  - name: preview inferred ref with hidden Agent directory
+    command: [--dry-run, skills, install, 'https://github.com/owner/repo/tree/main/.agents/skills/tool', --skill, ./tool, --dir, '${BK_CLI_CONFIG_DIR}/../hidden-agent']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: dry_run, equals: true}
+        - {path: data.skill, equals: ./tool}
+        - {path: data.mode, equals: copy}
+  - name: preview explicit ref with hidden Claude directory
+    command: [--dry-run, skills, install, 'https://github.com/owner/repo/tree/main/.claude/skills/tool', --ref, main, --dir, '${BK_CLI_CONFIG_DIR}/../hidden-claude']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: dry_run, equals: true}
+        - {path: data.ref, equals: main}
+        - {path: data.mode, equals: copy}
+
   - name: preview marketplace installation target
     command: [--dry-run, skills, install, 'skillhub:p_integration-demo', --dir, '${BK_CLI_CONFIG_DIR}/../preview']
     expect:

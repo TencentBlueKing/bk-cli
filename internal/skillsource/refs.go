@@ -37,6 +37,9 @@ func resolveGitHubRef(source Source, output string) (Source, string, error) {
 		}
 		source.Ref = ref
 	}
+	if err := validateRef(source.Ref); err != nil {
+		return Source{}, "", err
+	}
 	if source.treeSuffix != "" {
 		subdir, ok := trimRefPrefix(source.treeSuffix, source.Ref)
 		if !ok || (subdir != "" && !safeSubdir(subdir)) {
@@ -72,19 +75,42 @@ func parseRemoteRefs(output string) (map[string]string, error) {
 			return nil, fmt.Errorf("git returned malformed remote refs")
 		}
 		if strings.HasPrefix(fields[0], "ref: ") && fields[1] == "HEAD" {
-			if err := validateRef(strings.TrimPrefix(fields[0], "ref: ")); err != nil {
+			if !validRemoteRef(strings.TrimPrefix(fields[0], "ref: ")) {
 				return nil, fmt.Errorf("git returned an invalid symbolic HEAD")
 			}
 			continue
 		}
 		name := strings.TrimSuffix(fields[1], "^{}")
-		if !commitPattern.MatchString(fields[0]) || validateRef(name) != nil ||
-			(name != "HEAD" && !strings.HasPrefix(name, "refs/heads/") && !strings.HasPrefix(name, "refs/tags/")) {
+		if !commitPattern.MatchString(fields[0]) || (name != "HEAD" && !validRemoteRef(name)) ||
+			(name != fields[1] && !strings.HasPrefix(name, "refs/tags/")) {
 			return nil, fmt.Errorf("git returned invalid remote refs")
 		}
 		refs[fields[1]] = strings.ToLower(fields[0])
 	}
 	return refs, nil
+}
+
+// validRemoteRef checks Git's advertised branch/tag syntax. Unlike user input,
+// remote names may contain shell punctuation: only a resolved commit is fetched.
+func validRemoteRef(ref string) bool {
+	if !strings.HasPrefix(ref, "refs/heads/") && !strings.HasPrefix(ref, "refs/tags/") {
+		return false
+	}
+	if strings.HasSuffix(ref, ".") || strings.Contains(ref, "..") || strings.Contains(ref, "@{") ||
+		strings.ContainsAny(ref, " ~^:?*[\\") {
+		return false
+	}
+	for _, r := range ref {
+		if r < 0x20 || r == 0x7f {
+			return false
+		}
+	}
+	for part := range strings.SplitSeq(ref, "/") {
+		if part == "" || strings.HasPrefix(part, ".") || strings.HasSuffix(part, ".lock") {
+			return false
+		}
+	}
+	return true
 }
 
 func longestTreeRef(suffix string, refs map[string]string) string {

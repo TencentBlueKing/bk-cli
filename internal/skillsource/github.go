@@ -25,6 +25,7 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode"
 )
 
 const fetchTimeout = 2 * time.Minute
@@ -143,10 +144,8 @@ func validateGitHubSource(source Source) (Source, error) {
 	if err := validateRef(source.Ref); err != nil {
 		return Source{}, err
 	}
-	if source.treeSuffix != "" {
-		if err := validateRef(source.treeSuffix); err != nil {
-			return Source{}, err
-		}
+	if source.treeSuffix != "" && !safeSubdir(source.treeSuffix) {
+		return Source{}, fmt.Errorf("unsafe GitHub tree path")
 	}
 	parsed.Subdir, parsed.treeSuffix = source.Subdir, source.treeSuffix
 	return parsed, nil
@@ -155,6 +154,11 @@ func validateGitHubSource(source Source) (Source, error) {
 func safeSubdir(subdir string) bool {
 	if strings.ContainsAny(subdir, "\\\x00\r\n") || strings.HasPrefix(subdir, "/") {
 		return false
+	}
+	for _, r := range subdir {
+		if unicode.IsControl(r) {
+			return false
+		}
 	}
 	for part := range strings.SplitSeq(subdir, "/") {
 		if part == "" || part == "." || part == ".." || strings.EqualFold(part, ".git") {
