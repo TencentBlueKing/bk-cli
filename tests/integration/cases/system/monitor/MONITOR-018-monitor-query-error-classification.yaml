@@ -1,0 +1,28 @@
+id: MONITOR-018
+name: execute_range_query separates 400 syntax errors from 500 timeouts and business errors
+steps:
+  - name: init context
+    command: [context, init, --bk_api_url_tmpl, "${MOCK_API_BASE_URL}/{gateway_name}"]
+    expect: {exit_code: 0}
+  - name: login
+    command: [auth, login, --access_token, integration-token]
+    expect: {exit_code: 0}
+  - name: classify HTTP 400 PromQL syntax error as invalid_arguments with reason
+    command: [monitor, metric, execute_range_query, --bk_biz_id, '100100', --promql, 'sum_without_time(demo_metric)', --since, 15m, --header, 'X-Mock-Scenario:MONITOR-018']
+    expect:
+      exit_code: 1
+      checks:
+        - {path: error.code, equals: invalid_arguments}
+        - {path: error.message, contains: 'unknown function with name "sum_without_time"'}
+  - name: classify HTTP 500 query timeout as upstream_timeout
+    command: [monitor, metric, execute_range_query, --bk_biz_id, '100100', --promql, 'rate(slow_timeout_metric[5m])', --since, 15m, --header, 'X-Mock-Scenario:MONITOR-018']
+    expect:
+      exit_code: 2
+      checks:
+        - {path: error.code, equals: upstream_timeout}
+  - name: keep non-timeout HTTP 500 as business_error
+    command: [monitor, metric, execute_range_query, --bk_biz_id, '100100', --promql, 'rate(broken_metric[5m])', --since, 15m, --header, 'X-Mock-Scenario:MONITOR-018']
+    expect:
+      exit_code: 2
+      checks:
+        - {path: error.code, equals: business_error}

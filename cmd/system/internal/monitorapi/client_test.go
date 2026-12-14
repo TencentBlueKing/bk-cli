@@ -20,10 +20,14 @@ package monitorapi
 
 import (
 	"errors"
+	"net/http"
+	"strings"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+
+	"github.com/TencentBlueKing/bk-cli/internal/output"
 )
 
 var _ = Describe("Monitor API decisions", func() {
@@ -99,6 +103,23 @@ var _ = Describe("Monitor API decisions", func() {
 			"resource_not_found",
 		),
 		Entry("IAM unavailable", 200, map[string]any{"code": 503, "message": "SECRET"}, "retry_later"),
+		Entry("upstream bad gateway", 502, map[string]any{"code": 502, "message": "SECRET"}, "retry_later"),
+		Entry(
+			"upstream gateway timeout",
+			504,
+			map[string]any{"code": 504, "message": "SECRET"},
+			"upstream_timeout",
+		),
+		Entry(
+			"query engine timeout on 500",
+			500,
+			map[string]any{
+				"code":    500,
+				"message": "请求系统'unify-query'错误，query_sync: context deadline exceeded SECRET",
+			},
+			"upstream_timeout",
+		),
+		Entry("generic 500 failure", 500, map[string]any{"code": 500, "message": "SECRET"}, "business_error"),
 		Entry(
 			"bounded result",
 			400,
@@ -125,6 +146,132 @@ var _ = Describe("Monitor API decisions", func() {
 		),
 		Entry("unknown business failure", 200, map[string]any{"message": "SECRET"}, "business_error"),
 	)
+
+	DescribeTable(
+		"classifies HTTP 400 parameter and query syntax failures with sanitized reasons",
+		func(status int, body map[string]any, expectedSubstrings, forbiddenSubstrings []string) {
+			decision := classify(status, body, "request-400")
+			Expect(decision.Code).To(Equal("invalid_arguments"))
+			Expect(decision.ExitCode).To(Equal(output.ExitCodeUserError))
+			Expect(decision.RequestID).To(Equal("request-400"))
+			for _, sub := range expectedSubstrings {
+				Expect(decision.Message).To(ContainSubstring(sub))
+			}
+			for _, bad := range forbiddenSubstrings {
+				Expect(decision.Message).NotTo(ContainSubstring(bad))
+			}
+		},
+		Entry(
+			"PromQL parse error wrapped in unify-query JSON",
+			http.StatusBadRequest,
+			map[string]any{
+				"result":  false,
+				"code":    400,
+				"message": `请求系统'unify-query'错误，{"error":"parse error: unknown function with name \"sum_without_time\""}`,
+				"data":    map[string]any{"error_type": "BKAPIError", "error_code": 3301001},
+			},
+			[]string{`parse error: unknown function with name "sum_without_time"`},
+			[]string{`{"error"`},
+		),
+		Entry(
+			"MCP validation failure strips boilerplate prefix",
+			http.StatusBadRequest,
+			map[string]any{
+				"result":  false,
+				"code":    400,
+				"message": "MCP request validation failed: step: step must be greater than zero",
+			},
+			[]string{"step: step must be greater than zero"},
+			[]string{"MCP request validation failed:"},
+		),
+		Entry(
+			"PromQL mentioning timeout still stays invalid_arguments on HTTP 400",
+			http.StatusBadRequest,
+			map[string]any{
+				"result":  false,
+				"code":    400,
+				"message": `parse error: unexpected identifier "context deadline exceeded"`,
+			},
+			[]string{`parse error: unexpected identifier "context deadline exceeded"`},
+			nil,
+		),
+		Entry(
+			"strips internal URLs and redacts token material from 400 reason",
+			http.StatusBadRequest,
+			map[string]any{
+				"result":  false,
+				"code":    400,
+				"message": "parse error near https://internal.invalid/uq access_token=tok123 Bearer abc.def，请求URL: http://private-uq.invalid/query",
+			},
+			[]string{"parse error near", "[redacted-url]", "access_token=[redacted]", "Bearer [redacted]"},
+			[]string{"internal.invalid", "private-uq.invalid", "tok123", "abc.def"},
+		),
+		Entry(
+			"falls back to flattened detail when message is absent",
+			http.StatusBadRequest,
+			map[string]any{
+				"result": false,
+				"code":   400,
+				"detail": map[string]any{"promql": []any{"This field may not be blank."}},
+			},
+			[]string{"promql: This field may not be blank."},
+			nil,
+		),
+		Entry(
+			"legacy HTTP 200 envelope with code 400",
+			http.StatusOK,
+			map[string]any{
+				"result":  false,
+				"code":    400,
+				"message": "parse error: unexpected end of input",
+			},
+			[]string{"parse error: unexpected end of input"},
+			nil,
+		),
+		Entry(
+			"empty 400 body falls back to generic argument guidance",
+			http.StatusBadRequest,
+			nil,
+			[]string{"参数不符合服务端要求", "--dry-run"},
+			nil,
+		),
+	)
+
+	It("truncates overly long 400 error reasons", func() {
+		longReason := "parse error: " + strings.Repeat("a", maxClientErrorReasonRunes+50)
+		decision := classify(http.StatusBadRequest, map[string]any{"message": longReason}, "request-long")
+		Expect(decision.Code).To(Equal("invalid_arguments"))
+		Expect(decision.Message).To(ContainSubstring("..."))
+		Expect(len([]rune(decision.Message))).To(BeNumerically("<", maxClientErrorReasonRunes+80))
+	})
+
+	It("classifies embedded execute_range_query error payloads by errorType", func() {
+		badData := rangeQueryError(map[string]any{
+			"status":    "error",
+			"errorType": "bad_data",
+			"error":     `parse error: unknown function with name "sum_without_time"`,
+		}, "req-bad")
+		Expect(badData.Code).To(Equal("invalid_arguments"))
+		Expect(badData.ExitCode).To(Equal(output.ExitCodeUserError))
+		Expect(badData.Message).To(ContainSubstring(`unknown function with name "sum_without_time"`))
+
+		timeoutErr := rangeQueryError(map[string]any{
+			"status":    "error",
+			"errorType": "timeout",
+			"error":     "context deadline exceeded SECRET",
+		}, "req-timeout")
+		Expect(timeoutErr.Code).To(Equal("upstream_timeout"))
+		Expect(timeoutErr.ExitCode).To(Equal(output.ExitCodeSystemError))
+		Expect(timeoutErr.Message).NotTo(ContainSubstring("SECRET"))
+
+		genericErr := rangeQueryError(map[string]any{
+			"status": "error",
+			"error":  "SECRET",
+		}, "req-generic")
+		Expect(genericErr.Code).To(Equal("query_error"))
+		Expect(genericErr.ExitCode).To(Equal(output.ExitCodeSystemError))
+		Expect(genericErr.Message).NotTo(ContainSubstring("SECRET"))
+	})
 
 	It("sends only resource fields declared by the permission contract", func() {
 		schema := map[string]any{"permission": map[string]any{"fallback_permission": map[string]any{

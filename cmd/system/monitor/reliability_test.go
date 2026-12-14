@@ -344,4 +344,68 @@ var _ = Describe("monitor reliability boundaries", func() {
 			`{"result":true,"data":{"authorized":true,"scopes":[{"tool_name":"get_index_set_fields","state":"granted"},{"tool_name":"get_index_set_fields","state":"granted"}]}}`,
 		),
 	)
+
+	DescribeTable(
+		"distinguishes execute_range_query 400 syntax errors from 500 timeouts and server failures",
+		func(status int, payload, wantCode string, wantExit int, wantMessageSub, forbidSub string) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("X-Bkapi-Request-Id", "req-promql-1")
+				w.WriteHeader(status)
+				_, _ = w.Write([]byte(payload))
+			}))
+			DeferCleanup(server.Close)
+			Expect(systemtest.SetupTestContext(server.URL)).To(Succeed())
+
+			cmd := toolCommand("execute_range_query", false)
+			setFlags(cmd, "bk_biz_id", "100100", "promql", "sum_without_time(metric)", "since", "15m")
+			stderr := &bytes.Buffer{}
+			cmd.SetErr(stderr)
+
+			err := cmd.RunE(cmd, nil)
+			Expect(err).To(HaveOccurred())
+			cliErr := err.(*output.CLIError)
+			Expect(cliErr.Code).To(Equal(wantCode))
+			Expect(cliErr.ExitCode).To(Equal(wantExit))
+
+			var env map[string]any
+			Expect(json.Unmarshal(stderr.Bytes(), &env)).To(Succeed())
+			Expect(env["ok"]).To(BeFalse())
+			errObj := env["error"].(map[string]any)
+			Expect(errObj["code"]).To(Equal(wantCode))
+			Expect(env["data"].(map[string]any)["request_id"]).To(Equal("req-promql-1"))
+			if wantMessageSub != "" {
+				Expect(errObj["message"].(string)).To(ContainSubstring(wantMessageSub))
+			}
+			if forbidSub != "" {
+				Expect(stderr.String()).NotTo(ContainSubstring(forbidSub))
+			}
+		},
+		Entry(
+			"HTTP 400 PromQL syntax error surfaces sanitized reason as invalid_arguments",
+			http.StatusBadRequest,
+			`{"result":false,"code":400,"message":"请求系统'unify-query'错误，{\"error\":\"parse error: unknown function with name \\\"sum_without_time\\\"\"}"}`,
+			"invalid_arguments",
+			output.ExitCodeUserError,
+			`parse error: unknown function with name "sum_without_time"`,
+			"",
+		),
+		Entry(
+			"HTTP 500 query_sync timeout becomes upstream_timeout without echoing secrets",
+			http.StatusInternalServerError,
+			`{"result":false,"code":500,"message":"请求系统'unify-query'错误，query_sync: context deadline exceeded SECRET"}`,
+			"upstream_timeout",
+			output.ExitCodeSystemError,
+			"超时",
+			"SECRET",
+		),
+		Entry(
+			"HTTP 500 non-timeout stays business_error without echoing secrets",
+			http.StatusInternalServerError,
+			`{"result":false,"code":500,"message":"internal engine error SECRET"}`,
+			"business_error",
+			output.ExitCodeSystemError,
+			"服务端没有返回成功",
+			"SECRET",
+		),
+	)
 })

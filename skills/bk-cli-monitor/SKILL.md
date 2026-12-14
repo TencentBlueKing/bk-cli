@@ -329,6 +329,8 @@ CLI 会根据服务端结果说明缺少哪类权限，并返回可用的申请�
 | `invalid_response` | 接口响应缺少约定结构，联系维护者核对接口契约 |
 | `api_not_found` | 核对 stage、网关前台路径、后端映射和服务路由/版本 |
 | `response_too_large` | 缩小查询范围或减少字段；仅发现事件来源时传 `--return_dimensions=false` |
+| `invalid_arguments` | 请求参数或查询语句（如 PromQL / SQL）不符合服务端要求；按错误提示修正后重试 |
+| `upstream_timeout` | 上游查询或服务处理超时；尝试缩小时间范围、增大步长或稍后重试，并保留请求 ID 排查 |
 | `relation_route_unavailable` | 业务缺可用关联存储路由，联系平台管理员检查数据接入和路由 |
 | `retry_later` | 服务端没有成功返回；不能据此断言权限拒绝，保留请求 ID 排查 |
 | `permission_response_invalid` | 权限响应仍不一致或无法确定目标，保持停止状态，不绕过预检 |
