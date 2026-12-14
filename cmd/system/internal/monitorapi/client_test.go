@@ -102,6 +102,18 @@ var _ = Describe("Monitor API decisions", func() {
 			map[string]any{"code": "3324002", "message": "SECRET"},
 			"resource_not_found",
 		),
+		Entry(
+			"native missing event in data.error_code on 404",
+			404,
+			map[string]any{"code": 404, "data": map[string]any{"error_code": 3324002}, "message": "SECRET"},
+			"resource_not_found",
+		),
+		Entry(
+			"structured denial in data.state",
+			403,
+			map[string]any{"code": 403, "data": map[string]any{"state": "missing"}, "message": "SECRET"},
+			"permission_missing",
+		),
 		Entry("IAM unavailable", 200, map[string]any{"code": 503, "message": "SECRET"}, "retry_later"),
 		Entry("upstream bad gateway", 502, map[string]any{"code": 502, "message": "SECRET"}, "retry_later"),
 		Entry(
@@ -111,6 +123,13 @@ var _ = Describe("Monitor API decisions", func() {
 			"upstream_timeout",
 		),
 		Entry(
+			"upstream request timeout",
+			408,
+			map[string]any{"code": 408, "message": "SECRET"},
+			"upstream_timeout",
+		),
+		Entry("gateway rate limit", 429, map[string]any{"code": 429, "message": "SECRET"}, "rate_limited"),
+		Entry(
 			"query engine timeout on 500",
 			500,
 			map[string]any{
@@ -118,6 +137,45 @@ var _ = Describe("Monitor API decisions", func() {
 				"message": "请求系统'unify-query'错误，query_sync: context deadline exceeded SECRET",
 			},
 			"upstream_timeout",
+		),
+		Entry(
+			"bkapi chinese timeout on 500",
+			500,
+			map[string]any{
+				"code":    500,
+				"message": "请求系统'bk_log'错误，接口返回结果超时 SECRET",
+			},
+			"upstream_timeout",
+		),
+		Entry(
+			"conflicting 500 with body code 400 never echoes",
+			500,
+			map[string]any{"code": 400, "message": "SECRET"},
+			"business_error",
+		),
+		Entry(
+			"conflicting 503 with body code 400 never echoes",
+			503,
+			map[string]any{"code": 400, "message": "SECRET"},
+			"retry_later",
+		),
+		Entry(
+			"conflicting 400 with body code 401 becomes auth_failed without echo",
+			400,
+			map[string]any{"code": 401, "message": "SECRET"},
+			"auth_failed",
+		),
+		Entry(
+			"legacy 200 with body code 401 becomes auth_failed without echo",
+			200,
+			map[string]any{"code": 401, "message": "SECRET"},
+			"auth_failed",
+		),
+		Entry(
+			"HTTP 403 mentioning tool_args stays permission_denied",
+			403,
+			map[string]any{"code": 403, "message": "tool_args SECRET"},
+			"permission_denied",
 		),
 		Entry("generic 500 failure", 500, map[string]any{"code": 500, "message": "SECRET"}, "business_error"),
 		Entry(
@@ -185,6 +243,39 @@ var _ = Describe("Monitor API decisions", func() {
 			[]string{"MCP request validation failed:"},
 		),
 		Entry(
+			"HTTP 400 tool_args schema rejection surfaces field error",
+			http.StatusBadRequest,
+			map[string]any{
+				"result":  false,
+				"code":    400,
+				"message": "MCP request validation failed: tool_args: 'bad' is not one of ['instant', 'range']",
+			},
+			[]string{"tool_args: 'bad' is not one of ['instant', 'range']"},
+			nil,
+		),
+		Entry(
+			"HTTP 400 SQL column missing stays invalid_arguments with column name",
+			http.StatusBadRequest,
+			map[string]any{
+				"result":  false,
+				"code":    400,
+				"message": `column "bad_col" does not exist`,
+			},
+			[]string{`column "bad_col" does not exist`},
+			nil,
+		),
+		Entry(
+			"HTTP 422 semantic validation error becomes invalid_arguments",
+			http.StatusUnprocessableEntity,
+			map[string]any{
+				"result":  false,
+				"code":    422,
+				"message": "invalid step interval",
+			},
+			[]string{"invalid step interval"},
+			nil,
+		),
+		Entry(
 			"PromQL mentioning timeout still stays invalid_arguments on HTTP 400",
 			http.StatusBadRequest,
 			map[string]any{
@@ -199,12 +290,22 @@ var _ = Describe("Monitor API decisions", func() {
 			"strips internal URLs and redacts token material from 400 reason",
 			http.StatusBadRequest,
 			map[string]any{
-				"result":  false,
-				"code":    400,
-				"message": "parse error near https://internal.invalid/uq access_token=tok123 Bearer abc.def，请求URL: http://private-uq.invalid/query",
+				"result": false,
+				"code":   400,
+				"message": `parse error near HTTPS://internal.invalid/uq https:\/\/escaped.invalid\/v1 ` +
+					`"access_token":"tok123" 'password': 'pw1' Authorization: Basic dXNlcjpwYXNz Cookie: a=1; sid=xyz` +
+					`，请求URL: http://private-uq.invalid/query`,
 			},
-			[]string{"parse error near", "[redacted-url]", "access_token=[redacted]", "Bearer [redacted]"},
-			[]string{"internal.invalid", "private-uq.invalid", "tok123", "abc.def"},
+			[]string{"parse error near", "[redacted-url]", "[redacted]"},
+			[]string{
+				"internal.invalid",
+				"escaped.invalid",
+				"private-uq.invalid",
+				"tok123",
+				"pw1",
+				"dXNlcjpwYXNz",
+				"sid=xyz",
+			},
 		),
 		Entry(
 			"falls back to flattened detail when message is absent",
@@ -255,6 +356,14 @@ var _ = Describe("Monitor API decisions", func() {
 		Expect(badData.ExitCode).To(Equal(output.ExitCodeUserError))
 		Expect(badData.Message).To(ContainSubstring(`unknown function with name "sum_without_time"`))
 
+		badDataWithTimeoutWord := rangeQueryError(map[string]any{
+			"status":    "error",
+			"errorType": "bad_data",
+			"error":     `parse error: unexpected "context deadline exceeded"`,
+		}, "req-bad-timeout-word")
+		Expect(badDataWithTimeoutWord.Code).To(Equal("invalid_arguments"))
+		Expect(badDataWithTimeoutWord.ExitCode).To(Equal(output.ExitCodeUserError))
+
 		timeoutErr := rangeQueryError(map[string]any{
 			"status":    "error",
 			"errorType": "timeout",
@@ -271,6 +380,30 @@ var _ = Describe("Monitor API decisions", func() {
 		Expect(genericErr.Code).To(Equal("query_error"))
 		Expect(genericErr.ExitCode).To(Equal(output.ExitCodeSystemError))
 		Expect(genericErr.Message).NotTo(ContainSubstring("SECRET"))
+	})
+
+	It("classifies preview_log_etl failure payloads without exposing unknown errors", func() {
+		etlBad := etlPreviewError(map[string]any{
+			"success": false,
+			"error": map[string]any{
+				"code":    "invalid_etl_config",
+				"message": "invalid regex pattern",
+			},
+		}, "req-etl")
+		Expect(etlBad.Code).To(Equal("invalid_arguments"))
+		Expect(etlBad.ExitCode).To(Equal(output.ExitCodeUserError))
+		Expect(etlBad.Message).To(ContainSubstring("invalid regex pattern"))
+
+		etlUnknown := etlPreviewError(map[string]any{
+			"success": false,
+			"error": map[string]any{
+				"code":    "internal_error",
+				"message": "SECRET",
+			},
+		}, "req-etl-2")
+		Expect(etlUnknown.Code).To(Equal("business_error"))
+		Expect(etlUnknown.ExitCode).To(Equal(output.ExitCodeSystemError))
+		Expect(etlUnknown.Message).NotTo(ContainSubstring("SECRET"))
 	})
 
 	It("sends only resource fields declared by the permission contract", func() {

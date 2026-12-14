@@ -407,5 +407,55 @@ var _ = Describe("monitor reliability boundaries", func() {
 			"服务端没有返回成功",
 			"SECRET",
 		),
+		Entry(
+			"HTTP 500 with conflicting body code 400 never echoes secrets",
+			http.StatusInternalServerError,
+			`{"result":false,"code":400,"message":"internal engine error SECRET"}`,
+			"business_error",
+			output.ExitCodeSystemError,
+			"服务端没有返回成功",
+			"SECRET",
+		),
+		Entry(
+			"HTTP 429 becomes rate_limited without echoing secrets",
+			http.StatusTooManyRequests,
+			`{"result":false,"code":429,"message":"rate limit SECRET"}`,
+			"rate_limited",
+			output.ExitCodeSystemError,
+			"限流",
+			"SECRET",
+		),
+		Entry(
+			"nested data.result=false with code 400 reuses classifier",
+			http.StatusOK,
+			`{"result":true,"data":{"result":false,"code":400,"message":"parse error: unexpected token"}}`,
+			"invalid_arguments",
+			output.ExitCodeUserError,
+			"parse error: unexpected token",
+			"",
+		),
 	)
+
+	It("rejects preview_log_etl success=false payloads instead of returning ok", func() {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("X-Bkapi-Request-Id", "req-etl-1")
+			_, _ = w.Write([]byte(
+				`{"result":true,"data":{"success":false,"fields":[],"error":{"code":"invalid_etl_config","message":"invalid delimiter"}}}`,
+			))
+		}))
+		DeferCleanup(server.Close)
+		Expect(systemtest.SetupTestContext(server.URL)).To(Succeed())
+
+		cmd := toolCommand("preview_log_etl", false)
+		setFlags(cmd, "bk_biz_id", "100100", "data", "a|b", "etl_config", "bk_log_delimiter")
+		stderr := &bytes.Buffer{}
+		cmd.SetErr(stderr)
+
+		err := cmd.RunE(cmd, nil)
+		Expect(err).To(HaveOccurred())
+		cliErr := err.(*output.CLIError)
+		Expect(cliErr.Code).To(Equal("invalid_arguments"))
+		Expect(cliErr.ExitCode).To(Equal(output.ExitCodeUserError))
+		Expect(stderr.String()).To(ContainSubstring("invalid delimiter"))
+	})
 })

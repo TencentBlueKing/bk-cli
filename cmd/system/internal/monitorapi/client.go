@@ -47,16 +47,23 @@ const (
 	maxWindow                 = 24 * time.Hour
 	maxClientErrorReasonRunes = 300
 	upstreamTimeoutMessage    = "上游查询或服务处理超时；可尝试缩小时间范围、增大步长或稍后重试，并保留请求 ID 排查。"
+	rateLimitedMessage        = "请求触发限流；请降低查询频率或稍后重试，并保留请求 ID 排查。"
 )
 
 var (
 	requestURLSuffixPattern = regexp.MustCompile(`(?i)[,，;；\s]*(?:请求\s*url|request[_\s-]*url)\s*[:：].*$`)
-	inlineURLPattern        = regexp.MustCompile(`https?://[^\s"'<>，,；;]+`)
-	bearerTokenPattern      = regexp.MustCompile(`(?i)\bbearer\s+[A-Za-z0-9._~+/=-]+`)
-	secretFieldPattern      = regexp.MustCompile(
-		`(?i)\b(access_token|refresh_token|bk_token|bk_ticket|bk_app_secret|` +
-			`app_secret|api_key|secret|password|authorization|cookie)\b` +
-			`(\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;]+)`,
+	inlineURLPattern        = regexp.MustCompile(`(?i)https?:(?://|\\\/\\\/)[^\s"'<>，,；;]+`)
+	authSchemePattern       = regexp.MustCompile(
+		`(?i)\b(authorization\s*[:=]\s*)?(bearer|basic|token|digest)\s+[A-Za-z0-9._~+/=-]+`,
+	)
+	cookieHeaderPattern = regexp.MustCompile(`(?i)\b(set-cookie|cookie)\b(\s*[:=]\s*)[^\r\n]+`)
+	secretFieldPattern  = regexp.MustCompile(
+		`(?i)(["']?)\b(access_token|refresh_token|bk_token|bk_ticket|bk_app_secret|` +
+			`app_secret|client_secret|api_key|x-api-key|token|secret|password|authorization|cookie)\b(["']?)` +
+			`(\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;}]+)`,
+	)
+	queryFieldNotExistPattern = regexp.MustCompile(
+		`(?i)\b(column|field|function|label|metric|dimension|series)\b[^.;\n]{0,64}\bdoes not exist\b`,
 	)
 )
 
@@ -263,20 +270,7 @@ func Execute(rt *Runtime, tool string, args map[string]any) (*Reply, error) {
 	}
 	reply, err := request(rt, endpoint, args)
 	if err != nil {
-		var decision *Decision
-		if errors.As(err, &decision) && resourceDecisions[decision.Code] {
-			decision.Next = NextCommands(tool, fmt.Sprint(args["bk_biz_id"]))
-		}
-		if errors.As(err, &decision) &&
-			(decision.Code == "permission_missing" || decision.Code == "permission_denied") {
-			decision.Next = []string{
-				fmt.Sprintf(
-					"bk-cli monitor permission apply --bk_biz_id %v --tool %s",
-					args["bk_biz_id"],
-					tool,
-				),
-			}
-		}
+		enrichDecision(err, tool, args)
 		return nil, err
 	}
 	if reply.IsDryRun() {
@@ -293,11 +287,18 @@ func Execute(rt *Runtime, tool string, args map[string]any) (*Reply, error) {
 	if payload, ok := reply.Data.(map[string]any); ok {
 		switch {
 		case payload["result"] == false:
-			return fail("business_error", "底层业务返回失败，不能当作空结果。")
+			decision := classify(0, payload, reply.RequestID)
+			if decision.Code == "business_error" {
+				decision.Message = "底层业务返回失败，不能当作空结果。"
+			}
+			enrichDecision(decision, tool, args)
+			return nil, decision
 		case payload["is_partial"] == true || Map(payload["meta"])["truncated"] == true:
 			return fail("partial_result", "上游只返回部分结果；请缩小查询范围。")
 		case tool == "execute_range_query" && payload["status"] == "error":
 			return nil, rangeQueryError(payload, reply.RequestID)
+		case tool == "preview_log_etl" && payload["success"] == false:
+			return nil, etlPreviewError(payload, reply.RequestID)
 		}
 	}
 	if tool == "list_alerts" {
@@ -396,7 +397,7 @@ type rule struct {
 }
 
 // Upstream text is matched only to choose a stable code; it is never echoed for system/auth errors.
-// Client 400 parameter/query errors separately surface a sanitized reason so callers can fix inputs.
+// Explicit HTTP 400/422 client errors separately surface a sanitized reason so callers can fix inputs.
 var rules = []rule{
 	{
 		[]string{"查询结果过大"},
@@ -423,7 +424,7 @@ var rules = []rule{
 		output.ExitCodeSystemError,
 	},
 	{
-		[]string{"permission service is unavailable", "metadata is unavailable", "did not return a"},
+		[]string{"permission service is unavailable", "metadata is unavailable"},
 		"retry_later",
 		"权限或资源元数据服务暂不可用：未授权，也不代表无权。稍后重试。",
 		output.ExitCodeSystemError,
@@ -435,36 +436,113 @@ var rules = []rule{
 		output.ExitCodeUserError,
 	},
 	{
-		[]string{"does not exist", "no logindexset matches the given query"},
+		[]string{"no logindexset matches the given query"},
 		"resource_not_found",
 		"资源不存在。请从列表命令返回值中选择。",
 		output.ExitCodeUserError,
 	},
 	{
-		[]string{"3626305"},
+		[]string{"code 3626305"},
 		"extract_policy_missing",
 		"当前业务还没有可用的日志提取策略；请由管理员在日志平台的日志提取配置中添加策略。",
 		output.ExitCodeUserError,
 	},
-	{[]string{"tool_args"}, "invalid_arguments", "参数不符合服务端工具契约；可加 --dry-run 查看将发送的请求。", output.ExitCodeUserError},
+}
+
+func enrichDecision(err error, tool string, args map[string]any) {
+	var decision *Decision
+	if !errors.As(err, &decision) {
+		return
+	}
+	if resourceDecisions[decision.Code] {
+		decision.Next = NextCommands(tool, fmt.Sprint(args["bk_biz_id"]))
+	}
+	if decision.Code == "permission_missing" || decision.Code == "permission_denied" {
+		decision.Next = []string{
+			fmt.Sprintf(
+				"bk-cli monitor permission apply --bk_biz_id %v --tool %s",
+				args["bk_biz_id"],
+				tool,
+			),
+		}
+	}
 }
 
 func classify(status int, body map[string]any, rid string) *Decision {
-	if detail, ok := body["detail"].(map[string]any); ok && detail["state"] != nil {
-		if decision := StateDecision(detail); decision != nil {
-			decision.RequestID = rid
-			return decision
+	if decision := classifyStructured(body, rid); decision != nil {
+		return decision
+	}
+	code := normalizedCode(body["code"])
+	text := strings.ToLower(extractErrorSearchText(body))
+	if status >= http.StatusInternalServerError {
+		return classifyServerError(status, text, rid)
+	}
+	if decision := classifyRules(text, rid); decision != nil {
+		return decision
+	}
+	if decision := classifyHTTPStatus(status, code, body, rid); decision != nil {
+		return decision
+	}
+	return classifyLegacyBody(code, text, rid)
+}
+
+func classifyStructured(body map[string]any, rid string) *Decision {
+	for _, container := range []map[string]any{Map(body["detail"]), Map(body["data"])} {
+		if container != nil && container["state"] != nil {
+			if decision := StateDecision(container); decision != nil {
+				decision.RequestID = rid
+				return decision
+			}
 		}
 	}
-	code := fmt.Sprint(body["code"])
-	if code == "3324002" {
+	code := normalizedCode(body["code"])
+	errorCode := normalizedCode(Map(body["data"])["error_code"])
+	if code == "3324002" || errorCode == "3324002" {
 		return &Decision{
-			Code: "resource_not_found", Message: "指定业务下未找到该告警或事件；请从同一业务的列表重新选择。",
-			ExitCode: output.ExitCodeUserError, RequestID: rid,
+			Code:      "resource_not_found",
+			Message:   "指定业务下未找到该告警或事件；请从同一业务的列表重新选择。",
+			ExitCode:  output.ExitCodeUserError,
+			RequestID: rid,
 		}
 	}
-	raw, _ := json.Marshal(body)
-	text := strings.ToLower(string(raw))
+	if code == "3626305" || errorCode == "3626305" {
+		return &Decision{
+			Code:      "extract_policy_missing",
+			Message:   "当前业务还没有可用的日志提取策略；请由管理员在日志平台的日志提取配置中添加策略。",
+			ExitCode:  output.ExitCodeUserError,
+			RequestID: rid,
+		}
+	}
+	return nil
+}
+
+func classifyServerError(status int, text, rid string) *Decision {
+	switch {
+	case status == http.StatusBadGateway || status == http.StatusServiceUnavailable:
+		return &Decision{
+			Code:      "retry_later",
+			Message:   "服务端暂不可用；本次未取得成功结果，不能据此判断是否有权限。请保留请求 ID 排查。",
+			ExitCode:  output.ExitCodeSystemError,
+			RequestID: rid,
+		}
+	case status == http.StatusGatewayTimeout || isTimeoutText(text):
+		return &Decision{
+			Code:      "upstream_timeout",
+			Message:   upstreamTimeoutMessage,
+			ExitCode:  output.ExitCodeSystemError,
+			RequestID: rid,
+		}
+	default:
+		return &Decision{
+			Code:      "business_error",
+			Message:   "服务端没有返回成功；根据请求 ID 排查，不能当作空结果。",
+			ExitCode:  output.ExitCodeSystemError,
+			RequestID: rid,
+		}
+	}
+}
+
+func classifyRules(text, rid string) *Decision {
 	for _, item := range rules {
 		for _, needle := range item.needles {
 			if strings.Contains(text, needle) {
@@ -477,7 +555,33 @@ func classify(status int, body map[string]any, rid string) *Decision {
 			}
 		}
 	}
+	if strings.Contains(text, "does not exist") && !queryFieldNotExistPattern.MatchString(text) {
+		return &Decision{
+			Code:      "resource_not_found",
+			Message:   "资源不存在。请从列表命令返回值中选择。",
+			ExitCode:  output.ExitCodeUserError,
+			RequestID: rid,
+		}
+	}
+	return nil
+}
+
+func classifyHTTPStatus(status int, code string, body map[string]any, rid string) *Decision {
 	switch {
+	case status == http.StatusUnauthorized || code == "401":
+		return &Decision{
+			Code:      "auth_failed",
+			Message:   "登录凭据无效或已过期；请重新登录 bk-cli auth login。",
+			ExitCode:  output.ExitCodeUserError,
+			RequestID: rid,
+		}
+	case status == http.StatusForbidden || code == "403":
+		return &Decision{
+			Code:      "permission_denied",
+			Message:   "请求被拒绝。运行 bk-cli monitor permission check 查看服务端判定；CLI 不自动申请权限。",
+			ExitCode:  output.ExitCodeUserError,
+			RequestID: rid,
+		}
 	case status == http.StatusNotFound:
 		return &Decision{
 			Code:      "api_not_found",
@@ -485,59 +589,126 @@ func classify(status int, body map[string]any, rid string) *Decision {
 			ExitCode:  output.ExitCodeSystemError,
 			RequestID: rid,
 		}
-	case code == "403" || status == http.StatusUnauthorized || status == http.StatusForbidden:
+	case status == http.StatusRequestTimeout || code == "408":
 		return &Decision{
-			Code:      "permission_denied",
-			Message:   "请求被拒绝。运行 bk-cli monitor permission check 查看服务端判定；CLI 不自动申请权限。",
-			ExitCode:  output.ExitCodeUserError,
+			Code:      "upstream_timeout",
+			Message:   upstreamTimeoutMessage,
+			ExitCode:  output.ExitCodeSystemError,
 			RequestID: rid,
 		}
-	case code == "400" || status == http.StatusBadRequest:
+	case status == http.StatusTooManyRequests || code == "429":
+		return &Decision{
+			Code:      "rate_limited",
+			Message:   rateLimitedMessage,
+			ExitCode:  output.ExitCodeSystemError,
+			RequestID: rid,
+		}
+	case status == http.StatusBadRequest || status == http.StatusUnprocessableEntity ||
+		code == "400" || code == "422":
 		return &Decision{
 			Code:      "invalid_arguments",
 			Message:   formatInvalidArgumentsMessage(clientErrorReason(body)),
 			ExitCode:  output.ExitCodeUserError,
 			RequestID: rid,
 		}
-	case code == "502" || status == http.StatusBadGateway || code == "503" || status == http.StatusServiceUnavailable:
+	default:
+		return nil
+	}
+}
+
+func classifyLegacyBody(code, text, rid string) *Decision {
+	switch {
+	case code == "502" || code == "503" || strings.Contains(text, "did not return a"):
 		return &Decision{
 			Code:      "retry_later",
 			Message:   "服务端暂不可用；本次未取得成功结果，不能据此判断是否有权限。请保留请求 ID 排查。",
 			ExitCode:  output.ExitCodeSystemError,
 			RequestID: rid,
 		}
-	case code == "504" || status == http.StatusGatewayTimeout || isUpstreamTimeout(status, code, text):
+	case code == "504" || isTimeoutText(text):
 		return &Decision{
 			Code:      "upstream_timeout",
 			Message:   upstreamTimeoutMessage,
 			ExitCode:  output.ExitCodeSystemError,
 			RequestID: rid,
 		}
+	case strings.Contains(text, "tool_args"):
+		return &Decision{
+			Code:      "invalid_arguments",
+			Message:   "参数不符合服务端工具契约；可加 --dry-run 查看将发送的请求。",
+			ExitCode:  output.ExitCodeUserError,
+			RequestID: rid,
+		}
+	default:
+		return &Decision{
+			Code:      "business_error",
+			Message:   "服务端没有返回成功；根据请求 ID 排查，不能当作空结果。",
+			ExitCode:  output.ExitCodeSystemError,
+			RequestID: rid,
+		}
 	}
-	return &Decision{
-		Code:      "business_error",
-		Message:   "服务端没有返回成功；根据请求 ID 排查，不能当作空结果。",
-		ExitCode:  output.ExitCodeSystemError,
-		RequestID: rid,
+}
+
+func normalizedCode(value any) string {
+	if value == nil {
+		return ""
 	}
+	if v, ok := value.(float64); ok && v == float64(int64(v)) {
+		return strconv.FormatInt(int64(v), 10)
+	}
+	return strings.TrimSpace(fmt.Sprint(value))
+}
+
+func extractErrorSearchText(body map[string]any) string {
+	if len(body) == 0 {
+		return ""
+	}
+	parts := make([]string, 0, 5)
+	for _, field := range []any{body["message"], body["error"], body["detail"]} {
+		if text := flattenErrorField(field); text != "" {
+			parts = append(parts, text)
+		}
+	}
+	if data := Map(body["data"]); data != nil {
+		for _, key := range []string{"message", "error", "reason"} {
+			if text := flattenErrorField(data[key]); text != "" {
+				parts = append(parts, text)
+			}
+		}
+	}
+	return strings.Join(parts, " ")
+}
+
+func flattenErrorField(value any) string {
+	if value == nil {
+		return ""
+	}
+	if s, ok := value.(string); ok {
+		return s
+	}
+	raw, err := json.Marshal(value)
+	if err != nil {
+		return ""
+	}
+	return string(raw)
 }
 
 func rangeQueryError(payload map[string]any, rid string) *Decision {
 	errType := strings.ToLower(fmt.Sprint(payload["errorType"]))
 	rawErr := strings.ToLower(fmt.Sprint(payload["error"]))
 	switch {
-	case errType == "timeout" || isTimeoutText(rawErr):
-		return &Decision{
-			Code:      "upstream_timeout",
-			Message:   upstreamTimeoutMessage,
-			ExitCode:  output.ExitCodeSystemError,
-			RequestID: rid,
-		}
 	case errType == "bad_data":
 		return &Decision{
 			Code:      "invalid_arguments",
 			Message:   formatInvalidArgumentsMessage(clientErrorReason(payload)),
 			ExitCode:  output.ExitCodeUserError,
+			RequestID: rid,
+		}
+	case errType == "timeout" || isTimeoutText(rawErr):
+		return &Decision{
+			Code:      "upstream_timeout",
+			Message:   upstreamTimeoutMessage,
+			ExitCode:  output.ExitCodeSystemError,
 			RequestID: rid,
 		}
 	default:
@@ -550,14 +721,25 @@ func rangeQueryError(payload map[string]any, rid string) *Decision {
 	}
 }
 
-func isUpstreamTimeout(status int, code, text string) bool {
-	if status >= http.StatusBadRequest && status < http.StatusInternalServerError {
-		return false
+func etlPreviewError(payload map[string]any, rid string) *Decision {
+	errObj := Map(payload["error"])
+	errCode := strings.ToLower(strings.TrimSpace(fmt.Sprint(errObj["code"])))
+	switch errCode {
+	case "invalid_request", "too_many_fields", "invalid_etl_config":
+		return &Decision{
+			Code:      "invalid_arguments",
+			Message:   formatInvalidArgumentsMessage(clientErrorReason(payload)),
+			ExitCode:  output.ExitCodeUserError,
+			RequestID: rid,
+		}
+	default:
+		return &Decision{
+			Code:      "business_error",
+			Message:   "底层业务返回失败，不能当作空结果。",
+			ExitCode:  output.ExitCodeSystemError,
+			RequestID: rid,
+		}
 	}
-	if code == "400" || code == "401" || code == "403" || code == "404" {
-		return false
-	}
-	return isTimeoutText(text)
 }
 
 func isTimeoutText(text string) bool {
@@ -565,7 +747,17 @@ func isTimeoutText(text string) bool {
 		strings.Contains(text, "deadline exceeded") ||
 		strings.Contains(text, "query timed out") ||
 		strings.Contains(text, "request timed out") ||
-		strings.Contains(text, "read timed out")
+		strings.Contains(text, "read timed out") ||
+		strings.Contains(text, "i/o timeout") ||
+		strings.Contains(text, "client.timeout exceeded") ||
+		strings.Contains(text, "gateway timeout") ||
+		strings.Contains(text, "gateway time-out") ||
+		strings.Contains(text, "timeout awaiting response headers") ||
+		strings.Contains(text, "readtimeout") ||
+		strings.Contains(text, "connecttimeout") ||
+		strings.Contains(text, "接口返回结果超时") ||
+		strings.Contains(text, "查询超时") ||
+		strings.Contains(text, "请求超时")
 }
 
 func formatInvalidArgumentsMessage(reason string) string {
@@ -649,8 +841,9 @@ func sanitizeClientErrorReason(raw string) string {
 		reason = strings.TrimSpace(trimmed)
 	}
 	reason = inlineURLPattern.ReplaceAllString(reason, "[redacted-url]")
-	reason = bearerTokenPattern.ReplaceAllString(reason, "Bearer [redacted]")
-	reason = secretFieldPattern.ReplaceAllString(reason, "${1}${2}[redacted]")
+	reason = cookieHeaderPattern.ReplaceAllString(reason, "${1}${2}[redacted]")
+	reason = authSchemePattern.ReplaceAllString(reason, "${1}${2} [redacted]")
+	reason = secretFieldPattern.ReplaceAllString(reason, "${1}${2}${3}${4}[redacted]")
 	reason = strings.Map(func(r rune) rune {
 		if r < 0x20 || r == 0x7f {
 			return ' '
