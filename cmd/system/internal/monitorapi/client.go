@@ -53,17 +53,29 @@ const (
 var (
 	requestURLSuffixPattern = regexp.MustCompile(`(?i)[,，;；\s]*(?:请求\s*url|request[_\s-]*url)\s*[:：].*$`)
 	inlineURLPattern        = regexp.MustCompile(`(?i)https?:(?://|\\\/\\\/)[^\s"'<>，,；;]+`)
-	authSchemePattern       = regexp.MustCompile(
-		`(?i)\b(authorization\s*[:=]\s*)?(bearer|basic|token|digest)\s+[A-Za-z0-9._~+/=-]+`,
+	authHeaderLinePattern   = regexp.MustCompile(
+		`(?i)(["']?)\b((?:proxy-|x-bkapi-)?authorization)\b(["']?)(\s*[:=]\s*)[^\r\n]+`,
 	)
-	cookieHeaderPattern = regexp.MustCompile(`(?i)\b(set-cookie|cookie)\b(\s*[:=]\s*)[^\r\n]+`)
+	digestChallengePattern = regexp.MustCompile(`(?i)\bdigest\s+[^\r\n]+`)
+	authSchemePattern      = regexp.MustCompile(
+		`(?i)\b(bearer|basic|token|hoba|mutual|negotiate|oauth|scram-sha-256)\s+[^\s,;\]}"']+`,
+	)
+	cookieHeaderPattern = regexp.MustCompile(`(?i)(["']?)\b(set-cookie|cookie)\b(["']?)(\s*[:=]\s*)[^\r\n]+`)
 	secretFieldPattern  = regexp.MustCompile(
-		`(?i)(["']?)\b(access_token|refresh_token|bk_token|bk_ticket|bk_app_secret|` +
-			`app_secret|client_secret|api_key|x-api-key|token|secret|password|authorization|cookie)\b(["']?)` +
-			`(\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;}]+)`,
+		`(?i)(["']?)\b(personal_token|access_token|refresh_token|id_token|bk_token|bk_ticket|bk_app_secret|` +
+			`app_secret|client_secret|api_key|x-api-key|x-bkapi-authorization|proxy-authorization|` +
+			`authorization|cookie|set-cookie|session_id|token|secret|password|passwd|private_key)\b(["']?)` +
+			`(\s*[:=]\s*)(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^"'\s,;}\]]+)`,
 	)
+	residualSecretCheckPattern = regexp.MustCompile(
+		`(?i)\b(personal_token|access_token|refresh_token|id_token|bk_token|bk_ticket|bk_app_secret|` +
+			`app_secret|client_secret|api_key|x-api-key|x-bkapi-authorization|proxy-authorization|` +
+			`authorization|cookie|set-cookie|session_id|password|passwd|private_key)\b["']?\s*[:=]\s*(\[redacted\]|[^,\s;}]+)`,
+	)
+	residualDigestAttrPattern = regexp.MustCompile(`(?i)\b(nonce|cnonce|opaque)\s*=`)
 	queryFieldNotExistPattern = regexp.MustCompile(
-		`(?i)\b(column|field|function|label|metric|dimension|series)\b[^.;\n]{0,64}\bdoes not exist\b`,
+		`(?i)\b(column|field|function|label|metric|dimension|series)\b` +
+			`(?:[^.;\n]|\.[A-Za-z0-9_"'` + "`" + `*]){1,80}\bdoes not exist\b`,
 	)
 )
 
@@ -469,24 +481,61 @@ func enrichDecision(err error, tool string, args map[string]any) {
 }
 
 func classify(status int, body map[string]any, rid string) *Decision {
-	if decision := classifyStructured(body, rid); decision != nil {
-		return decision
-	}
 	code := normalizedCode(body["code"])
+	errorCode := normalizedCode(Map(body["data"])["error_code"])
 	text := strings.ToLower(extractErrorSearchText(body))
-	if status >= http.StatusInternalServerError {
+	switch {
+	case status >= http.StatusInternalServerError:
 		return classifyServerError(status, text, rid)
+	case status == http.StatusRequestTimeout:
+		return &Decision{
+			Code:      "upstream_timeout",
+			Message:   upstreamTimeoutMessage,
+			ExitCode:  output.ExitCodeSystemError,
+			RequestID: rid,
+		}
+	case status == http.StatusTooManyRequests:
+		return &Decision{
+			Code:      "rate_limited",
+			Message:   rateLimitedMessage,
+			ExitCode:  output.ExitCodeSystemError,
+			RequestID: rid,
+		}
+	case status == http.StatusUnauthorized:
+		if decision := classifyIdentityRules(text, rid); decision != nil {
+			return decision
+		}
+		return &Decision{
+			Code:      "auth_failed",
+			Message:   "登录凭据无效或已过期；请重新登录 bk-cli auth login。",
+			ExitCode:  output.ExitCodeUserError,
+			RequestID: rid,
+		}
+	case status == http.StatusForbidden:
+		return classifyForbidden(body, text, rid)
+	case status == http.StatusNotFound:
+		if code == "3324002" || errorCode == "3324002" {
+			return &Decision{
+				Code:      "resource_not_found",
+				Message:   "指定业务下未找到该告警或事件；请从同一业务的列表重新选择。",
+				ExitCode:  output.ExitCodeUserError,
+				RequestID: rid,
+			}
+		}
+		return &Decision{
+			Code:      "api_not_found",
+			Message:   "请求路径返回 404；请核对 stage、网关前台路径、后端映射和服务路由/版本。",
+			ExitCode:  output.ExitCodeSystemError,
+			RequestID: rid,
+		}
+	case status == http.StatusBadRequest || status == http.StatusUnprocessableEntity:
+		return classifyBadRequest(body, code, errorCode, text, rid)
+	default:
+		return classifyLegacyEnvelope(body, code, errorCode, text, rid)
 	}
-	if decision := classifyRules(text, rid); decision != nil {
-		return decision
-	}
-	if decision := classifyHTTPStatus(status, code, body, rid); decision != nil {
-		return decision
-	}
-	return classifyLegacyBody(code, text, rid)
 }
 
-func classifyStructured(body map[string]any, rid string) *Decision {
+func classifyPermissionState(body map[string]any, rid string) *Decision {
 	for _, container := range []map[string]any{Map(body["detail"]), Map(body["data"])} {
 		if container != nil && container["state"] != nil {
 			if decision := StateDecision(container); decision != nil {
@@ -495,8 +544,10 @@ func classifyStructured(body map[string]any, rid string) *Decision {
 			}
 		}
 	}
-	code := normalizedCode(body["code"])
-	errorCode := normalizedCode(Map(body["data"])["error_code"])
+	return nil
+}
+
+func classifyBusinessCode(code, errorCode, rid string) *Decision {
 	if code == "3324002" || errorCode == "3324002" {
 		return &Decision{
 			Code:      "resource_not_found",
@@ -514,6 +565,132 @@ func classifyStructured(body map[string]any, rid string) *Decision {
 		}
 	}
 	return nil
+}
+
+func classifyIdentityRules(text, rid string) *Decision {
+	for _, item := range rules {
+		if item.code != "auth_failed" && item.code != "identity_unverified" {
+			continue
+		}
+		for _, needle := range item.needles {
+			if strings.Contains(text, needle) {
+				return &Decision{
+					Code:      item.code,
+					Message:   item.message,
+					ExitCode:  item.exit,
+					RequestID: rid,
+				}
+			}
+		}
+	}
+	return nil
+}
+
+func classifyForbidden(body map[string]any, text, rid string) *Decision {
+	if decision := classifyPermissionState(body, rid); decision != nil {
+		return decision
+	}
+	if decision := classifyIdentityRules(text, rid); decision != nil {
+		return decision
+	}
+	for _, item := range rules {
+		if item.code != "resource_not_visible" {
+			continue
+		}
+		for _, needle := range item.needles {
+			if strings.Contains(text, needle) {
+				return &Decision{
+					Code:      item.code,
+					Message:   item.message,
+					ExitCode:  item.exit,
+					RequestID: rid,
+				}
+			}
+		}
+	}
+	return &Decision{
+		Code:      "permission_denied",
+		Message:   "请求被拒绝。运行 bk-cli monitor permission check 查看服务端判定；CLI 不自动申请权限。",
+		ExitCode:  output.ExitCodeUserError,
+		RequestID: rid,
+	}
+}
+
+func classifyBadRequest(body map[string]any, code, errorCode, text, rid string) *Decision {
+	if decision := classifyBodyStatusCode(code, rid); decision != nil {
+		return decision
+	}
+	if decision := classifyBusinessCode(code, errorCode, rid); decision != nil {
+		return decision
+	}
+	if decision := classifyRules(text, rid, false); decision != nil {
+		return decision
+	}
+	return &Decision{
+		Code:      "invalid_arguments",
+		Message:   formatInvalidArgumentsMessage(clientErrorReason(body)),
+		ExitCode:  output.ExitCodeUserError,
+		RequestID: rid,
+	}
+}
+
+func classifyLegacyEnvelope(body map[string]any, code, errorCode, text, rid string) *Decision {
+	if decision := classifyPermissionState(body, rid); decision != nil {
+		return decision
+	}
+	if decision := classifyBusinessCode(code, errorCode, rid); decision != nil {
+		return decision
+	}
+	if decision := classifyRules(text, rid, true); decision != nil {
+		return decision
+	}
+	if decision := classifyBodyStatusCode(code, rid); decision != nil {
+		return decision
+	}
+	if code == "400" || code == "422" {
+		return &Decision{
+			Code:      "invalid_arguments",
+			Message:   formatInvalidArgumentsMessage(clientErrorReason(body)),
+			ExitCode:  output.ExitCodeUserError,
+			RequestID: rid,
+		}
+	}
+	return classifyLegacyBody(code, text, rid)
+}
+
+func classifyBodyStatusCode(code, rid string) *Decision {
+	switch code {
+	case "401":
+		return &Decision{
+			Code:      "auth_failed",
+			Message:   "登录凭据无效或已过期；请重新登录 bk-cli auth login。",
+			ExitCode:  output.ExitCodeUserError,
+			RequestID: rid,
+		}
+	case "403":
+		return &Decision{
+			Code:      "permission_denied",
+			Message:   "请求被拒绝。运行 bk-cli monitor permission check 查看服务端判定；CLI 不自动申请权限。",
+			ExitCode:  output.ExitCodeUserError,
+			RequestID: rid,
+		}
+	case "408":
+		return &Decision{
+			Code:      "upstream_timeout",
+			Message:   upstreamTimeoutMessage,
+			ExitCode:  output.ExitCodeSystemError,
+			RequestID: rid,
+		}
+	case "429":
+		return &Decision{
+			Code:      "rate_limited",
+			Message:   rateLimitedMessage,
+			ExitCode:  output.ExitCodeSystemError,
+			RequestID: rid,
+		}
+	default:
+		return nil
+	}
 }
 
 func classifyServerError(status int, text, rid string) *Decision {
@@ -542,8 +719,11 @@ func classifyServerError(status int, text, rid string) *Decision {
 	}
 }
 
-func classifyRules(text, rid string) *Decision {
+func classifyRules(text, rid string, includeRetryLater bool) *Decision {
 	for _, item := range rules {
+		if !includeRetryLater && item.code == "retry_later" {
+			continue
+		}
 		for _, needle := range item.needles {
 			if strings.Contains(text, needle) {
 				return &Decision{
@@ -564,56 +744,6 @@ func classifyRules(text, rid string) *Decision {
 		}
 	}
 	return nil
-}
-
-func classifyHTTPStatus(status int, code string, body map[string]any, rid string) *Decision {
-	switch {
-	case status == http.StatusUnauthorized || code == "401":
-		return &Decision{
-			Code:      "auth_failed",
-			Message:   "登录凭据无效或已过期；请重新登录 bk-cli auth login。",
-			ExitCode:  output.ExitCodeUserError,
-			RequestID: rid,
-		}
-	case status == http.StatusForbidden || code == "403":
-		return &Decision{
-			Code:      "permission_denied",
-			Message:   "请求被拒绝。运行 bk-cli monitor permission check 查看服务端判定；CLI 不自动申请权限。",
-			ExitCode:  output.ExitCodeUserError,
-			RequestID: rid,
-		}
-	case status == http.StatusNotFound:
-		return &Decision{
-			Code:      "api_not_found",
-			Message:   "请求路径返回 404；请核对 stage、网关前台路径、后端映射和服务路由/版本。",
-			ExitCode:  output.ExitCodeSystemError,
-			RequestID: rid,
-		}
-	case status == http.StatusRequestTimeout || code == "408":
-		return &Decision{
-			Code:      "upstream_timeout",
-			Message:   upstreamTimeoutMessage,
-			ExitCode:  output.ExitCodeSystemError,
-			RequestID: rid,
-		}
-	case status == http.StatusTooManyRequests || code == "429":
-		return &Decision{
-			Code:      "rate_limited",
-			Message:   rateLimitedMessage,
-			ExitCode:  output.ExitCodeSystemError,
-			RequestID: rid,
-		}
-	case status == http.StatusBadRequest || status == http.StatusUnprocessableEntity ||
-		code == "400" || code == "422":
-		return &Decision{
-			Code:      "invalid_arguments",
-			Message:   formatInvalidArgumentsMessage(clientErrorReason(body)),
-			ExitCode:  output.ExitCodeUserError,
-			RequestID: rid,
-		}
-	default:
-		return nil
-	}
 }
 
 func classifyLegacyBody(code, text, rid string) *Decision {
@@ -841,9 +971,14 @@ func sanitizeClientErrorReason(raw string) string {
 		reason = strings.TrimSpace(trimmed)
 	}
 	reason = inlineURLPattern.ReplaceAllString(reason, "[redacted-url]")
-	reason = cookieHeaderPattern.ReplaceAllString(reason, "${1}${2}[redacted]")
-	reason = authSchemePattern.ReplaceAllString(reason, "${1}${2} [redacted]")
+	reason = authHeaderLinePattern.ReplaceAllString(reason, "${1}${2}${3}${4}[redacted]")
+	reason = digestChallengePattern.ReplaceAllString(reason, "Digest [redacted]")
+	reason = cookieHeaderPattern.ReplaceAllString(reason, "${1}${2}${3}${4}[redacted]")
+	reason = authSchemePattern.ReplaceAllString(reason, "${1} [redacted]")
 	reason = secretFieldPattern.ReplaceAllString(reason, "${1}${2}${3}${4}[redacted]")
+	if hasUnredactedCredential(reason) {
+		return ""
+	}
 	reason = strings.Map(func(r rune) rune {
 		if r < 0x20 || r == 0x7f {
 			return ' '
@@ -856,6 +991,18 @@ func sanitizeClientErrorReason(raw string) string {
 		reason = string(runes[:maxClientErrorReasonRunes]) + "..."
 	}
 	return reason
+}
+
+func hasUnredactedCredential(s string) bool {
+	if residualDigestAttrPattern.MatchString(s) {
+		return true
+	}
+	for _, match := range residualSecretCheckPattern.FindAllStringSubmatch(s, -1) {
+		if strings.TrimSpace(match[2]) != "[redacted]" {
+			return true
+		}
+	}
+	return false
 }
 
 func unwrapEmbeddedErrorJSON(raw string) string {

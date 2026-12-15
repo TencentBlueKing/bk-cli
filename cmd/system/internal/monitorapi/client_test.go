@@ -154,6 +154,42 @@ var _ = Describe("Monitor API decisions", func() {
 			"business_error",
 		),
 		Entry(
+			"HTTP 500 with data.error_code 3324002 stays business_error",
+			500,
+			map[string]any{"code": 500, "data": map[string]any{"error_code": 3324002}, "message": "SECRET"},
+			"business_error",
+		),
+		Entry(
+			"HTTP 504 with data.state missing stays upstream_timeout",
+			504,
+			map[string]any{"code": 504, "data": map[string]any{"state": "missing"}, "message": "SECRET"},
+			"upstream_timeout",
+		),
+		Entry(
+			"HTTP 429 with permission service unavailable stays rate_limited",
+			429,
+			map[string]any{"code": 429, "message": "permission service is unavailable SECRET"},
+			"rate_limited",
+		),
+		Entry(
+			"HTTP 403 with table does not exist stays permission_denied",
+			403,
+			map[string]any{"code": 403, "message": "table does not exist SECRET"},
+			"permission_denied",
+		),
+		Entry(
+			"HTTP 403 with invisible resource stays resource_not_visible",
+			403,
+			map[string]any{"code": 403, "message": "not uniquely visible SECRET"},
+			"resource_not_visible",
+		),
+		Entry(
+			"HTTP 400 with missing table stays resource_not_found",
+			400,
+			map[string]any{"code": 400, "message": "table t.missing does not exist SECRET"},
+			"resource_not_found",
+		),
+		Entry(
 			"conflicting 503 with body code 400 never echoes",
 			503,
 			map[string]any{"code": 400, "message": "SECRET"},
@@ -263,6 +299,62 @@ var _ = Describe("Monitor API decisions", func() {
 			},
 			[]string{`column "bad_col" does not exist`},
 			nil,
+		),
+		Entry(
+			"HTTP 400 qualified SQL column missing preserves qualified name",
+			http.StatusBadRequest,
+			map[string]any{
+				"result":  false,
+				"code":    400,
+				"message": "column t.missing does not exist",
+			},
+			[]string{"column t.missing does not exist"},
+			nil,
+		),
+		Entry(
+			"HTTP 400 Digest header redacts entire header value including response",
+			http.StatusBadRequest,
+			map[string]any{
+				"result": false,
+				"code":   400,
+				"message": `invalid auth Authorization: Digest username="u", realm="r", ` +
+					`nonce="n1", response="SYNTHETIC_DIGEST_SECRET"`,
+			},
+			[]string{"invalid auth", "[redacted]"},
+			[]string{"SYNTHETIC_DIGEST_SECRET", `nonce="n1"`},
+		),
+		Entry(
+			"HTTP 400 JSON personal_token is redacted",
+			http.StatusBadRequest,
+			map[string]any{
+				"result":  false,
+				"code":    400,
+				"message": `invalid payload {"personal_token":"SYNTHETIC_PERSONAL_TOKEN"}`,
+			},
+			[]string{"invalid payload", "[redacted]"},
+			[]string{"SYNTHETIC_PERSONAL_TOKEN"},
+		),
+		Entry(
+			"HTTP 400 unparseable multiline Digest auth falls back to generic hint",
+			http.StatusBadRequest,
+			map[string]any{
+				"result":  false,
+				"code":    400,
+				"message": "Authorization: Digest username=\"u\",\nnonce=\"n1\", response=\"SYNTHETIC_MULTILINE_SECRET\"",
+			},
+			[]string{"参数不符合服务端要求", "--dry-run"},
+			[]string{"SYNTHETIC_MULTILINE_SECRET", "nonce"},
+		),
+		Entry(
+			"HTTP 400 unterminated quoted personal_token falls back to generic hint",
+			http.StatusBadRequest,
+			map[string]any{
+				"result":  false,
+				"code":    400,
+				"message": `invalid input personal_token="SYNTHETIC UNTERMINATED SECRET`,
+			},
+			[]string{"参数不符合服务端要求", "--dry-run"},
+			[]string{"SYNTHETIC", "UNTERMINATED", "SECRET"},
 		),
 		Entry(
 			"HTTP 422 semantic validation error becomes invalid_arguments",
