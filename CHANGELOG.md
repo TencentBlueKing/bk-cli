@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.3.1] - 2026-12-15
+
+### Highlights
+
+- **搜索、下载和安装 Skill**：使用 `skills search` 搜索市场，使用 `skills download` 下载指定版本。`skills install` 支持从市场、Git 仓库或本地文件安装到指定 Agent 或目录。([#69](https://github.com/TencentBlueKing/bk-cli/pull/69), @robot-wklken)
+- **跨资源检索与告警诊断**：`monitor find` 支持按关键词查找业务空间、指标、索引集、APM 应用和日志采集项。指定 `--type metric --alert_id` 和告警 ID 后，可用 `--mode diagnostic` 查找告警实体的相关指标。([#65](https://github.com/TencentBlueKing/bk-cli/pull/65), @EASYGOING45)
+- **查询当前应用权限**：`apigateway list_current_app_permissions` 支持按网关或资源维度分页查看已有授权。([#54](https://github.com/TencentBlueKing/bk-cli/pull/54), @robot-wklken)
+- **管理 PaaS 模块构建配置**：支持查看和更新模块构建配置、列出可用的 Buildpack 运行时，以及查询增强服务可选方案。([#60](https://github.com/TencentBlueKing/bk-cli/pull/60), @robot-wklken)
+
+### Fixes
+
+- **网关资源列表**：`apigateway list_gateway_apis` 支持通过 `--fields` 指定返回字段，通过 `--has_openapi_schema` 筛选是否包含 OpenAPI Schema 的资源。([#66](https://github.com/TencentBlueKing/bk-cli/pull/66), @wklken)
+- **监控查询与权限预检**：GET 请求通过重复的查询参数名传递标量数组。权限预检可识别旧版接口返回的缺失权限，并展示可用的申请链接。([#63](https://github.com/TencentBlueKing/bk-cli/pull/63), @EASYGOING45)
+- **监控错误分类**：参数或查询语法错误返回 `invalid_arguments`（退出码 1），上游查询超时返回 `upstream_timeout`（退出码 2），方便脚本区分需要修正的查询和可稍后重试的请求。([#70](https://github.com/TencentBlueKing/bk-cli/pull/70), @EASYGOING45)
+
 ## [0.3.0] - 2026-11-02
 
 ### Highlights
