@@ -20,10 +20,14 @@ package monitorapi
 
 import (
 	"errors"
+	"net/http"
+	"strings"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+
+	"github.com/TencentBlueKing/bk-cli/internal/output"
 )
 
 var _ = Describe("Monitor API decisions", func() {
@@ -98,7 +102,118 @@ var _ = Describe("Monitor API decisions", func() {
 			map[string]any{"code": "3324002", "message": "SECRET"},
 			"resource_not_found",
 		),
+		Entry(
+			"native missing event in data.error_code on 404",
+			404,
+			map[string]any{"code": 404, "data": map[string]any{"error_code": 3324002}, "message": "SECRET"},
+			"resource_not_found",
+		),
+		Entry(
+			"structured denial in data.state",
+			403,
+			map[string]any{"code": 403, "data": map[string]any{"state": "missing"}, "message": "SECRET"},
+			"permission_missing",
+		),
 		Entry("IAM unavailable", 200, map[string]any{"code": 503, "message": "SECRET"}, "retry_later"),
+		Entry("upstream bad gateway", 502, map[string]any{"code": 502, "message": "SECRET"}, "retry_later"),
+		Entry(
+			"upstream gateway timeout",
+			504,
+			map[string]any{"code": 504, "message": "SECRET"},
+			"upstream_timeout",
+		),
+		Entry(
+			"upstream request timeout",
+			408,
+			map[string]any{"code": 408, "message": "SECRET"},
+			"upstream_timeout",
+		),
+		Entry("gateway rate limit", 429, map[string]any{"code": 429, "message": "SECRET"}, "rate_limited"),
+		Entry(
+			"query engine timeout on 500",
+			500,
+			map[string]any{
+				"code":    500,
+				"message": "请求系统'unify-query'错误，query_sync: context deadline exceeded SECRET",
+			},
+			"upstream_timeout",
+		),
+		Entry(
+			"bkapi chinese timeout on 500",
+			500,
+			map[string]any{
+				"code":    500,
+				"message": "请求系统'bk_log'错误，接口返回结果超时 SECRET",
+			},
+			"upstream_timeout",
+		),
+		Entry(
+			"conflicting 500 with body code 400 never echoes",
+			500,
+			map[string]any{"code": 400, "message": "SECRET"},
+			"business_error",
+		),
+		Entry(
+			"HTTP 500 with data.error_code 3324002 stays business_error",
+			500,
+			map[string]any{"code": 500, "data": map[string]any{"error_code": 3324002}, "message": "SECRET"},
+			"business_error",
+		),
+		Entry(
+			"HTTP 504 with data.state missing stays upstream_timeout",
+			504,
+			map[string]any{"code": 504, "data": map[string]any{"state": "missing"}, "message": "SECRET"},
+			"upstream_timeout",
+		),
+		Entry(
+			"HTTP 429 with permission service unavailable stays rate_limited",
+			429,
+			map[string]any{"code": 429, "message": "permission service is unavailable SECRET"},
+			"rate_limited",
+		),
+		Entry(
+			"HTTP 403 with table does not exist stays permission_denied",
+			403,
+			map[string]any{"code": 403, "message": "table does not exist SECRET"},
+			"permission_denied",
+		),
+		Entry(
+			"HTTP 403 with invisible resource stays resource_not_visible",
+			403,
+			map[string]any{"code": 403, "message": "not uniquely visible SECRET"},
+			"resource_not_visible",
+		),
+		Entry(
+			"HTTP 400 with missing table stays resource_not_found",
+			400,
+			map[string]any{"code": 400, "message": "table t.missing does not exist SECRET"},
+			"resource_not_found",
+		),
+		Entry(
+			"conflicting 503 with body code 400 never echoes",
+			503,
+			map[string]any{"code": 400, "message": "SECRET"},
+			"retry_later",
+		),
+		Entry(
+			"conflicting 400 with body code 401 becomes auth_failed without echo",
+			400,
+			map[string]any{"code": 401, "message": "SECRET"},
+			"auth_failed",
+		),
+		Entry(
+			"legacy 200 with body code 401 becomes auth_failed without echo",
+			200,
+			map[string]any{"code": 401, "message": "SECRET"},
+			"auth_failed",
+		),
+		Entry(
+			"HTTP 403 mentioning tool_args stays permission_denied",
+			403,
+			map[string]any{"code": 403, "message": "tool_args SECRET"},
+			"permission_denied",
+		),
+		Entry("generic 500 failure", 500, map[string]any{"code": 500, "message": "SECRET"}, "business_error"),
 		Entry(
 			"bounded result",
 			400,
@@ -125,6 +240,263 @@ var _ = Describe("Monitor API decisions", func() {
 		),
 		Entry("unknown business failure", 200, map[string]any{"message": "SECRET"}, "business_error"),
 	)
+
+	DescribeTable(
+		"classifies HTTP 400 parameter and query syntax failures with sanitized reasons",
+		func(status int, body map[string]any, expectedSubstrings, forbiddenSubstrings []string) {
+			decision := classify(status, body, "request-400")
+			Expect(decision.Code).To(Equal("invalid_arguments"))
+			Expect(decision.ExitCode).To(Equal(output.ExitCodeUserError))
+			Expect(decision.RequestID).To(Equal("request-400"))
+			for _, sub := range expectedSubstrings {
+				Expect(decision.Message).To(ContainSubstring(sub))
+			}
+			for _, bad := range forbiddenSubstrings {
+				Expect(decision.Message).NotTo(ContainSubstring(bad))
+			}
+		},
+		Entry(
+			"PromQL parse error wrapped in unify-query JSON",
+			http.StatusBadRequest,
+			map[string]any{
+				"result":  false,
+				"code":    400,
+				"message": `请求系统'unify-query'错误，{"error":"parse error: unknown function with name \"sum_without_time\""}`,
+				"data":    map[string]any{"error_type": "BKAPIError", "error_code": 3301001},
+			},
+			[]string{`parse error: unknown function with name "sum_without_time"`},
+			[]string{`{"error"`},
+		),
+		Entry(
+			"MCP validation failure strips boilerplate prefix",
+			http.StatusBadRequest,
+			map[string]any{
+				"result":  false,
+				"code":    400,
+				"message": "MCP request validation failed: step: step must be greater than zero",
+			},
+			[]string{"step: step must be greater than zero"},
+			[]string{"MCP request validation failed:"},
+		),
+		Entry(
+			"HTTP 400 tool_args schema rejection surfaces field error",
+			http.StatusBadRequest,
+			map[string]any{
+				"result":  false,
+				"code":    400,
+				"message": "MCP request validation failed: tool_args: 'bad' is not one of ['instant', 'range']",
+			},
+			[]string{"tool_args: 'bad' is not one of ['instant', 'range']"},
+			nil,
+		),
+		Entry(
+			"HTTP 400 SQL column missing stays invalid_arguments with column name",
+			http.StatusBadRequest,
+			map[string]any{
+				"result":  false,
+				"code":    400,
+				"message": `column "bad_col" does not exist`,
+			},
+			[]string{`column "bad_col" does not exist`},
+			nil,
+		),
+		Entry(
+			"HTTP 400 qualified SQL column missing preserves qualified name",
+			http.StatusBadRequest,
+			map[string]any{
+				"result":  false,
+				"code":    400,
+				"message": "column t.missing does not exist",
+			},
+			[]string{"column t.missing does not exist"},
+			nil,
+		),
+		Entry(
+			"HTTP 400 Digest header redacts entire header value including response",
+			http.StatusBadRequest,
+			map[string]any{
+				"result": false,
+				"code":   400,
+				"message": `invalid auth Authorization: Digest username="u", realm="r", ` +
+					`nonce="n1", response="SYNTHETIC_DIGEST_SECRET"`,
+			},
+			[]string{"invalid auth", "[redacted]"},
+			[]string{"SYNTHETIC_DIGEST_SECRET", `nonce="n1"`},
+		),
+		Entry(
+			"HTTP 400 JSON personal_token is redacted",
+			http.StatusBadRequest,
+			map[string]any{
+				"result":  false,
+				"code":    400,
+				"message": `invalid payload {"personal_token":"SYNTHETIC_PERSONAL_TOKEN"}`,
+			},
+			[]string{"invalid payload", "[redacted]"},
+			[]string{"SYNTHETIC_PERSONAL_TOKEN"},
+		),
+		Entry(
+			"HTTP 400 unparseable multiline Digest auth falls back to generic hint",
+			http.StatusBadRequest,
+			map[string]any{
+				"result":  false,
+				"code":    400,
+				"message": "Authorization: Digest username=\"u\",\nnonce=\"n1\", response=\"SYNTHETIC_MULTILINE_SECRET\"",
+			},
+			[]string{"参数不符合服务端要求", "--dry-run"},
+			[]string{"SYNTHETIC_MULTILINE_SECRET", "nonce"},
+		),
+		Entry(
+			"HTTP 400 unterminated quoted personal_token falls back to generic hint",
+			http.StatusBadRequest,
+			map[string]any{
+				"result":  false,
+				"code":    400,
+				"message": `invalid input personal_token="SYNTHETIC UNTERMINATED SECRET`,
+			},
+			[]string{"参数不符合服务端要求", "--dry-run"},
+			[]string{"SYNTHETIC", "UNTERMINATED", "SECRET"},
+		),
+		Entry(
+			"HTTP 422 semantic validation error becomes invalid_arguments",
+			http.StatusUnprocessableEntity,
+			map[string]any{
+				"result":  false,
+				"code":    422,
+				"message": "invalid step interval",
+			},
+			[]string{"invalid step interval"},
+			nil,
+		),
+		Entry(
+			"PromQL mentioning timeout still stays invalid_arguments on HTTP 400",
+			http.StatusBadRequest,
+			map[string]any{
+				"result":  false,
+				"code":    400,
+				"message": `parse error: unexpected identifier "context deadline exceeded"`,
+			},
+			[]string{`parse error: unexpected identifier "context deadline exceeded"`},
+			nil,
+		),
+		Entry(
+			"strips internal URLs and redacts token material from 400 reason",
+			http.StatusBadRequest,
+			map[string]any{
+				"result": false,
+				"code":   400,
+				"message": `parse error near HTTPS://internal.invalid/uq https:\/\/escaped.invalid\/v1 ` +
+					`"access_token":"tok123" 'password': 'pw1' Authorization: Basic dXNlcjpwYXNz Cookie: a=1; sid=xyz` +
+					`，请求URL: http://private-uq.invalid/query`,
+			},
+			[]string{"parse error near", "[redacted-url]", "[redacted]"},
+			[]string{
+				"internal.invalid",
+				"escaped.invalid",
+				"private-uq.invalid",
+				"tok123",
+				"pw1",
+				"dXNlcjpwYXNz",
+				"sid=xyz",
+			},
+		),
+		Entry(
+			"falls back to flattened detail when message is absent",
+			http.StatusBadRequest,
+			map[string]any{
+				"result": false,
+				"code":   400,
+				"detail": map[string]any{"promql": []any{"This field may not be blank."}},
+			},
+			[]string{"promql: This field may not be blank."},
+			nil,
+		),
+		Entry(
+			"legacy HTTP 200 envelope with code 400",
+			http.StatusOK,
+			map[string]any{
+				"result":  false,
+				"code":    400,
+				"message": "parse error: unexpected end of input",
+			},
+			[]string{"parse error: unexpected end of input"},
+			nil,
+		),
+		Entry(
+			"empty 400 body falls back to generic argument guidance",
+			http.StatusBadRequest,
+			nil,
+			[]string{"参数不符合服务端要求", "--dry-run"},
+			nil,
+		),
+	)
+
+	It("truncates overly long 400 error reasons", func() {
+		longReason := "parse error: " + strings.Repeat("a", maxClientErrorReasonRunes+50)
+		decision := classify(http.StatusBadRequest, map[string]any{"message": longReason}, "request-long")
+		Expect(decision.Code).To(Equal("invalid_arguments"))
+		Expect(decision.Message).To(ContainSubstring("..."))
+		Expect(len([]rune(decision.Message))).To(BeNumerically("<", maxClientErrorReasonRunes+80))
+	})
+
+	It("classifies embedded execute_range_query error payloads by errorType", func() {
+		badData := rangeQueryError(map[string]any{
+			"status":    "error",
+			"errorType": "bad_data",
+			"error":     `parse error: unknown function with name "sum_without_time"`,
+		}, "req-bad")
+		Expect(badData.Code).To(Equal("invalid_arguments"))
+		Expect(badData.ExitCode).To(Equal(output.ExitCodeUserError))
+		Expect(badData.Message).To(ContainSubstring(`unknown function with name "sum_without_time"`))
+
+		badDataWithTimeoutWord := rangeQueryError(map[string]any{
+			"status":    "error",
+			"errorType": "bad_data",
+			"error":     `parse error: unexpected "context deadline exceeded"`,
+		}, "req-bad-timeout-word")
+		Expect(badDataWithTimeoutWord.Code).To(Equal("invalid_arguments"))
+		Expect(badDataWithTimeoutWord.ExitCode).To(Equal(output.ExitCodeUserError))
+
+		timeoutErr := rangeQueryError(map[string]any{
+			"status":    "error",
+			"errorType": "timeout",
+			"error":     "context deadline exceeded SECRET",
+		}, "req-timeout")
+		Expect(timeoutErr.Code).To(Equal("upstream_timeout"))
+		Expect(timeoutErr.ExitCode).To(Equal(output.ExitCodeSystemError))
+		Expect(timeoutErr.Message).NotTo(ContainSubstring("SECRET"))
+
+		genericErr := rangeQueryError(map[string]any{
+			"status": "error",
+			"error":  "SECRET",
+		}, "req-generic")
+		Expect(genericErr.Code).To(Equal("query_error"))
+		Expect(genericErr.ExitCode).To(Equal(output.ExitCodeSystemError))
+		Expect(genericErr.Message).NotTo(ContainSubstring("SECRET"))
+	})
+
+	It("classifies preview_log_etl failure payloads without exposing unknown errors", func() {
+		etlBad := etlPreviewError(map[string]any{
+			"success": false,
+			"error": map[string]any{
+				"code":    "invalid_etl_config",
+				"message": "invalid regex pattern",
+			},
+		}, "req-etl")
+		Expect(etlBad.Code).To(Equal("invalid_arguments"))
+		Expect(etlBad.ExitCode).To(Equal(output.ExitCodeUserError))
+		Expect(etlBad.Message).To(ContainSubstring("invalid regex pattern"))
+
+		etlUnknown := etlPreviewError(map[string]any{
+			"success": false,
+			"error": map[string]any{
+				"code":    "internal_error",
+				"message": "SECRET",
+			},
+		}, "req-etl-2")
+		Expect(etlUnknown.Code).To(Equal("business_error"))
+		Expect(etlUnknown.ExitCode).To(Equal(output.ExitCodeSystemError))
+		Expect(etlUnknown.Message).NotTo(ContainSubstring("SECRET"))
+	})
 
 	It("sends only resource fields declared by the permission contract", func() {
 		schema := map[string]any{"permission": map[string]any{"fallback_permission": map[string]any{

@@ -521,6 +521,28 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
                     if args != {"bk_biz_id": "2", "keyword": "demo", "page": 1, "page_size": 20}:
                         return jsonify({"result": False, "message": "diagnostic arguments leaked to collectors"}), 400
                     return jsonify({"result": False, "message": "fixture denied"}), 403
+            if active_scenario() == "MONITOR-018" and tool_name == "execute_range_query":
+                promql = str(args.get("promql") or "")
+                if "sum_without_time" in promql:
+                    return jsonify({
+                        "result": False,
+                        "code": 400,
+                        "message": '请求系统\'unify-query\'错误，{"error":"parse error: unknown function with name \\"sum_without_time\\""}',
+                        "data": {"error_type": "BKAPIError", "error_code": 3301001},
+                    }), 400
+                if "slow_timeout_metric" in promql:
+                    return jsonify({
+                        "result": False,
+                        "code": 500,
+                        "message": "请求系统'unify-query'错误，query_sync: context deadline exceeded SECRET-UPSTREAM",
+                        "data": {"error_type": "BKAPIError", "error_code": 3301001},
+                    }), 500
+                return jsonify({
+                    "result": False,
+                    "code": 500,
+                    "message": "unexpected engine failure SECRET-UPSTREAM",
+                    "data": {"error_type": "BKAPIError", "error_code": 3301001},
+                }), 500
             if tool_name in ("find_relations", "find_relations_range"):
                 code = 400 if args.get("bk_biz_id") == "900008" else 200
                 items = [{"code": code, "target_list": []} for _ in args.get("query_list", [])]

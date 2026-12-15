@@ -344,4 +344,220 @@ var _ = Describe("monitor reliability boundaries", func() {
 			`{"result":true,"data":{"authorized":true,"scopes":[{"tool_name":"get_index_set_fields","state":"granted"},{"tool_name":"get_index_set_fields","state":"granted"}]}}`,
 		),
 	)
+
+	DescribeTable(
+		"distinguishes execute_range_query 400 syntax errors from 500 timeouts and server failures",
+		func(status int, payload, wantCode string, wantExit int, wantMessageSub, forbidSub string) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("X-Bkapi-Request-Id", "req-promql-1")
+				w.WriteHeader(status)
+				_, _ = w.Write([]byte(payload))
+			}))
+			DeferCleanup(server.Close)
+			Expect(systemtest.SetupTestContext(server.URL)).To(Succeed())
+
+			cmd := toolCommand("execute_range_query", false)
+			setFlags(cmd, "bk_biz_id", "100100", "promql", "sum_without_time(metric)", "since", "15m")
+			stderr := &bytes.Buffer{}
+			cmd.SetErr(stderr)
+
+			err := cmd.RunE(cmd, nil)
+			Expect(err).To(HaveOccurred())
+			cliErr := err.(*output.CLIError)
+			Expect(cliErr.Code).To(Equal(wantCode))
+			Expect(cliErr.ExitCode).To(Equal(wantExit))
+
+			var env map[string]any
+			Expect(json.Unmarshal(stderr.Bytes(), &env)).To(Succeed())
+			Expect(env["ok"]).To(BeFalse())
+			errObj := env["error"].(map[string]any)
+			Expect(errObj["code"]).To(Equal(wantCode))
+			Expect(env["data"].(map[string]any)["request_id"]).To(Equal("req-promql-1"))
+			if wantMessageSub != "" {
+				Expect(errObj["message"].(string)).To(ContainSubstring(wantMessageSub))
+			}
+			if forbidSub != "" {
+				Expect(stderr.String()).NotTo(ContainSubstring(forbidSub))
+			}
+		},
+		Entry(
+			"HTTP 400 PromQL syntax error surfaces sanitized reason as invalid_arguments",
+			http.StatusBadRequest,
+			`{"result":false,"code":400,"message":"请求系统'unify-query'错误，{\"error\":\"parse error: unknown function with name \\\"sum_without_time\\\"\"}"}`,
+			"invalid_arguments",
+			output.ExitCodeUserError,
+			`parse error: unknown function with name "sum_without_time"`,
+			"",
+		),
+		Entry(
+			"HTTP 500 query_sync timeout becomes upstream_timeout without echoing secrets",
+			http.StatusInternalServerError,
+			`{"result":false,"code":500,"message":"请求系统'unify-query'错误，query_sync: context deadline exceeded SECRET"}`,
+			"upstream_timeout",
+			output.ExitCodeSystemError,
+			"超时",
+			"SECRET",
+		),
+		Entry(
+			"HTTP 500 non-timeout stays business_error without echoing secrets",
+			http.StatusInternalServerError,
+			`{"result":false,"code":500,"message":"internal engine error SECRET"}`,
+			"business_error",
+			output.ExitCodeSystemError,
+			"服务端没有返回成功",
+			"SECRET",
+		),
+		Entry(
+			"HTTP 500 with conflicting body code 400 never echoes secrets",
+			http.StatusInternalServerError,
+			`{"result":false,"code":400,"message":"internal engine error SECRET"}`,
+			"business_error",
+			output.ExitCodeSystemError,
+			"服务端没有返回成功",
+			"SECRET",
+		),
+		Entry(
+			"HTTP 429 becomes rate_limited without echoing secrets",
+			http.StatusTooManyRequests,
+			`{"result":false,"code":429,"message":"rate limit SECRET"}`,
+			"rate_limited",
+			output.ExitCodeSystemError,
+			"限流",
+			"SECRET",
+		),
+		Entry(
+			"HTTP 429 with permission service unavailable stays rate_limited",
+			http.StatusTooManyRequests,
+			`{"result":false,"code":429,"message":"permission service is unavailable SECRET"}`,
+			"rate_limited",
+			output.ExitCodeSystemError,
+			"限流",
+			"SECRET",
+		),
+		Entry(
+			"HTTP 500 with data.error_code 3324002 stays business_error",
+			http.StatusInternalServerError,
+			`{"result":false,"code":500,"data":{"error_code":3324002},"message":"SECRET"}`,
+			"business_error",
+			output.ExitCodeSystemError,
+			"服务端没有返回成功",
+			"SECRET",
+		),
+		Entry(
+			"HTTP 504 with data.state missing stays upstream_timeout",
+			http.StatusGatewayTimeout,
+			`{"result":false,"code":504,"data":{"state":"missing"},"message":"SECRET"}`,
+			"upstream_timeout",
+			output.ExitCodeSystemError,
+			"超时",
+			"SECRET",
+		),
+		Entry(
+			"HTTP 403 with table does not exist stays permission_denied",
+			http.StatusForbidden,
+			`{"result":false,"code":403,"message":"table does not exist SECRET"}`,
+			"permission_denied",
+			output.ExitCodeUserError,
+			"请求被拒绝",
+			"SECRET",
+		),
+		Entry(
+			"HTTP 400 Digest header never leaks response credential into stderr",
+			http.StatusBadRequest,
+			`{"result":false,"code":400,"message":"bad header Authorization: Digest username=\"u\", realm=\"r\", nonce=\"n\", response=\"SYNTHETIC_DIGEST_SECRET\""}`,
+			"invalid_arguments",
+			output.ExitCodeUserError,
+			"请求参数或查询语句有误",
+			"SYNTHETIC_DIGEST_SECRET",
+		),
+		Entry(
+			"HTTP 400 JSON personal_token never leaks into stderr",
+			http.StatusBadRequest,
+			`{"result":false,"code":400,"message":"bad payload {\"personal_token\":\"SYNTHETIC_PERSONAL_TOKEN\"}"}`,
+			"invalid_arguments",
+			output.ExitCodeUserError,
+			"请求参数或查询语句有误",
+			"SYNTHETIC_PERSONAL_TOKEN",
+		),
+		Entry(
+			"nested data.result=false with code 400 reuses classifier",
+			http.StatusOK,
+			`{"result":true,"data":{"result":false,"code":400,"message":"parse error: unexpected token"}}`,
+			"invalid_arguments",
+			output.ExitCodeUserError,
+			"parse error: unexpected token",
+			"",
+		),
+	)
+
+	DescribeTable(
+		"distinguishes execute_sql_query qualified missing columns from missing tables",
+		func(payload, wantCode, wantSub, forbidSub string) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("X-Bkapi-Request-Id", "req-sql-1")
+				w.WriteHeader(http.StatusBadRequest)
+				_, _ = w.Write([]byte(payload))
+			}))
+			DeferCleanup(server.Close)
+			Expect(systemtest.SetupTestContext(server.URL)).To(Succeed())
+
+			cmd := toolCommand("execute_sql_query", false)
+			setFlags(
+				cmd,
+				"bk_biz_id", "100100",
+				"table_id", "demo.table",
+				"sql", "SELECT t.missing FROM demo.table t",
+				"since", "15m",
+			)
+			stderr := &bytes.Buffer{}
+			cmd.SetErr(stderr)
+
+			err := cmd.RunE(cmd, nil)
+			Expect(err).To(HaveOccurred())
+			cliErr := err.(*output.CLIError)
+			Expect(cliErr.Code).To(Equal(wantCode))
+			Expect(cliErr.ExitCode).To(Equal(output.ExitCodeUserError))
+			Expect(stderr.String()).To(ContainSubstring(wantSub))
+			if forbidSub != "" {
+				Expect(stderr.String()).NotTo(ContainSubstring(forbidSub))
+			}
+		},
+		Entry(
+			"qualified SQL column missing keeps column name as invalid_arguments",
+			`{"result":false,"code":400,"message":"column t.missing does not exist"}`,
+			"invalid_arguments",
+			"column t.missing does not exist",
+			"",
+		),
+		Entry(
+			"missing SQL table stays resource_not_found without echoing secrets",
+			`{"result":false,"code":400,"message":"table demo.table does not exist SECRET"}`,
+			"resource_not_found",
+			"资源不存在",
+			"SECRET",
+		),
+	)
+
+	It("rejects preview_log_etl success=false payloads instead of returning ok", func() {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("X-Bkapi-Request-Id", "req-etl-1")
+			_, _ = w.Write([]byte(
+				`{"result":true,"data":{"success":false,"fields":[],"error":{"code":"invalid_etl_config","message":"invalid delimiter"}}}`,
+			))
+		}))
+		DeferCleanup(server.Close)
+		Expect(systemtest.SetupTestContext(server.URL)).To(Succeed())
+
+		cmd := toolCommand("preview_log_etl", false)
+		setFlags(cmd, "bk_biz_id", "100100", "data", "a|b", "etl_config", "bk_log_delimiter")
+		stderr := &bytes.Buffer{}
+		cmd.SetErr(stderr)
+
+		err := cmd.RunE(cmd, nil)
+		Expect(err).To(HaveOccurred())
+		cliErr := err.(*output.CLIError)
+		Expect(cliErr.Code).To(Equal("invalid_arguments"))
+		Expect(cliErr.ExitCode).To(Equal(output.ExitCodeUserError))
+		Expect(stderr.String()).To(ContainSubstring("invalid delimiter"))
+	})
 })
