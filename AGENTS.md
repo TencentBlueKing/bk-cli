@@ -117,6 +117,7 @@ Rules that should stay true:
 | `internal/validate` | Shared validation helpers for names and header values |
 | `internal/utils` | Small reusable helpers such as CSV parsing |
 | `internal/auth` | OAuth device-flow placeholder |
+| `internal/mcpclient` | MCP configuration and header validation, SDK sessions over a recording HTTP layer, bounded discovery, argument mapping and result classification |
 | `internal/update` | Self-update implementation |
 | `internal/skillpkg` | Complete Skill package validation, content hashing, safe staging, copying, and installation tracking |
 | `internal/skillsource` | Skill installation source parsing and GitHub/local acquisition, discovery, and selection |
@@ -128,6 +129,7 @@ Rules that should stay true:
 | `cmd/root.go` | Root command, global flags, shared wiring |
 | `cmd/auth` | `auth login/status/check/logout` |
 | `cmd/api` | Raw API command |
+| `cmd/mcp` | Root `mcp` command: hand-parsed arguments, `add/remove` config writes, local help, discovery, single tool call and offline preview |
 | `cmd/context` | Context lifecycle commands |
 | `cmd/doctor.go` | Root-level environment diagnostics command |
 | `cmd/update` | Self-update command |
@@ -145,6 +147,7 @@ Rules that should stay true:
 - `context`
 - `doctor`
 - `help`
+- `mcp`
 - `skills` (`list/read` embedded guidance; `search/download` marketplace; `install` SkillHub/GitHub/local sources)
 - `update`
 - `version`
@@ -328,9 +331,13 @@ When a Go-implemented action supports both named flags and raw `--body`, treat `
 
 ## Final result projection
 
-`api`, public system actions, and `skills search/download/install` register `output.AddJQFlag(cmd)` locally. Go actions inherit it through `AddCommonRequestFlags` / `AddCommonRequestFlagsWithoutBody`; YAML actions register it in their builder. `skills list/read` keep their existing output and do not support `--jq`. `jq` is reserved for generated flags.
+`api`, `mcp`, public system actions, and `skills search/download/install` register `output.AddJQFlag(cmd)` locally. Go actions inherit it through `AddCommonRequestFlags` / `AddCommonRequestFlagsWithoutBody`; YAML actions register it in their builder. `skills list/read` keep their existing output and do not support `--jq`. `jq` is reserved for generated flags.
 
 Write final request results through `output.WriteCommandEnvelope(cmd, env)` (or `WriteCommandEnvelopeWithMetadata` for command-local provenance), after any result checks, redaction, response mutation, or pagination aggregation. Keep intermediate requests in the shared request layer without projecting them. The output helper compiles during flag parsing, buffers JSON Lines with finite execution/output budgets, bypasses failed envelopes, and preserves completed request results on projection failures. Keep unsupported commands explicit instead of adding a root flag that can be silently ignored. Detailed semantics are defined in `docs/design.md`.
+
+## MCP command boundary
+
+`cmd/mcp` is a root command, not a public system. It never resolves contexts, credentials, stage or tenant: the selected `mcp.json` server headers are the only authentication, and header values are literal. Keep protocol negotiation and sessions in the official SDK; `internal/mcpclient` only adds the HTTP-layer guarantees the SDK cannot provide (configured headers, at most one `tools/call`, read-time size limits, lossless raw responses and failure classification). Never replay `tools/call`. See `docs/design.md` section 5.11 for the full contract, `skills/bk-cli-mcp/SKILL.md` for usage and `tests/integration/cases/mcp/` for integration cases.
 
 ## Runtime, auth, and request behavior
 

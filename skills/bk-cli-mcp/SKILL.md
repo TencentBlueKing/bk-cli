@@ -1,0 +1,151 @@
+---
+name: bk-cli-mcp
+description: 当任务需要通过 bk-cli 连接已配置的远程 MCP server，查看服务列表、检查连接、发现工具、查看工具参数或调用 MCP 工具时使用；也用于排查 `bk-cli mcp` 的配置、认证、参数校验、超时和结果判定问题。
+---
+
+# bk-cli mcp — 远程 MCP 工具发现与调用
+
+`bk-cli mcp` 连接 `mcp.json` 中配置的远程 MCP server（Streamable HTTP），按服务端返回的工具定义完成发现、帮助和调用。它与 `context`、`auth login` 完全独立。
+
+通用输出、`--jq` 和退出码规则见 `bk-cli-shared`；本 skill 只说明 MCP 专属的部分。
+
+## 何时使用
+
+- 用户要调用某个 MCP server 上的工具，或想知道某个 server 提供哪些工具。
+- 用户要确认 MCP 配置是否可用、认证是否被服务端接受。
+- `bk-cli mcp` 返回错误，需要判断是配置、参数、认证、权限还是远端问题。
+
+## 前置：配置 server
+
+推荐用命令添加，会校验 URL 和认证 header，文件不存在时自动创建（权限 0600）：
+
+```bash
+bk-cli mcp add demo https://mcp.example.com/demo/mcp/ --header 'Authorization: Bearer <personal-token>'
+bk-cli mcp add public-docs https://mcp.example.com/public/mcp/
+bk-cli mcp remove demo
+```
+
+- `--header 'Name: value'` 可重复；同名 server 已存在时报 `mcp_server_exists`，需先 `remove`。
+- 命令行里的 token 可能留在 shell 历史中；介意时直接编辑配置文件。
+- `add`、`remove` 是保留名，不能作为 server 名。
+
+也可以直接编辑配置文件。只读取一个文件，不合并、不自动扫描其他客户端配置：
+
+1. `--config <path>` 指定的文件（相对路径按当前目录解析）；
+2. 否则 `$BK_CLI_CONFIG_DIR/mcp.json`；
+3. 否则 `~/.bk-cli/mcp.json`。
+
+```json
+{
+  "mcpServers": {
+    "demo": {
+      "type": "http",
+      "url": "https://mcp.example.com/demo/mcp/",
+      "headers": {"Authorization": "Bearer <personal-token>"}
+    },
+    "demo-app": {
+      "type": "http",
+      "url": "https://mcp.example.com/demo/mcp/",
+      "headers": {"X-Bkapi-Authorization": "{\"access_token\":\"<access-token>\"}"}
+    },
+    "public-docs": {
+      "type": "http",
+      "url": "https://mcp.example.com/public/mcp/"
+    }
+  }
+}
+```
+
+- 顶层必须是 `mcpServers`；可用的 server 只有 `type`、`url`、`headers` 三个字段，`type` 为 `"http"` 或 `"streamable-http"`。
+- 可以用 `--config` 复用 Claude Code、Cursor 等客户端的 `mcp.json`：stdio 等用不了的条目会被跳过，列在 `--list` 的 `unsupported_servers` 里（附原因），只有选中它时才报 `invalid_mcp_config`；`add/remove` 会原样保留这些条目。
+- header 的值就是最终发送值：不展开环境变量、不渲染模板，`${NAME}` 会按字面发送。
+- 认证只来自所选 server 的 headers，从不读取 context 凭据、tenant 或 stage；切换 context 不会改变 MCP 身份。
+- `X-Bkapi-Authorization` 的值是 JSON 字符串，支持三种形态：`{"bk_app_code","bk_app_secret","bk_ticket"}`、`{"bk_app_code","bk_app_secret","bk_token"}`、`{"access_token"}`。
+- 不要同时配置 `Authorization` 和 `X-Bkapi-Authorization`；无认证的 server 可以省略 headers。
+- 含真实凭据的文件只给当前用户读写，不要提交到版本库。
+
+## 推荐工作流
+
+```bash
+# 1. 看有哪些 server（只读本地文件，header 值统一显示为 ***）
+bk-cli mcp --list
+
+# 2. 检查连接、协议协商和完整工具发现，不调用任何工具
+bk-cli mcp demo --check
+
+# 3. 看全部工具及其 inputSchema
+bk-cli mcp demo --tools
+bk-cli mcp demo --tools --jq '.data.tools[].name'
+
+# 4. 看某个工具的参数（会联网读取 Schema，但不调用工具）
+bk-cli mcp demo search --help
+
+# 5. 调用：具名参数，或完整 JSON
+bk-cli mcp demo search --keyword '网关错误' --limit 20 --enabled=true
+bk-cli mcp demo search --body '{"keyword":"网关错误","limit":20}'
+bk-cli mcp demo search --body @arguments.json
+bk-cli mcp demo search --body - < arguments.json
+
+# 离线预览，不连接 server；无参数工具用 --body '{}'
+bk-cli mcp demo search --body @arguments.json --dry-run
+```
+
+`bk-cli mcp` 和 `bk-cli mcp <server>` 只打印本地帮助，不连接 server。
+
+## 参数规则
+
+- 具名参数直接使用 Schema 里的字段原名，大小写敏感：`string` 原样传递；`integer`/`number` 写 JSON 数字；布尔值写成 `--name=true` 或 `--name=false`；数组和对象写 JSON（如 `--ids '[1,2]'`），不支持逗号分隔。
+- 只发送显式传入的值，不注入 Schema 默认值；`"00123"` 这类字符串保持字符串，大整数和高精度小数不会丢失精度。
+- `--body` 是完整的 arguments 对象（不是 JSON-RPC 报文），顶层必须是对象，会完全替代具名参数，不做合并。
+- 字段名与 CLI 选项冲突（如 `body`、`config`、`help`），或 Schema 不是单一基础类型（联合类型、`anyOf`、可为 null 等）时，只能通过 `--body` 传入；`<tool> --help` 会列出这些字段。
+- 必填项、基础类型和 enum 在调用前本地校验；其他约束由服务端校验。
+- `--check`、`--tools` 和工具调用互斥；`--dry-run` 只接受完整 `--body`，不接受具名参数。
+- 不支持 `--context`、`--stage`、`--tenant`；`--header` 只用于 `mcp add`，调用时传入会报 `unsupported_option`。
+
+## 通用选项
+
+| 选项 | 说明 |
+|------|------|
+| `--config <path>` | 只使用这个配置文件 |
+| `--timeout <duration>` | 本次连接、全部发现分页和调用的总时间，默认 `60s` |
+| `--jq '<expression>'` | 投影最终 envelope；失败 envelope 不投影 |
+| `--dry-run` | 离线预览调用，不发出任何请求 |
+| `-v, --verbose` | 在 stderr 输出已脱敏的诊断信息 |
+| `--insecure` | 跳过 HTTPS 证书校验，仅用于明确需要的调试环境 |
+
+## 判断结果
+
+| 情况 | 输出与退出码 | 下一步 |
+|------|--------------|--------|
+| 本地配置、参数或用法错误 | stderr 结构化错误，退出 1 | 修正配置或参数；工具未被调用 |
+| 发现后参数校验失败、工具不存在 | stderr，退出 1（`invalid_mcp_arguments` / `mcp_tool_not_found`） | 用 `<tool> --help` 或 `--tools` 核对；工具未被调用 |
+| `--check` / `--tools` 成功 | stdout `ok:true`、`complete:true`，退出 0 | 只说明本次发现被接受，不代表拥有所有业务权限 |
+| 工具调用成功 | stdout `data.result`，退出 0 | 按工具自身契约判断业务数据；任务 ID 不代表任务已完成 |
+| `mcp_auth_required`（401） | stdout `ok:false`，退出 2 | 检查所选 server 的认证 header；不会自动登录或换身份 |
+| `mcp_permission_denied`（403） | 同上 | 检查该身份对 server、工具和业务资源的权限 |
+| `mcp_tool_error` | 同上，`data.result.isError` 为 true | 查看 `data.result` 中的错误内容 |
+| `mcp_protocol_error` | 同上，可能带 `data.rpc_error` | 查看服务端返回的 JSON-RPC 错误 |
+| `mcp_capability_unsupported` | 同上 | 工具需要补充输入、交互或异步处理，CLI 不会继续、轮询或重试 |
+| `data.execution_state: "unknown"` | 同上 | 调用可能已在服务端执行但结果丢失；**先通过业务查询核实，不要直接重跑写操作** |
+
+远端失败时 stdout 的 envelope 会保留已完成的阶段（`--check` 的 `data.checks`）和响应 headers（认证类 header 已脱敏），便于定位网关错误码。
+
+## 排障
+
+- `mcp_config_not_found`：确认文件位置，或用 `--config` 指定。
+- `invalid_mcp_config`：按错误信息修正字段；错误信息只包含 server 名和 header 名，不回显 header 值。
+- `mcp_server_not_found`：server 名大小写敏感，用 `bk-cli mcp --list` 核对。
+- `mcp_server_exists`：`add` 不覆盖已有 server，先 `bk-cli mcp remove <name>`。
+- `mcp_connection_error`：检查 URL、网络和证书；重定向不会被跟随，请直接配置最终 endpoint。
+- `mcp_timeout`：服务较慢时加大 `--timeout`；如果发生在调用阶段，会同时标记 `execution_state: "unknown"`。
+- `mcp_response_too_large` / `mcp_discovery_incomplete`：单个响应或 SSE 事件超过 16 MiB、工具目录累计超过 32 MiB，或分页超过 100 页、游标重复；不会截断后返回成功。
+- 需要看请求过程时加 `-v`，诊断输出到 stderr，所有配置的 header 值都显示为 `***`。
+
+## 一期不支持
+
+OAuth 自动登录、stdio 和旧版 HTTP+SSE transport、resources/prompts、sampling/elicitation、`input_required` 接续、异步任务轮询、跨 server 批量调用。每次执行最多发送一次 `tools/call`，任何情况下都不会自动重试调用。
+
+## 相关
+
+- 通用输出、`--jq`、退出码：`bk-cli-shared`
+- 实现与扩展细节：仓库 `AGENTS.md`、`docs/design.md`

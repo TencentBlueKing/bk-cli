@@ -1,0 +1,42 @@
+id: MCP-002
+name: mcp uses only server headers and ignores bk-cli contexts
+tags:
+  - coverage-mcp
+  - suite-integration
+steps:
+  - name: add the mock server
+    command: [mcp, add, fixture, "${MOCK_API_BASE_URL}/mcp", --header, "Authorization: Bearer integration-mcp"]
+    expect:
+      exit_code: 0
+  - name: add a server with rejected credentials
+    command: [mcp, add, denied, "${MOCK_API_BASE_URL}/mcp", --header, "Authorization: Bearer invalid-token"]
+    expect:
+      exit_code: 0
+  - name: create a context with a tenant
+    command: [context, init, --bk_api_url_tmpl, "${MOCK_API_BASE_URL}/api/{gateway_name}/", --tenant_id, integration-tenant]
+    expect:
+      exit_code: 0
+  - name: login to the context
+    command: [auth, login, --access_token, integration-token]
+    expect:
+      exit_code: 0
+  - name: context credentials and tenant are never sent
+    command: [mcp, fixture, echo, --text, isolated]
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.result.structuredContent.arguments.text, equals: isolated}
+  - name: explicit context is rejected
+    command: [mcp, fixture, --check, --context, default]
+    expect:
+      exit_code: 1
+      checks:
+        - {path: error.code, equals: unsupported_option}
+  - name: rejected credentials are not retried with another identity
+    command: [mcp, denied, --check]
+    expect:
+      exit_code: 2
+      checks:
+        - {path: ok, equals: false}
+        - {path: error.code, equals: mcp_auth_required}
+        - {path: data.checks.connection, equals: failed}
