@@ -30,7 +30,6 @@
 ## 当前目录布局规则
 
 - `context`、`auth`、原始 `api`、`mcp` 和 `skills` 场景直接放在各自对应的目录下
-- 以 `.tmpl` 结尾的种子配置会展开已定义的 `${VAR}`（如 `${MOCK_API_BASE_URL}`），写入时去掉后缀
 - system 场景放在 `cases/system/<system>/` 下
 
 示例：

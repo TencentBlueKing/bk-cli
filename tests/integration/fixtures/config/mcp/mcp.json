@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "local": {
+      "command": "npx",
+      "args": ["-y", "some-stdio-server"]
+    },
+    "offline": {
+      "type": "http",
+      "url": "http://127.0.0.1:1/mcp",
+      "headers": {
+        "X-API-Key": "offline-secret"
+      }
+    }
+  }
+}

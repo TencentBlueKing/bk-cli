@@ -35,10 +35,11 @@ const addHint = "Run 'bk-cli mcp add --help' for usage"
 // new, and the new entry must pass the same checks as loading, including its
 // authentication headers; otherwise nothing is written.
 func AddServer(explicit, name, endpoint string, headers map[string]string) (*Server, string, error) {
-	path, document, err := readDocument(explicit, true)
+	cfg, document, err := loadDocument(explicit, true)
 	if err != nil {
 		return nil, "", err
 	}
+	path := cfg.File
 	entries, _ := document["mcpServers"].(map[string]any)
 	if _, exists := entries[name]; exists {
 		return nil, path, newError(
@@ -74,10 +75,11 @@ func AddServer(explicit, name, endpoint string, headers map[string]string) (*Ser
 
 // RemoveServer deletes a server from an existing, valid configuration file.
 func RemoveServer(explicit, name string) (string, error) {
-	path, document, err := readDocument(explicit, false)
+	cfg, document, err := loadDocument(explicit, false)
 	if err != nil {
 		return "", err
 	}
+	path := cfg.File
 	entries, _ := document["mcpServers"].(map[string]any)
 	if _, exists := entries[name]; !exists {
 		return path, newError(
@@ -88,32 +90,6 @@ func RemoveServer(explicit, name string) (string, error) {
 	}
 	delete(entries, name)
 	return path, writeDocument(path, document)
-}
-
-// readDocument returns the raw configuration document after validating it like
-// LoadConfig, so a broken file is reported instead of being overwritten. Entries
-// bk-cli does not support are kept exactly as decoded.
-func readDocument(explicit string, allowMissing bool) (string, map[string]any, error) {
-	path, err := ConfigPath(explicit)
-	if err != nil {
-		return "", nil, err
-	}
-	data, err := readConfigFile(path)
-	var failure *Error
-	if allowMissing && errors.As(err, &failure) && failure.Code == CodeConfigNotFound {
-		return path, map[string]any{"mcpServers": map[string]any{}}, nil
-	}
-	if err != nil {
-		return "", nil, err
-	}
-	document, err := decodeJSONObject(data, true)
-	if err != nil {
-		return "", nil, configError(fmt.Sprintf("%s: %v", path, err))
-	}
-	if _, _, err := parseServers(document); err != nil {
-		return "", nil, configError(fmt.Sprintf("%s: %v", path, err))
-	}
-	return path, document, nil
 }
 
 // writeDocument replaces the file atomically with owner-only permissions. A

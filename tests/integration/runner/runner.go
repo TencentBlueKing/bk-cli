@@ -641,22 +641,6 @@ func prepareConfigDir(fixturesDir, configDir, seed string) error {
 	return copyTree(filepath.Join(fixturesDir, "config", seed), configDir)
 }
 
-// seedTemplateSuffix marks seed files whose ${VAR} references are expanded
-// from the runner environment, so fixtures can point at service addresses that
-// differ between Compose and local execution. The suffix is removed.
-const seedTemplateSuffix = ".tmpl"
-
-// expandDefined expands only variables that are defined; other references stay
-// literal so fixtures can still contain text such as "${NOT_A_VARIABLE}".
-func expandDefined(value string, env map[string]string) string {
-	return os.Expand(value, func(name string) string {
-		if resolved, ok := env[name]; ok {
-			return resolved
-		}
-		return "${" + name + "}"
-	})
-}
-
 func copyTree(sourceDir, targetDir string) error {
 	sourceFS := os.DirFS(sourceDir)
 	type entry struct {
@@ -690,10 +674,6 @@ func copyTree(sourceDir, targetDir string) error {
 		data, err := fs.ReadFile(sourceFS, item.path)
 		if err != nil {
 			return err
-		}
-		if trimmed, isTemplate := strings.CutSuffix(destination, seedTemplateSuffix); isTemplate {
-			destination = trimmed
-			data = []byte(expandDefined(string(data), envMapFromSlice(os.Environ())))
 		}
 		if err := os.WriteFile(destination, data, 0o600); err != nil {
 			return err

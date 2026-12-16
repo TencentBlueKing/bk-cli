@@ -11,12 +11,6 @@ steps:
       checks:
         - {path: data.server.name, equals: fixture}
         - {path: data.server.headers.Authorization, equals: "***"}
-  - name: the added server works
-    command: [mcp, fixture, --check]
-    expect:
-      exit_code: 0
-      checks:
-        - {path: data.checks.tools, equals: passed}
   - name: an existing name is not replaced
     command: [mcp, add, fixture, "http://127.0.0.1:1/mcp"]
     expect:

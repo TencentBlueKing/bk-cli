@@ -233,52 +233,29 @@ func matchesType(kind string, value any) bool {
 	return true // unknown keywords are left to the server
 }
 
+// enumContains compares scalar values; numbers compare by numeric value. Array
+// and object values are left to the server, like other complex constraints.
 func enumContains(enum []any, value any) bool {
+	switch value.(type) {
+	case []any, map[string]any:
+		return true
+	}
 	for _, candidate := range enum {
-		if jsonEqual(candidate, value) {
+		if number, ok := value.(json.Number); ok {
+			if other, ok := candidate.(json.Number); ok && sameNumber(number, other) {
+				return true
+			}
+		} else if candidate == value {
 			return true
 		}
 	}
 	return false
 }
 
-// jsonEqual compares decoded JSON values, treating numbers by numeric value.
-func jsonEqual(left, right any) bool {
-	switch l := left.(type) {
-	case json.Number:
-		r, ok := right.(json.Number)
-		if !ok {
-			return false
-		}
-		lr, lok := new(big.Rat).SetString(string(l))
-		rr, rok := new(big.Rat).SetString(string(r))
-		return lok && rok && lr.Cmp(rr) == 0
-	case []any:
-		r, ok := right.([]any)
-		if !ok || len(l) != len(r) {
-			return false
-		}
-		for i := range l {
-			if !jsonEqual(l[i], r[i]) {
-				return false
-			}
-		}
-		return true
-	case map[string]any:
-		r, ok := right.(map[string]any)
-		if !ok || len(l) != len(r) {
-			return false
-		}
-		for key, value := range l {
-			other, exists := r[key]
-			if !exists || !jsonEqual(value, other) {
-				return false
-			}
-		}
-		return true
-	default:
-		return left == right
-	}
+func sameNumber(left, right json.Number) bool {
+	l, lok := new(big.Rat).SetString(string(left))
+	r, rok := new(big.Rat).SetString(string(right))
+	return lok && rok && l.Cmp(r) == 0
 }
 
 func encodeCompact(value any) string {

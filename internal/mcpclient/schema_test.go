@@ -29,7 +29,7 @@ import (
 )
 
 func decodeSchema(raw string) map[string]any {
-	schema, err := mcpclient.DecodeArguments([]byte(raw))
+	schema, err := mcpclient.DecodeObject([]byte(raw))
 	Expect(err).NotTo(HaveOccurred())
 	return schema
 }
@@ -112,18 +112,22 @@ var _ = Describe("Arguments", func() {
 
 		It("accepts enum values by JSON value", func() {
 			encoded, err := build(
-				[]mcpclient.NamedArgument{arg("keyword", "x"), arg("mode", "full"), arg("level", "2")},
+				[]mcpclient.NamedArgument{
+					arg("keyword", "x"),
+					arg("mode", "full"),
+					arg("level", "2.0"),
+				},
 				nil,
 			)
 			Expect(err).NotTo(HaveOccurred())
-			Expect(encoded).To(ContainSubstring(`"level":2`))
+			Expect(encoded).To(ContainSubstring(`"level":2.0`))
 		})
 
 		DescribeTable(
 			"rejects invalid named arguments before any call",
 			func(named []mcpclient.NamedArgument, fragment string) {
 				_, err := build(named, nil)
-				failure := expectLocalError(err, mcpclient.CodeInvalidArguments)
+				failure := expectError(err, mcpclient.CodeInvalidArguments)
 				Expect(failure.Message).To(ContainSubstring(fragment))
 			},
 			Entry(
@@ -190,13 +194,13 @@ var _ = Describe("Arguments", func() {
 
 		It("still rejects unknown options when --body is given", func() {
 			_, err := build([]mcpclient.NamedArgument{arg("nope", "1")}, decodeSchema(`{"keyword":"x"}`))
-			expectLocalError(err, mcpclient.CodeInvalidArguments)
+			expectError(err, mcpclient.CodeInvalidArguments)
 		})
 
 		DescribeTable("validates the final --body object",
 			func(body, fragment string) {
 				_, err := build(nil, decodeSchema(body))
-				failure := expectLocalError(err, mcpclient.CodeInvalidArguments)
+				failure := expectError(err, mcpclient.CodeInvalidArguments)
 				Expect(failure.Message).To(ContainSubstring(fragment))
 			},
 			Entry("missing required", `{"limit":1}`, "missing required arguments: keyword"),
@@ -213,7 +217,7 @@ var _ = Describe("Arguments", func() {
 
 	Describe("DecodeArguments", func() {
 		It("preserves numbers exactly", func() {
-			arguments, err := mcpclient.DecodeArguments(
+			arguments, err := mcpclient.DecodeObject(
 				[]byte(
 					`{"a":12345678901234567890123,"b":0.1000000000000000000001,"c":-1E+400,"d":"00123"}`,
 				),
@@ -227,7 +231,7 @@ var _ = Describe("Arguments", func() {
 		DescribeTable(
 			"rejects anything but one strict object",
 			func(input, fragment string) {
-				_, err := mcpclient.DecodeArguments([]byte(input))
+				_, err := mcpclient.DecodeObject([]byte(input))
 				Expect(err).To(MatchError(ContainSubstring(fragment)))
 				Expect(err.Error()).NotTo(ContainSubstring(secret))
 			},
@@ -245,7 +249,7 @@ var _ = Describe("Arguments", func() {
 		)
 
 		It("accepts the maximum nesting depth", func() {
-			_, err := mcpclient.DecodeArguments(
+			_, err := mcpclient.DecodeObject(
 				[]byte(strings.Repeat(`{"a":`, 128) + "1" + strings.Repeat("}", 128)),
 			)
 			Expect(err).NotTo(HaveOccurred())

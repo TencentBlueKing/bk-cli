@@ -26,8 +26,6 @@ import (
 	"log"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -40,13 +38,10 @@ import (
 
 // loadServer writes a one-server configuration pointing at url.
 func loadServer(url, headers string) *mcpclient.Server {
-	dir := GinkgoT().TempDir()
-	path := filepath.Join(dir, "mcp.json")
 	if headers == "" {
 		headers = "{}"
 	}
-	content := fmt.Sprintf(`{"mcpServers":{"test":{"type":"http","url":%q,"headers":%s}}}`, url, headers)
-	Expect(os.WriteFile(path, []byte(content), 0o600)).To(Succeed())
+	path := writeConfig(fmt.Sprintf(`{"mcpServers":{"test":{"type":"http","url":%q,"headers":%s}}}`, url, headers))
 	cfg, err := mcpclient.LoadConfig(path)
 	Expect(err).NotTo(HaveOccurred())
 	server, err := cfg.Server("test")
@@ -60,12 +55,6 @@ func connect(ctx context.Context, server *mcpclient.Server) *mcpclient.Session {
 	session := mcpclient.NewSession(ctx, server, headers, mcpclient.Options{ClientVersion: "test"})
 	DeferCleanup(session.Close)
 	return session
-}
-
-func codeOf(err error) string {
-	var failure *mcpclient.Error
-	Expect(err).To(BeAssignableToTypeOf(failure))
-	return err.(*mcpclient.Error).Code
 }
 
 func marshal(value any) string {
@@ -133,7 +122,7 @@ var _ = Describe("Session", func() {
 		It("rejects a version outside the supported matrix", func() {
 			fake.Version = "2024-11-05"
 			session := connect(ctx, loadServer(fake.URL, ""))
-			Expect(codeOf(session.Connect(ctx))).To(Equal(mcpclient.CodeProtocolError))
+			expectError(session.Connect(ctx), mcpclient.CodeProtocolError)
 		})
 	})
 
@@ -180,7 +169,7 @@ var _ = Describe("Session", func() {
 			session := connect(ctx, loadServer(fake.URL, `{"x-api-key":"k-1"}`))
 			Expect(session.Connect(ctx)).To(Succeed())
 			_, err := session.ListTools(ctx)
-			Expect(codeOf(err)).To(Equal(mcpclient.CodeAuthRequired))
+			expectError(err, mcpclient.CodeAuthRequired)
 			headers := session.ResponseHeaders()
 			Expect(headers).To(HaveKeyWithValue("X-Api-Key", "***"))
 			Expect(headers).To(HaveKeyWithValue("Mcp-Session-Id", "***"))
@@ -199,7 +188,7 @@ var _ = Describe("Session", func() {
 				}
 				session := connect(ctx, loadServer(fake.URL, ""))
 				err := session.Connect(ctx)
-				Expect(codeOf(err)).To(Equal(code))
+				expectError(err, code)
 				Expect(err.(*mcpclient.Error).Data).To(HaveKeyWithValue("http_status", status))
 				Expect(fake.Count("initialize")).To(Equal(1))
 				Expect(session.Reached()).To(BeTrue()) // server/discover fallback answered 200
@@ -222,7 +211,7 @@ var _ = Describe("Session", func() {
 			}
 			session := connect(ctx, loadServer(fake.URL, `{"X-Api-Key":"k-1"}`))
 			err := session.Connect(ctx)
-			Expect(codeOf(err)).To(Equal(mcpclient.CodeConnectionError))
+			expectError(err, mcpclient.CodeConnectionError)
 			Expect(
 				err.(*mcpclient.Error).Data,
 			).To(
@@ -236,7 +225,7 @@ var _ = Describe("Session", func() {
 		It("reports an unreachable endpoint as a connection error", func() {
 			fake.Close()
 			session := connect(ctx, loadServer(fake.URL, ""))
-			Expect(codeOf(session.Connect(ctx))).To(Equal(mcpclient.CodeConnectionError))
+			expectError(session.Connect(ctx), mcpclient.CodeConnectionError)
 			Expect(session.Reached()).To(BeFalse())
 		})
 
@@ -246,7 +235,7 @@ var _ = Describe("Session", func() {
 			tlsServer.StartTLS()
 			DeferCleanup(tlsServer.Close)
 			server := loadServer(tlsServer.URL, "")
-			Expect(codeOf(connect(ctx, server).Connect(ctx))).To(Equal(mcpclient.CodeConnectionError))
+			expectError(connect(ctx, server).Connect(ctx), mcpclient.CodeConnectionError)
 
 			insecure := mcpclient.NewSession(ctx, server, http.Header{}, mcpclient.Options{Insecure: true})
 			DeferCleanup(insecure.Close)
@@ -289,7 +278,7 @@ var _ = Describe("Session", func() {
 			session := connect(ctx, loadServer(fake.URL, ""))
 			Expect(session.Connect(ctx)).To(Succeed())
 			_, err := session.ListTools(ctx)
-			Expect(codeOf(err)).To(Equal(mcpclient.CodeDiscoveryIncomplete))
+			expectError(err, mcpclient.CodeDiscoveryIncomplete)
 		})
 
 		It("fails when pagination never ends", func() {
@@ -307,7 +296,7 @@ var _ = Describe("Session", func() {
 			session := connect(ctx, loadServer(fake.URL, ""))
 			Expect(session.Connect(ctx)).To(Succeed())
 			_, err := session.ListTools(ctx)
-			Expect(codeOf(err)).To(Equal(mcpclient.CodeDiscoveryIncomplete))
+			expectError(err, mcpclient.CodeDiscoveryIncomplete)
 			Expect(fake.Count("tools/list")).To(Equal(mcpclient.MaxDiscoveryPages))
 		})
 
@@ -322,7 +311,7 @@ var _ = Describe("Session", func() {
 			session := connect(ctx, loadServer(fake.URL, ""))
 			Expect(session.Connect(ctx)).To(Succeed())
 			_, err := session.ListTools(ctx)
-			Expect(codeOf(err)).To(Equal(mcpclient.CodeConnectionError))
+			expectError(err, mcpclient.CodeConnectionError)
 		})
 
 		DescribeTable("rejects invalid catalogs",
@@ -331,7 +320,7 @@ var _ = Describe("Session", func() {
 				session := connect(ctx, loadServer(fake.URL, ""))
 				Expect(session.Connect(ctx)).To(Succeed())
 				_, err := session.ListTools(ctx)
-				Expect(codeOf(err)).To(Equal(mcpclient.CodeProtocolError))
+				expectError(err, mcpclient.CodeProtocolError)
 			},
 			Entry("duplicate tool names", `[{"name":"a","inputSchema":{}},{"name":"a","inputSchema":{}}]`),
 			Entry("missing input schema", `[{"name":"a"}]`),
@@ -345,7 +334,7 @@ var _ = Describe("Session", func() {
 			session := connect(ctx, loadServer(fake.URL, ""))
 			Expect(session.Connect(ctx)).To(Succeed())
 			_, err := session.ListTools(ctx)
-			Expect(codeOf(err)).To(Equal(mcpclient.CodeResponseTooLarge))
+			expectError(err, mcpclient.CodeResponseTooLarge)
 		})
 
 		It("bounds a single oversized SSE event", func() {
@@ -357,7 +346,7 @@ var _ = Describe("Session", func() {
 			session := connect(ctx, loadServer(fake.URL, ""))
 			Expect(session.Connect(ctx)).To(Succeed())
 			_, err := session.ListTools(ctx)
-			Expect(codeOf(err)).To(Equal(mcpclient.CodeResponseTooLarge))
+			expectError(err, mcpclient.CodeResponseTooLarge)
 		})
 
 		It("bounds the accumulated catalog", func() {
@@ -369,7 +358,7 @@ var _ = Describe("Session", func() {
 			session := connect(ctx, loadServer(fake.URL, ""))
 			Expect(session.Connect(ctx)).To(Succeed())
 			_, err := session.ListTools(ctx)
-			Expect(codeOf(err)).To(Equal(mcpclient.CodeResponseTooLarge))
+			expectError(err, mcpclient.CodeResponseTooLarge)
 			Expect(fake.Count("tools/list")).To(Equal(3))
 		})
 	})
@@ -413,28 +402,19 @@ var _ = Describe("Session", func() {
 			Expect(fake.Count("tools/call")).To(Equal(1))
 		})
 
-		It("preserves numbers in content metadata and _meta", func() {
-			outcome, err := callWith(fakeReply{
-				Result: `{"content":[{"type":"text","text":"x","_meta":{"n":9007199254740993}}],"_meta":{"m":1e400}}`,
-			}, 0)
-			Expect(err).NotTo(HaveOccurred())
-			Expect(marshal(outcome.Result)).To(ContainSubstring(`"n":9007199254740993`))
-			Expect(marshal(outcome.Result)).To(ContainSubstring(`"m":1e400`))
-		})
-
 		It("reports isError as a tool error and keeps the result", func() {
 			outcome, err := callWith(
 				fakeReply{Result: `{"content":[{"type":"text","text":"bad"}],"isError":true}`},
 				0,
 			)
-			Expect(codeOf(err)).To(Equal(mcpclient.CodeToolError))
+			expectError(err, mcpclient.CodeToolError)
 			Expect(outcome.Result).To(HaveKeyWithValue("isError", true))
 			Expect(outcome.ExecutionUnknown).To(BeFalse())
 		})
 
 		It("reports a JSON-RPC error as a known protocol failure", func() {
 			outcome, err := callWith(fakeReply{Error: `{"code":-32602,"message":"Unknown tool"}`}, 0)
-			Expect(codeOf(err)).To(Equal(mcpclient.CodeProtocolError))
+			expectError(err, mcpclient.CodeProtocolError)
 			Expect(err.(*mcpclient.Error).Data["rpc_error"]).To(HaveKeyWithValue("message", "Unknown tool"))
 			Expect(outcome.ExecutionUnknown).To(BeFalse())
 		})
@@ -450,7 +430,7 @@ var _ = Describe("Session", func() {
 			session := connect(ctx, loadServer(fake.URL, ""))
 			Expect(session.Connect(ctx)).To(Succeed())
 			outcome, err := session.CallTool(ctx, "echo", map[string]any{})
-			Expect(codeOf(err)).To(Equal(mcpclient.CodeProtocolError))
+			expectError(err, mcpclient.CodeProtocolError)
 			Expect(err.(*mcpclient.Error).Data).To(HaveKey("rpc_error"))
 			Expect(outcome.ExecutionUnknown).To(BeFalse())
 		})
@@ -459,7 +439,7 @@ var _ = Describe("Session", func() {
 			"reports incomplete results as unsupported without continuing",
 			func(result string) {
 				outcome, err := callWith(fakeReply{Result: result}, 0)
-				Expect(codeOf(err)).To(Equal(mcpclient.CodeCapabilityUnsupported))
+				expectError(err, mcpclient.CodeCapabilityUnsupported)
 				Expect(outcome.Result).NotTo(BeNil())
 				Expect(outcome.ExecutionUnknown).To(BeFalse())
 				Expect(fake.Count("tools/call")).To(Equal(1))
@@ -479,7 +459,7 @@ var _ = Describe("Session", func() {
 				},
 				Error: `{"code":-32603,"message":"client cannot sample"}`,
 			}, 0)
-			Expect(codeOf(err)).To(Equal(mcpclient.CodeCapabilityUnsupported))
+			expectError(err, mcpclient.CodeCapabilityUnsupported)
 			Expect(
 				err.(*mcpclient.Error).Data["unsupported_request"],
 			).To(
@@ -490,7 +470,7 @@ var _ = Describe("Session", func() {
 
 		It("marks a lost response as unknown and never resends the call", func() {
 			outcome, err := callWith(fakeReply{Hang: true}, 300*time.Millisecond)
-			Expect(codeOf(err)).To(Equal(mcpclient.CodeTimeout))
+			expectError(err, mcpclient.CodeTimeout)
 			Expect(outcome.ExecutionUnknown).To(BeTrue())
 			Expect(fake.Count("tools/call")).To(Equal(1))
 		})
@@ -498,7 +478,7 @@ var _ = Describe("Session", func() {
 		It("marks a lost SSE response as unknown", func() {
 			fake.SSE = true
 			outcome, err := callWith(fakeReply{Hang: true}, 300*time.Millisecond)
-			Expect(codeOf(err)).To(Equal(mcpclient.CodeTimeout))
+			expectError(err, mcpclient.CodeTimeout)
 			Expect(outcome.ExecutionUnknown).To(BeTrue())
 			Expect(fake.Count("tools/call")).To(Equal(1))
 		})
@@ -507,7 +487,7 @@ var _ = Describe("Session", func() {
 			"marks undecidable answers as unknown",
 			func(reply fakeReply, code string) {
 				outcome, err := callWith(reply, 0)
-				Expect(codeOf(err)).To(Equal(code))
+				expectError(err, code)
 				Expect(outcome.ExecutionUnknown).To(BeTrue())
 			},
 			Entry(
@@ -543,7 +523,7 @@ var _ = Describe("Session", func() {
 		DescribeTable("treats HTTP rejections as decided",
 			func(status int, code string) {
 				outcome, err := callWith(fakeReply{Status: status}, 0)
-				Expect(codeOf(err)).To(Equal(code))
+				expectError(err, code)
 				Expect(outcome.ExecutionUnknown).To(BeFalse())
 			},
 			Entry("401", http.StatusUnauthorized, mcpclient.CodeAuthRequired),

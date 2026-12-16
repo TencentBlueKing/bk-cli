@@ -3,9 +3,11 @@ name: mcp validates arguments locally and classifies tool outcomes
 tags:
   - coverage-mcp
   - suite-integration
-workspace:
-  seed_config: mcp
 steps:
+  - name: add the mock server
+    command: [mcp, add, fixture, "${MOCK_API_BASE_URL}/mcp", --header, "Authorization: Bearer integration-mcp"]
+    expect:
+      exit_code: 0
   - name: missing required argument fails before calling
     command: [mcp, fixture, echo, --count, "1"]
     expect:

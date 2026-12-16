@@ -176,16 +176,14 @@ Notes:
   Booleans are written --name=true or --name=false; arrays and objects take JSON.
   Required fields, basic types and enums are checked locally; the server
   validates everything else.
-
-Input schema:
 `)
-	schema, err := json.MarshalIndent(tool.InputSchema, "", "  ")
-	if err != nil {
-		return err
-	}
-	b.Write(schema)
-	b.WriteByte('\n')
-	_, err = io.WriteString(w, b.String())
+	fmt.Fprintf(
+		&b,
+		"  Full input schema: bk-cli mcp %s --tools --jq '.data.tools[] | select(.name == %q) | .inputSchema'\n",
+		server,
+		tool.Name,
+	)
+	_, err := io.WriteString(w, b.String())
 	return err
 }
 

@@ -27,7 +27,6 @@ import (
 	"io"
 	"maps"
 	"net/http"
-	"net/textproto"
 	"os"
 	"os/signal"
 	"strings"
@@ -40,9 +39,9 @@ import (
 	"github.com/TencentBlueKing/bk-cli/internal/requestexec"
 )
 
-// NewCommand builds the mcp command. Construction reads no configuration and
+// NewMCPCmd builds the mcp command. Construction reads no configuration and
 // contacts no server.
-func NewCommand(getVersion func() string) *cobra.Command {
+func NewMCPCmd(getVersion func() string) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "mcp [add|remove|<server> [<tool>]] [options]",
 		Short: "Discover and call tools of configured remote MCP servers",
@@ -125,12 +124,7 @@ func (r *runner) listServers() error {
 	}
 	servers := make([]map[string]any, 0, len(cfg.Servers))
 	for _, server := range cfg.Servers {
-		servers = append(servers, map[string]any{
-			"name":      server.Name,
-			"transport": mcpclient.TransportHTTP,
-			"url":       server.URL,
-			"headers":   server.MaskedHeaders(),
-		})
+		servers = append(servers, serverSummary(server))
 	}
 	unsupported := make([]map[string]any, 0, len(cfg.Unsupported))
 	for _, entry := range cfg.Unsupported {
@@ -155,13 +149,17 @@ func (r *runner) addServer() error {
 	}
 	return output.WriteCommandEnvelope(r.cmd, output.SuccessData(map[string]any{
 		"config_file": path,
-		"server": map[string]any{
-			"name":      server.Name,
-			"transport": mcpclient.TransportHTTP,
-			"url":       server.URL,
-			"headers":   server.MaskedHeaders(),
-		},
+		"server":      serverSummary(server),
 	}))
+}
+
+func serverSummary(server *mcpclient.Server) map[string]any {
+	return map[string]any{
+		"name":      server.Name,
+		"transport": mcpclient.TransportHTTP,
+		"url":       server.URL,
+		"headers":   server.MaskedHeaders(),
+	}
 }
 
 func (r *runner) removeServer() error {
@@ -179,18 +177,16 @@ func (r *runner) removeServer() error {
 // name the option position, never the value.
 func parseHeaderOptions(raw []string) (map[string]string, error) {
 	headers := make(map[string]string, len(raw))
-	seen := map[string]bool{}
 	for i, option := range raw {
 		name, value, ok := strings.Cut(option, ":")
 		name = strings.TrimSpace(name)
 		if !ok || name == "" {
 			return nil, usageError(fmt.Sprintf("--header #%d must have the form 'Name: value'", i+1))
 		}
-		canonical := textproto.CanonicalMIMEHeaderKey(name)
-		if seen[canonical] {
+		// Names differing only in case are rejected by the configuration check.
+		if _, duplicate := headers[name]; duplicate {
 			return nil, usageError(fmt.Sprintf("header %q is given more than once", name))
 		}
-		seen[canonical] = true
 		headers[name] = strings.TrimSpace(value)
 	}
 	return headers, nil
@@ -202,7 +198,7 @@ func readBody(cmd *cobra.Command, value string) (map[string]any, error) {
 	if err != nil {
 		return nil, &mcpclient.Error{Code: mcpclient.CodeInvalidArguments, Message: err.Error()}
 	}
-	arguments, err := mcpclient.DecodeArguments(data)
+	arguments, err := mcpclient.DecodeObject(data)
 	if err != nil {
 		return nil, &mcpclient.Error{Code: mcpclient.CodeInvalidArguments, Message: "--body: " + err.Error()}
 	}
@@ -233,11 +229,7 @@ func (r *runner) dryRun(server *mcpclient.Server, arguments map[string]any) erro
 }
 
 func (r *runner) remote(server *mcpclient.Server, headers http.Header, body map[string]any) error {
-	parent := r.cmd.Context()
-	if parent == nil {
-		parent = context.Background()
-	}
-	ctx, stop := signal.NotifyContext(parent, os.Interrupt, syscall.SIGTERM)
+	ctx, stop := signal.NotifyContext(r.cmd.Context(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	ctx, cancel := context.WithTimeout(ctx, r.inv.timeout)
 	defer cancel()

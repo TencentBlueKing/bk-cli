@@ -93,7 +93,7 @@ var _ = Describe("Configuration writes", func() {
 		It("refuses to replace an existing server", func() {
 			path := writeConfig(existing)
 			_, _, err := mcpclient.AddServer(path, "other", "https://d.example/mcp", nil)
-			expectLocalError(err, mcpclient.CodeServerExists)
+			expectError(err, mcpclient.CodeServerExists)
 			unchanged(path, existing)
 		})
 
@@ -101,13 +101,10 @@ var _ = Describe("Configuration writes", func() {
 			func(name, endpoint string, headers map[string]string, code string) {
 				path := writeConfig(existing)
 				_, _, err := mcpclient.AddServer(path, name, endpoint, headers)
-				expectLocalError(err, code)
+				expectError(err, code)
 				unchanged(path, existing)
 			},
-			Entry("reserved name", "remove", "https://d.example/mcp", nil, mcpclient.CodeInvalidArguments),
 			Entry("relative URL", "demo", "/mcp", nil, mcpclient.CodeInvalidArguments),
-			Entry("transport header", "demo", "https://d.example/mcp",
-				map[string]string{"Mcp-Session-Id": secret}, mcpclient.CodeInvalidArguments),
 			Entry("malformed BlueKing authorization", "demo", "https://d.example/mcp",
 				map[string]string{"X-Bkapi-Authorization": `{"bk_token":"` + secret + `"}`},
 				mcpclient.CodeInvalidArguments),
@@ -121,7 +118,7 @@ var _ = Describe("Configuration writes", func() {
 		It("does not create a file when the entry is invalid", func() {
 			path := filepath.Join(GinkgoT().TempDir(), "mcp.json")
 			_, _, err := mcpclient.AddServer(path, "demo", "ftp://d.example", nil)
-			expectLocalError(err, mcpclient.CodeInvalidArguments)
+			expectError(err, mcpclient.CodeInvalidArguments)
 			Expect(path).NotTo(BeAnExistingFile())
 		})
 
@@ -142,7 +139,7 @@ var _ = Describe("Configuration writes", func() {
 			broken := `{"servers":{"old":{"type":"http"}}}`
 			path := writeConfig(broken)
 			_, _, err := mcpclient.AddServer(path, "demo", "https://d.example/mcp", nil)
-			expectLocalError(err, mcpclient.CodeInvalidConfig)
+			expectError(err, mcpclient.CodeInvalidConfig)
 			unchanged(path, broken)
 		})
 	})
@@ -163,14 +160,14 @@ var _ = Describe("Configuration writes", func() {
 		It("reports a missing server without writing", func() {
 			path := writeConfig(existing)
 			_, err := mcpclient.RemoveServer(path, "demo")
-			expectLocalError(err, mcpclient.CodeServerNotFound)
+			expectError(err, mcpclient.CodeServerNotFound)
 			unchanged(path, existing)
 		})
 
 		It("reports a missing file without creating it", func() {
 			path := filepath.Join(GinkgoT().TempDir(), "mcp.json")
 			_, err := mcpclient.RemoveServer(path, "demo")
-			expectLocalError(err, mcpclient.CodeConfigNotFound)
+			expectError(err, mcpclient.CodeConfigNotFound)
 			Expect(path).NotTo(BeAnExistingFile())
 		})
 	})

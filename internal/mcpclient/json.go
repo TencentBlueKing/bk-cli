@@ -26,8 +26,8 @@ import (
 	"io"
 )
 
-// MaxJSONDepth bounds nesting for every JSON document handled by MCP commands.
-const MaxJSONDepth = 128
+// maxJSONDepth bounds nesting for every JSON document handled by MCP commands.
+const maxJSONDepth = 128
 
 // decodeJSON decodes exactly one JSON value. Numbers stay json.Number so no
 // value is changed by a float64 round trip. With rejectDuplicates, repeated
@@ -49,9 +49,11 @@ func decodeJSON(data []byte, rejectDuplicates bool) (any, error) {
 	return value, nil
 }
 
-// decodeJSONObject decodes a document whose top level must be an object.
-func decodeJSONObject(data []byte, rejectDuplicates bool) (map[string]any, error) {
-	value, err := decodeJSON(data, rejectDuplicates)
+// DecodeObject decodes strict JSON whose top level is an object, such as a
+// configuration file or a tools/call arguments object: no duplicate keys,
+// numbers preserved exactly.
+func DecodeObject(data []byte) (map[string]any, error) {
+	value, err := decodeJSON(data, true)
 	if err != nil {
 		return nil, err
 	}
@@ -76,8 +78,8 @@ func (r *jsonReader) value(depth int) (any, error) {
 	if !ok {
 		return token, nil
 	}
-	if depth >= MaxJSONDepth {
-		return nil, fmt.Errorf("JSON nesting exceeds %d levels", MaxJSONDepth)
+	if depth >= maxJSONDepth {
+		return nil, fmt.Errorf("JSON nesting exceeds %d levels", maxJSONDepth)
 	}
 	// A value can only start with an opening delimiter.
 	if delim == '{' {
@@ -126,10 +128,4 @@ func (r *jsonReader) syntaxError(err error) error {
 		return errors.New("incomplete JSON input")
 	}
 	return fmt.Errorf("invalid JSON at byte offset %d", r.decoder.InputOffset())
-}
-
-// DecodeArguments decodes a complete tools/call arguments object: strict JSON,
-// one top-level object, no duplicate keys, numbers preserved exactly.
-func DecodeArguments(data []byte) (map[string]any, error) {
-	return decodeJSONObject(data, true)
 }

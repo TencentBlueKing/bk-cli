@@ -37,9 +37,9 @@ import (
 	"github.com/TencentBlueKing/bk-cli/internal/validate"
 )
 
-// ConfigFileName is the default MCP configuration file inside the bk-cli
+// configFileName is the default MCP configuration file inside the bk-cli
 // configuration directory.
-const ConfigFileName = "mcp.json"
+const configFileName = "mcp.json"
 
 // TransportHTTP is the only supported transport: MCP Streamable HTTP. Entries
 // may also spell it "streamable-http", as some other clients do.
@@ -71,20 +71,15 @@ type Server struct {
 	Name       string
 	URL        string
 	ConfigFile string
-	headers    []header // sorted by name
+	headers    map[string]string // configured name -> value
 }
 
-type header struct {
-	name  string
-	value string
-}
-
-// ConfigPath returns the absolute path of the only configuration file to use:
+// configPath returns the absolute path of the only configuration file to use:
 // the explicit path when given, otherwise mcp.json in the bk-cli config dir.
-func ConfigPath(explicit string) (string, error) {
+func configPath(explicit string) (string, error) {
 	path := explicit
 	if path == "" {
-		path = filepath.Join(config.BaseDirectory(), ConfigFileName)
+		path = filepath.Join(config.BaseDirectory(), configFileName)
 	}
 	absolute, err := filepath.Abs(path)
 	if err != nil {
@@ -96,26 +91,38 @@ func ConfigPath(explicit string) (string, error) {
 // LoadConfig reads and structurally validates the selected file. Credentials
 // are validated later, and only for the server actually used.
 func LoadConfig(explicit string) (*Config, error) {
-	path, err := ConfigPath(explicit)
+	cfg, _, err := loadDocument(explicit, false)
+	return cfg, err
+}
+
+// loadDocument also returns the raw document, so add and remove can rewrite it
+// with unsupported entries kept exactly as decoded. With allowMissing, a
+// missing file is an empty configuration.
+func loadDocument(explicit string, allowMissing bool) (*Config, map[string]any, error) {
+	path, err := configPath(explicit)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	data, err := readConfigFile(path)
-	if err != nil {
-		return nil, err
+	var failure *Error
+	if allowMissing && errors.As(err, &failure) && failure.Code == CodeConfigNotFound {
+		return &Config{File: path}, map[string]any{"mcpServers": map[string]any{}}, nil
 	}
-	document, err := decodeJSONObject(data, true)
 	if err != nil {
-		return nil, configError(fmt.Sprintf("%s: %v", path, err))
+		return nil, nil, err
+	}
+	document, err := DecodeObject(data)
+	if err != nil {
+		return nil, nil, configError(fmt.Sprintf("%s: %v", path, err))
 	}
 	servers, unsupported, err := parseServers(document)
 	if err != nil {
-		return nil, configError(fmt.Sprintf("%s: %v", path, err))
+		return nil, nil, configError(fmt.Sprintf("%s: %v", path, err))
 	}
 	for _, server := range servers {
 		server.ConfigFile = path
 	}
-	return &Config{File: path, Servers: servers, Unsupported: unsupported}, nil
+	return &Config{File: path, Servers: servers, Unsupported: unsupported}, document, nil
 }
 
 func readConfigFile(path string) ([]byte, error) {
@@ -154,12 +161,8 @@ func (c *Config) Server(name string) (*Server, error) {
 			return nil, configError(fmt.Sprintf("%s: %s", c.File, entry.Reason))
 		}
 	}
-	names := make([]string, 0, len(c.Servers))
-	for _, server := range c.Servers {
-		names = append(names, server.Name)
-	}
 	hint := "Run 'bk-cli mcp --list' to see configured servers"
-	if len(names) == 0 {
+	if len(c.Servers) == 0 {
 		hint = "The configuration file defines no servers"
 	}
 	return nil, newError(
@@ -303,7 +306,7 @@ var reservedHeaders = map[string]bool{
 	"Proxy-Connection": true, "Te": true, "Trailer": true, "Transfer-Encoding": true, "Upgrade": true,
 }
 
-func parseHeaders(raw any) ([]header, error) {
+func parseHeaders(raw any) (map[string]string, error) {
 	if raw == nil {
 		return nil, nil
 	}
@@ -311,7 +314,7 @@ func parseHeaders(raw any) ([]header, error) {
 	if !ok {
 		return nil, errors.New(`"headers" must be an object of strings`)
 	}
-	headers := make([]header, 0, len(entries))
+	headers := make(map[string]string, len(entries))
 	seen := map[string]string{}
 	for name, rawValue := range entries {
 		if validate.ValidateHeaderName(name) != nil {
@@ -336,17 +339,16 @@ func parseHeaders(raw any) ([]header, error) {
 		if validate.ValidateHeaderValue(value) != nil {
 			return nil, fmt.Errorf("header %q contains line breaks or control characters", name)
 		}
-		headers = append(headers, header{name: name, value: value})
+		headers[name] = value
 	}
-	sort.Slice(headers, func(i, j int) bool { return headers[i].name < headers[j].name })
 	return headers, nil
 }
 
 // MaskedHeaders returns every configured header name with a fixed masked value.
 func (s *Server) MaskedHeaders() map[string]string {
 	masked := make(map[string]string, len(s.headers))
-	for _, h := range s.headers {
-		masked[h.name] = MaskedValue
+	for name := range s.headers {
+		masked[name] = MaskedValue
 	}
 	return masked
 }
@@ -357,15 +359,11 @@ func (s *Server) HasHeaders() bool { return len(s.headers) > 0 }
 // RequestHeaders validates the recognised authentication headers of this
 // server and returns the exact headers to send on every MCP HTTP request.
 func (s *Server) RequestHeaders() (http.Header, error) {
-	var authorization, bkAuthorization *header
-	for i := range s.headers {
-		switch textproto.CanonicalMIMEHeaderKey(s.headers[i].name) {
-		case "Authorization":
-			authorization = &s.headers[i]
-		case "X-Bkapi-Authorization":
-			bkAuthorization = &s.headers[i]
-		}
+	headers := make(http.Header, len(s.headers))
+	for name, value := range s.headers {
+		headers.Set(name, value)
 	}
+	authorization, bkAuthorization := headers.Values("Authorization"), headers.Values("X-Bkapi-Authorization")
 	if authorization != nil && bkAuthorization != nil {
 		return nil, newError(
 			CodeAuthConflict,
@@ -374,18 +372,14 @@ func (s *Server) RequestHeaders() (http.Header, error) {
 		)
 	}
 	if authorization != nil {
-		if err := validateAuthorization(authorization.value); err != nil {
+		if err := validateAuthorization(authorization[0]); err != nil {
 			return nil, configError(fmt.Sprintf("server %q: Authorization %v", s.Name, err))
 		}
 	}
 	if bkAuthorization != nil {
-		if err := validateBKAuthorization(bkAuthorization.value); err != nil {
+		if err := validateBKAuthorization(bkAuthorization[0]); err != nil {
 			return nil, configError(fmt.Sprintf("server %q: X-Bkapi-Authorization %v", s.Name, err))
 		}
-	}
-	headers := make(http.Header, len(s.headers))
-	for _, h := range s.headers {
-		headers[textproto.CanonicalMIMEHeaderKey(h.name)] = []string{h.value}
 	}
 	return headers, nil
 }
@@ -407,7 +401,7 @@ func validateAuthorization(value string) error {
 // validateBKAuthorization accepts exactly the supported BlueKing forms:
 // {"access_token"} alone, or app code + secret with one of bk_ticket/bk_token.
 func validateBKAuthorization(value string) error {
-	fields, err := decodeJSONObject([]byte(value), true)
+	fields, err := DecodeObject([]byte(value))
 	if err != nil {
 		return errors.New("must be a JSON object string")
 	}

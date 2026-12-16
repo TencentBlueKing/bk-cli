@@ -28,9 +28,7 @@ Use this area when you need to:
 Keep these directory roles distinct:
 
 - `cases/`: checked-in runnable scenarios, one `.yaml` file per scenario
-- `fixtures/`: shared seed config and environment defaults reused by many cases;
-  seed files ending in `.tmpl` get defined `${VAR}` references (such as
-  `${MOCK_API_BASE_URL}`) expanded and the suffix removed
+- `fixtures/`: shared seed config and environment defaults reused by many cases
 - `mock_api/`: centralized synthetic upstream behavior
 - `runner/`: case loader, selector, executor, and report writer
 - `artifacts/latest/`: generated outputs only, never author source here

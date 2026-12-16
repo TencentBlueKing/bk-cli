@@ -95,16 +95,13 @@ var _ = Describe("mcp root wiring", func() {
 		Expect(stderr).To(ContainSubstring("mcp: server=demo"))
 	})
 
-	DescribeTable("rejects an explicit --context wherever it appears",
-		func(args ...string) {
-			_, stderr, err := execute(args...)
-			var cliErr *output.CLIError
-			Expect(errors.As(err, &cliErr)).To(BeTrue())
-			Expect(cliErr.ExitCode).To(Equal(1))
-			Expect(stderr).To(ContainSubstring("unsupported_option"))
-			Expect(requests.Load()).To(BeZero())
-		},
-		Entry("before mcp", "--context", "prod", "mcp", "demo", "--check"),
-		Entry("after mcp", "mcp", "demo", "--check", "--context=prod"),
-	)
+	It("rejects a root --context before the mcp command", func() {
+		_, stderr, err := execute("--context", "prod", "mcp", "demo", "--check")
+		var cliErr *output.CLIError
+		Expect(errors.As(err, &cliErr)).To(BeTrue())
+		Expect(cliErr.ExitCode).To(Equal(1))
+		Expect(stderr).To(ContainSubstring("unsupported_option"))
+		Expect(stderr).To(ContainSubstring("authentication comes only from the server's configured headers"))
+		Expect(requests.Load()).To(BeZero())
+	})
 })

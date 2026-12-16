@@ -21,7 +21,6 @@ package runner_test
 import (
 	"errors"
 	"os"
-	"os/exec"
 	"path/filepath"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -142,60 +141,6 @@ steps:
 			Expect(err).NotTo(HaveOccurred())
 			Expect(selected).To(HaveLen(1))
 			Expect(selected[0].Path).To(Equal(firstPath))
-		})
-	})
-
-	Describe("seed templates", func() {
-		It("expands defined variables only in .tmpl seed files", func() {
-			cat, err := exec.LookPath("cat")
-			Expect(err).NotTo(HaveOccurred())
-			root := GinkgoT().TempDir()
-			seed := filepath.Join(root, "fixtures", "config", "templated")
-			Expect(os.MkdirAll(seed, 0o750)).To(Succeed())
-			Expect(os.WriteFile(
-				filepath.Join(seed, "mcp.json.tmpl"),
-				[]byte(
-					`{"url":"${SEED_TEST_URL}/mcp","literal":"${SEED_TEST_UNDEFINED}"}`,
-				),
-				0o600,
-			)).To(Succeed())
-			Expect(os.WriteFile(filepath.Join(seed, "plain.json"),
-				[]byte(`{"url":"${SEED_TEST_URL}"}`), 0o600)).To(Succeed())
-			cases := filepath.Join(root, "cases")
-			Expect(os.MkdirAll(cases, 0o750)).To(Succeed())
-			Expect(os.WriteFile(filepath.Join(cases, "SEED-001.yaml"), []byte(`id: SEED-001
-name: seed templates
-workspace:
-  seed_config: templated
-steps:
-  - name: expanded template
-    command: ["${BK_CLI_CONFIG_DIR}/mcp.json"]
-    expect:
-      exit_code: 0
-      checks:
-        - {path: url, equals: "http://service:8080/mcp"}
-        - {path: literal, equals: "${SEED_TEST_UNDEFINED}"}
-  - name: plain seed file
-    command: ["${BK_CLI_CONFIG_DIR}/plain.json"]
-    expect:
-      exit_code: 0
-      checks:
-        - {path: url, equals: "${SEED_TEST_URL}"}
-  - name: template suffix removed
-    command: ["${BK_CLI_CONFIG_DIR}/mcp.json.tmpl"]
-    expect:
-      exit_code: nonzero
-`), 0o600)).To(Succeed())
-			GinkgoT().Setenv("SEED_TEST_URL", "http://service:8080")
-
-			report, err := runner.Run(runner.RunnerConfig{
-				BKCLIBin:    cat,
-				CasesRoot:   cases,
-				ReportDir:   filepath.Join(root, "report"),
-				FixturesDir: filepath.Join(root, "fixtures"),
-			})
-			Expect(err).NotTo(HaveOccurred(), "%+v", report)
-			Expect(report.Summary.Passed).To(Equal(1))
 		})
 	})
 

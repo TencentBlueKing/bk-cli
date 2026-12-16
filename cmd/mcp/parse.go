@@ -50,20 +50,15 @@ type invocation struct {
 	named []mcpclient.NamedArgument
 }
 
-var boolOptions = map[string]bool{
-	"list": true, "check": true, "tools": true, "help": true, "dry-run": true, "verbose": true, "insecure": true,
-}
-
 var shortOptions = map[string]string{"h": "help", "v": "verbose"}
 
 // parseInvocation parses arguments by hand: tool options are only known after
 // remote discovery, so unknown long options are collected as tool arguments.
 // --jq is compiled here, before any configuration, stdin or network access.
 func parseInvocation(cmd *cobra.Command, args []string) (*invocation, error) {
-	inv := &invocation{timeout: config.DefaultTimeout}
+	inv := &invocation{timeout: config.DefaultTimeout, given: map[string]bool{}}
+	switches := inv.switches()
 	var positionals []string
-	seen := map[string]bool{}
-	inv.given = seen
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
 		if arg == "--" {
@@ -78,8 +73,8 @@ func parseInvocation(cmd *cobra.Command, args []string) (*invocation, error) {
 		if err != nil {
 			return nil, err
 		}
-		if !boolOptions[name] {
-			if seen[name] && name != "header" {
+		if switches[name] == nil {
+			if inv.given[name] && name != "header" {
 				return nil, usageError(fmt.Sprintf("--%s is given more than once", name))
 			}
 			if !hasValue {
@@ -92,8 +87,8 @@ func parseInvocation(cmd *cobra.Command, args []string) (*invocation, error) {
 				value = args[i]
 			}
 		}
-		seen[name] = true
-		if err := inv.apply(cmd, name, value, hasValue); err != nil {
+		inv.given[name] = true
+		if err := inv.apply(cmd, switches[name], name, value, hasValue); err != nil {
 			return nil, err
 		}
 	}
@@ -121,8 +116,16 @@ func splitOption(arg string) (name, value string, hasValue bool, err error) {
 	return long, value, hasValue, nil
 }
 
-func (inv *invocation) apply(cmd *cobra.Command, name, value string, hasValue bool) error {
-	if boolOptions[name] {
+// switches maps each boolean option to the field it sets.
+func (inv *invocation) switches() map[string]*bool {
+	return map[string]*bool{
+		"list": &inv.list, "check": &inv.check, "tools": &inv.tools, "help": &inv.help,
+		"dry-run": &inv.dryRun, "verbose": &inv.verbose, "insecure": &inv.insecure,
+	}
+}
+
+func (inv *invocation) apply(cmd *cobra.Command, target *bool, name, value string, hasValue bool) error {
+	if target != nil {
 		enabled := true
 		if hasValue {
 			parsed, err := strconv.ParseBool(value)
@@ -131,7 +134,12 @@ func (inv *invocation) apply(cmd *cobra.Command, name, value string, hasValue bo
 			}
 			enabled = parsed
 		}
-		*inv.boolTarget(name) = enabled
+		*target = enabled
+		return nil
+	}
+	// Every CLI option must be reserved, so a tool property can never take it.
+	if !mcpclient.ReservedOption(name) {
+		inv.named = append(inv.named, mcpclient.NamedArgument{Name: name, Value: value})
 		return nil
 	}
 	switch name {
@@ -159,34 +167,10 @@ func (inv *invocation) apply(cmd *cobra.Command, name, value string, hasValue bo
 		return unsupported(
 			"--context is not supported by mcp: authentication comes only from the server's configured headers",
 		)
-	case "format":
-		return unsupported("--format is not supported by mcp")
 	default:
-		if mcpclient.ReservedOption(name) {
-			return unsupported(fmt.Sprintf("--%s is not supported by mcp", name))
-		}
-		inv.named = append(inv.named, mcpclient.NamedArgument{Name: name, Value: value})
+		return unsupported(fmt.Sprintf("--%s is not supported by mcp", name))
 	}
 	return nil
-}
-
-func (inv *invocation) boolTarget(name string) *bool {
-	switch name {
-	case "list":
-		return &inv.list
-	case "check":
-		return &inv.check
-	case "tools":
-		return &inv.tools
-	case "help":
-		return &inv.help
-	case "dry-run":
-		return &inv.dryRun
-	case "verbose":
-		return &inv.verbose
-	default:
-		return &inv.insecure
-	}
 }
 
 func (inv *invocation) setPositionals(positionals []string) error {
@@ -284,17 +268,9 @@ func (inv *invocation) validate() error {
 }
 
 func usageError(message string) *mcpclient.Error {
-	return &mcpclient.Error{
-		Code:    mcpclient.CodeInvalidArguments,
-		Message: message,
-		Hint:    "Run 'bk-cli mcp --help' for usage",
-	}
+	return &mcpclient.Error{Code: mcpclient.CodeInvalidArguments, Message: message}
 }
 
 func unsupported(message string) *mcpclient.Error {
-	return &mcpclient.Error{
-		Code:    mcpclient.CodeUnsupportedOption,
-		Message: message,
-		Hint:    "Run 'bk-cli mcp --help' for usage",
-	}
+	return &mcpclient.Error{Code: mcpclient.CodeUnsupportedOption, Message: message}
 }

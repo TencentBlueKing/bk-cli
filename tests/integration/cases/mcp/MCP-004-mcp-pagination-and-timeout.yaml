@@ -3,9 +3,11 @@ name: mcp follows paginated SSE discovery and reports lost results as unknown
 tags:
   - coverage-mcp
   - suite-integration
-workspace:
-  seed_config: mcp
 steps:
+  - name: add the mock server in its paginated SSE mode
+    command: [mcp, add, paged, "${MOCK_API_BASE_URL}/mcp", --header, "Authorization: Bearer integration-mcp", --header, "X-Mock-Scenario: MCP-004"]
+    expect:
+      exit_code: 0
   - name: discovery follows every SSE page
     command: [mcp, paged, --tools]
     expect:

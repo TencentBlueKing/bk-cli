@@ -127,7 +127,6 @@ def diagnostic_find_fixture(args: dict[str, Any]):
 
 
 MCP_TOKEN = "Bearer integration-mcp"
-MCP_LITERAL_HEADER = "${MCP_LITERAL}"
 MCP_TEXT_SCHEMA = {
     "type": "object",
     "required": ["text"],
@@ -682,9 +681,6 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
         # Context credentials and tenants must never reach MCP servers.
         if request.headers.get("X-Bkapi-Authorization") or request.headers.get("X-Bk-Tenant-Id"):
             return jsonify({"error": "unexpected_context_identity"}), 403
-        literal = request.headers.get("X-Literal")
-        if literal is not None and literal != MCP_LITERAL_HEADER:
-            return jsonify({"error": "header_value_changed"}), 400
         rpc = request.get_json(silent=True) or {}
         if "id" not in rpc:  # notifications
             return "", 202

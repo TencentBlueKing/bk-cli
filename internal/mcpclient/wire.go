@@ -38,8 +38,8 @@ const (
 	// MaxResponseBytes bounds one JSON response body, one SSE event, and
 	// local JSON inputs such as the configuration file and --body.
 	MaxResponseBytes = 16 << 20
-	// MaxCatalogBytes bounds the accumulated tools/list responses.
-	MaxCatalogBytes = 32 << 20
+	// maxCatalogBytes bounds the accumulated tools/list responses.
+	maxCatalogBytes = 32 << 20
 	// MaxDiscoveryPages bounds tools/list pagination.
 	MaxDiscoveryPages = 100
 )

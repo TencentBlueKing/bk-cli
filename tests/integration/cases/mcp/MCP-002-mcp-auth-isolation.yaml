@@ -3,9 +3,15 @@ name: mcp uses only server headers and ignores bk-cli contexts
 tags:
   - coverage-mcp
   - suite-integration
-workspace:
-  seed_config: mcp
 steps:
+  - name: add the mock server
+    command: [mcp, add, fixture, "${MOCK_API_BASE_URL}/mcp", --header, "Authorization: Bearer integration-mcp"]
+    expect:
+      exit_code: 0
+  - name: add a server with rejected credentials
+    command: [mcp, add, denied, "${MOCK_API_BASE_URL}/mcp", --header, "Authorization: Bearer invalid-token"]
+    expect:
+      exit_code: 0
   - name: create a context with a tenant
     command: [context, init, --bk_api_url_tmpl, "${MOCK_API_BASE_URL}/api/{gateway_name}/", --tenant_id, integration-tenant]
     expect:

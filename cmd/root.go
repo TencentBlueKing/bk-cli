@@ -166,7 +166,7 @@ Examples:
 	cmd.AddCommand(markRootCommand(authcmd.NewAuthCmd()))
 	cmd.AddCommand(markRootCommand(apicmd.NewAPICmd(GetContext, IsDryRun, IsVerbose, IsInsecure)))
 	cmd.AddCommand(markRootCommand(ctxcmd.NewContextCmd()))
-	cmd.AddCommand(markRootCommand(mcpcmd.NewCommand(GetVersion)))
+	cmd.AddCommand(markRootCommand(mcpcmd.NewMCPCmd(GetVersion)))
 	cmd.AddCommand(markRootCommand(newSkillsCmd(systemcmd.BuildDeps{
 		GetContext: GetContext, IsDryRun: IsDryRun, IsVerbose: IsVerbose, IsInsecure: IsInsecure,
 	})))

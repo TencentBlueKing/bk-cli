@@ -192,8 +192,6 @@ func (s *fakeServer) defaultReply(method string, params json.RawMessage) fakeRep
 		return fakeReply{
 			Result: `{"content":[{"type":"text","text":"ok"}],"structuredContent":` + arguments + `}`,
 		}
-	case "server/discover":
-		return fakeReply{Error: `{"code":-32601,"message":"Method not found"}`}
 	}
 	return fakeReply{Error: `{"code":-32601,"message":"Method not found"}`}
 }

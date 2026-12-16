@@ -37,7 +37,7 @@ func writeConfig(content string) string {
 	return path
 }
 
-func expectLocalError(err error, code string) *mcpclient.Error {
+func expectError(err error, code string) *mcpclient.Error {
 	Expect(err).To(HaveOccurred())
 	failure, ok := err.(*mcpclient.Error)
 	Expect(ok).To(BeTrue())
@@ -101,7 +101,7 @@ var _ = Describe("Configuration", func() {
 				Succeed(),
 			)
 			_, err := mcpclient.LoadConfig(filepath.Join(dir, "missing.json"))
-			expectLocalError(err, mcpclient.CodeConfigNotFound)
+			expectError(err, mcpclient.CodeConfigNotFound)
 		})
 	})
 
@@ -130,14 +130,14 @@ var _ = Describe("Configuration", func() {
 			_, err = cfg.Server("Demo.v1_x-y")
 			Expect(err).NotTo(HaveOccurred())
 			_, err = cfg.Server("demo.v1_x-y")
-			expectLocalError(err, mcpclient.CodeServerNotFound)
+			expectError(err, mcpclient.CodeServerNotFound)
 		})
 
 		DescribeTable(
 			"rejects unusable files without echoing their content",
 			func(content, fragment string) {
 				_, err := mcpclient.LoadConfig(writeConfig(content))
-				failure := expectLocalError(err, mcpclient.CodeInvalidConfig)
+				failure := expectError(err, mcpclient.CodeInvalidConfig)
 				Expect(failure.Message).To(ContainSubstring(fragment))
 			},
 			Entry("malformed JSON", `{"mcpServers":{"a":{"headers":{"X":"`+secret+`"}`, "incomplete JSON"),
@@ -161,7 +161,7 @@ var _ = Describe("Configuration", func() {
 				Expect(cfg.Unsupported).To(HaveLen(1))
 				Expect(cfg.Unsupported[0].Reason).NotTo(ContainSubstring(secret))
 				_, err = cfg.Server(name)
-				failure := expectLocalError(err, mcpclient.CodeInvalidConfig)
+				failure := expectError(err, mcpclient.CodeInvalidConfig)
 				Expect(failure.Message).To(ContainSubstring(fragment))
 			},
 			Entry(
@@ -276,7 +276,7 @@ var _ = Describe("Configuration", func() {
 			Expect(err).NotTo(HaveOccurred())
 			bad, _ := cfg.Server("bad")
 			_, err = bad.RequestHeaders()
-			expectLocalError(err, mcpclient.CodeInvalidConfig)
+			expectError(err, mcpclient.CodeInvalidConfig)
 		})
 	})
 
@@ -331,13 +331,13 @@ var _ = Describe("Configuration", func() {
 				"authorization":         "Bearer " + secret,
 				"X-BKAPI-AUTHORIZATION": `{"access_token":"` + secret + `"}`,
 			})
-			expectLocalError(err, mcpclient.CodeAuthConflict)
+			expectError(err, mcpclient.CodeAuthConflict)
 		})
 
 		DescribeTable(
 			"rejects invalid credentials without echoing them",
 			func(headers map[string]string) {
-				expectLocalError(headersFor(headers), mcpclient.CodeInvalidConfig)
+				expectError(headersFor(headers), mcpclient.CodeInvalidConfig)
 			},
 			Entry("empty Authorization", map[string]string{"Authorization": " "}),
 			Entry("empty Bearer", map[string]string{"Authorization": "Bearer"}),

@@ -30,9 +30,9 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-// SupportedProtocolVersions are the MCP versions this CLI accepts after
+// supportedProtocolVersions are the MCP versions this CLI accepts after
 // negotiation. The SDK may know older versions; they are rejected.
-var SupportedProtocolVersions = []string{"2026-07-28", "2025-11-25", "2025-06-18", "2025-03-26"}
+var supportedProtocolVersions = []string{"2026-07-28", "2025-11-25", "2025-06-18", "2025-03-26"}
 
 // Options configure one session.
 type Options struct {
@@ -105,7 +105,7 @@ func (s *Session) Connect(ctx context.Context) error {
 		return s.wire.classify(ctx, err, "initialize")
 	}
 	s.session = session
-	if version := s.ProtocolVersion(); !slices.Contains(SupportedProtocolVersions, version) {
+	if version := s.ProtocolVersion(); !slices.Contains(supportedProtocolVersions, version) {
 		return newError(
 			CodeProtocolError,
 			fmt.Sprintf("The server negotiated unsupported MCP protocol version %q", version),
@@ -119,11 +119,8 @@ func (s *Session) Connect(ctx context.Context) error {
 // which separates connection failures from protocol failures.
 func (s *Session) Reached() bool { return s.wire.reachedServer() }
 
-// ProtocolVersion returns the negotiated version after Connect.
+// ProtocolVersion returns the negotiated version; call it only after Connect.
 func (s *Session) ProtocolVersion() string {
-	if s.session == nil {
-		return ""
-	}
 	return s.session.InitializeResult().ProtocolVersion
 }
 
@@ -155,10 +152,10 @@ func (s *Session) ListTools(ctx context.Context) ([]Tool, error) {
 		if !ok {
 			return nil, newError(CodeProtocolError, "The tools/list response could not be captured", "")
 		}
-		if total += response.size; total > MaxCatalogBytes {
+		if total += response.size; total > maxCatalogBytes {
 			return nil, newError(
 				CodeResponseTooLarge,
-				fmt.Sprintf("The tool catalog exceeds the fixed %d-byte limit", MaxCatalogBytes),
+				fmt.Sprintf("The tool catalog exceeds the fixed %d-byte limit", maxCatalogBytes),
 				"",
 			)
 		}
@@ -168,9 +165,10 @@ func (s *Session) ListTools(ctx context.Context) ([]Tool, error) {
 			return nil, err
 		}
 		tools = append(tools, page...)
-		next, err := nextCursor(result)
-		if err != nil || next == "" {
-			return tools, err
+		// The SDK has already rejected a non-string nextCursor.
+		next, _ := result["nextCursor"].(string)
+		if next == "" {
+			return tools, nil
 		}
 		if cursors[next] {
 			return nil, newError(CodeDiscoveryIncomplete, "The server repeated a tools/list cursor", "")
@@ -208,17 +206,6 @@ func parseToolPage(result map[string]any, names map[string]bool) ([]Tool, error)
 		tools = append(tools, Tool{Name: name, InputSchema: schema, Descriptor: descriptor})
 	}
 	return tools, nil
-}
-
-func nextCursor(result map[string]any) (string, error) {
-	switch next := result["nextCursor"].(type) {
-	case nil:
-		return "", nil
-	case string:
-		return next, nil
-	default:
-		return "", newError(CodeProtocolError, "The tools/list nextCursor is not a string", "")
-	}
 }
 
 // CallTool sends exactly one tools/call and judges its outcome. A returned
@@ -261,7 +248,7 @@ func (s *Session) CallTool(ctx context.Context, name string, arguments map[strin
 // wellFormed reports whether a tools/call result can be judged: incomplete
 // results, or content or structuredContent with an optional boolean isError.
 func wellFormed(result map[string]any) bool {
-	if kind, ok := result["resultType"]; (ok && kind != "complete") || result["task"] != nil {
+	if incomplete(result) {
 		return true
 	}
 	if content, present := result["content"]; present {
@@ -281,7 +268,7 @@ func wellFormed(result map[string]any) bool {
 // judgeResult classifies a well-formed tools/call result.
 func judgeResult(result map[string]any) (*CallResult, error) {
 	outcome := &CallResult{Result: result}
-	if kind, ok := result["resultType"]; (ok && kind != "complete") || result["task"] != nil {
+	if incomplete(result) {
 		return outcome, newError(
 			CodeCapabilityUnsupported,
 			"The tool did not complete: it requires further input or asynchronous handling, which bk-cli does not support",
@@ -292,6 +279,13 @@ func judgeResult(result map[string]any) (*CallResult, error) {
 		return outcome, newError(CodeToolError, "The tool reported an error", "Inspect data.result for details")
 	}
 	return outcome, nil
+}
+
+// incomplete reports whether the result asks for further input or is an
+// asynchronous task instead of a final result.
+func incomplete(result map[string]any) bool {
+	kind, ok := result["resultType"]
+	return (ok && kind != "complete") || result["task"] != nil
 }
 
 // mayHaveExecuted reports whether a sent tools/call lacks a decidable answer.
