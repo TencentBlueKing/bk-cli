@@ -1,0 +1,532 @@
+/*
+ * TencentBlueKing is pleased to support the open source community by making
+ * 蓝鲸智云 - bk-cli (BlueKing - Cli) available.
+ * Copyright (C) Tencent. All rights reserved.
+ * Licensed under the MIT License (the "License"); you may not use this file except
+ * in compliance with the License. You may obtain a copy of the License at
+ *
+ *     http://opensource.org/licenses/MIT
+ *
+ * Unless required by applicable law or agreed to in writing, software distributed under
+ * the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,
+ * either express or implied. See the License for the specific language governing permissions and
+ * limitations under the License.
+ *
+ * We undertake not to change the open source license (MIT license) applicable
+ * to the current version of the project delivered to anyone in the future.
+ */
+
+package mcp_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+	. "github.com/onsi/ginkgo/v2"
+	. "github.com/onsi/gomega"
+
+	mcpcmd "github.com/TencentBlueKing/bk-cli/cmd/mcp"
+	"github.com/TencentBlueKing/bk-cli/internal/output"
+)
+
+const secret = "s3cr3t-token"
+
+type result struct {
+	stdout, stderr string
+	exit           int
+}
+
+func (r result) json(stream string) map[string]any {
+	var document map[string]any
+	Expect(json.Unmarshal([]byte(stream), &document)).To(Succeed(), stream)
+	return document
+}
+
+// failingReader fails the test if the command reads stdin.
+type failingReader struct{}
+
+func (failingReader) Read([]byte) (int, error) {
+	Fail("stdin must not be read")
+	return 0, io.EOF
+}
+
+func run(stdin io.Reader, args ...string) result {
+	cmd := mcpcmd.NewCommand(func() string { return "test" })
+	var stdout, stderr bytes.Buffer
+	cmd.SetOut(&stdout)
+	cmd.SetErr(&stderr)
+	cmd.SetIn(stdin)
+	cmd.SetArgs(args)
+	err := cmd.Execute()
+	exit := 0
+	if err != nil {
+		var cliErr *output.CLIError
+		Expect(errors.As(err, &cliErr)).To(BeTrue(), err.Error())
+		exit = cliErr.ExitCode
+	}
+	return result{stdout: stdout.String(), stderr: stderr.String(), exit: exit}
+}
+
+func writeConfig(servers string) {
+	dir := GinkgoT().TempDir()
+	GinkgoT().Setenv("BK_CLI_CONFIG_DIR", dir)
+	content := `{"mcpServers":{` + servers + `}}`
+	Expect(os.WriteFile(filepath.Join(dir, "mcp.json"), []byte(content), 0o600)).To(Succeed())
+}
+
+func server(name, url, headers string) string {
+	if headers == "" {
+		headers = "{}"
+	}
+	return fmt.Sprintf(`%q:{"type":"http","url":%q,"headers":%s}`, name, url, headers)
+}
+
+var searchTool = `[{"name":"search","description":"Search things","inputSchema":{"type":"object","required":["keyword"],
+	"properties":{"keyword":{"type":"string"},"limit":{"type":"integer"},"enabled":{"type":"boolean"},
+	"body":{"type":"string"}}}},{"name":"other","inputSchema":{"type":"object"}}]`
+
+var _ = Describe("bk-cli mcp", func() {
+	var fake *testServer
+
+	BeforeEach(func() {
+		fake = newTestServer(searchTool)
+		writeConfig(server("demo", fake.URL, `{"Authorization":"Bearer `+secret+`"}`))
+	})
+
+	Describe("local help and listing", func() {
+		It("prints general help without any configuration", func() {
+			GinkgoT().Setenv("BK_CLI_CONFIG_DIR", GinkgoT().TempDir())
+			for _, args := range [][]string{{}, {"--help"}, {"-h"}, {"--list", "--help"}} {
+				r := run(failingReader{}, args...)
+				Expect(r.exit).To(Equal(0))
+				Expect(r.stdout).To(ContainSubstring("bk-cli mcp <server> --check"))
+			}
+		})
+
+		It("lists servers with every header value masked", func() {
+			writeConfig(
+				server(
+					"zeta",
+					"https://z.example/mcp",
+					`{"X-Api-Key":"`+secret+`","Authorization":"Bearer `+secret+`"}`,
+				) +
+					"," + server(
+					"alpha",
+					"https://a.example/mcp",
+					"",
+				),
+			)
+			r := run(failingReader{}, "--list")
+			Expect(r.exit).To(Equal(0))
+			Expect(r.stdout).NotTo(ContainSubstring(secret))
+			data := r.json(r.stdout)["data"].(map[string]any)
+			Expect(data["server_count"]).To(BeEquivalentTo(2))
+			servers := data["servers"].([]any)
+			Expect(servers[0].(map[string]any)["name"]).To(Equal("alpha"))
+			Expect(
+				servers[1].(map[string]any)["headers"],
+			).To(
+				Equal(map[string]any{"X-Api-Key": "***", "Authorization": "***"}),
+			)
+		})
+
+		It("shows server help without contacting the server or validating credentials", func() {
+			writeConfig(server("demo", fake.URL, `{"Authorization":"Bearer ","X-Api-Key":"`+secret+`"}`))
+			for _, args := range [][]string{{"demo"}, {"demo", "--help"}, {"demo", "--check", "--help"}} {
+				r := run(failingReader{}, args...)
+				Expect(r.exit).To(Equal(0))
+				Expect(r.stdout).To(ContainSubstring("MCP server \"demo\""))
+				Expect(r.stdout).To(ContainSubstring("X-Api-Key: ***"))
+				Expect(r.stdout).NotTo(ContainSubstring(secret))
+			}
+			Expect(fake.Requests()).To(BeEmpty())
+		})
+	})
+
+	Describe("usage errors", func() {
+		DescribeTable(
+			"fail locally with exit 1 and no network",
+			func(code string, args ...string) {
+				r := run(failingReader{}, args...)
+				Expect(r.exit).To(Equal(1))
+				Expect(r.stdout).To(BeEmpty())
+				Expect(r.json(r.stderr)["error"]).To(HaveKeyWithValue("code", code))
+				Expect(fake.Requests()).To(BeEmpty())
+			},
+			Entry("explicit context", "unsupported_option", "demo", "--check", "--context", "prod"),
+			Entry("format", "unsupported_option", "demo", "--tools", "--format=json"),
+			Entry("unknown short option", "unsupported_option", "demo", "search", "-x"),
+			Entry("check and tools", "invalid_mcp_arguments", "demo", "--check", "--tools"),
+			Entry("check and a tool", "invalid_mcp_arguments", "demo", "search", "--check"),
+			Entry("check with body", "invalid_mcp_arguments", "demo", "--check", "--body", "{}"),
+			Entry("tools with tool options", "invalid_mcp_arguments", "demo", "--tools", "--keyword", "x"),
+			Entry("list with server", "invalid_mcp_arguments", "demo", "--list"),
+			Entry("check without server", "invalid_mcp_arguments", "--check"),
+			Entry("too many arguments", "invalid_mcp_arguments", "demo", "search", "extra"),
+			Entry(
+				"duplicate option",
+				"invalid_mcp_arguments",
+				"demo",
+				"search",
+				"--keyword",
+				"a",
+				"--keyword",
+				"b",
+			),
+			Entry("missing value", "invalid_mcp_arguments", "demo", "search", "--keyword"),
+			Entry("bad timeout", "invalid_mcp_arguments", "demo", "--check", "--timeout", "-1s"),
+			Entry("invalid jq", "command_error", "demo", "--check", "--jq", ".["),
+			Entry(
+				"dry-run with help",
+				"invalid_mcp_arguments",
+				"demo",
+				"search",
+				"--body",
+				"{}",
+				"--dry-run",
+				"--help",
+			),
+			Entry(
+				"dry-run with named options",
+				"invalid_mcp_arguments",
+				"demo",
+				"search",
+				"--body",
+				"{}",
+				"--keyword",
+				"x",
+				"--dry-run",
+			),
+			Entry("dry-run without body", "invalid_mcp_arguments", "demo", "search", "--dry-run"),
+			Entry("unknown server", "mcp_server_not_found", "nope", "--check"),
+			Entry("invalid body", "invalid_mcp_arguments", "demo", "search", "--body", "[1]"),
+			Entry(
+				"missing body file",
+				"invalid_mcp_arguments",
+				"demo",
+				"search",
+				"--body",
+				"@/nonexistent/args.json",
+			),
+		)
+
+		It("rejects invalid credentials of the selected server before connecting", func() {
+			writeConfig(
+				server(
+					"demo",
+					fake.URL,
+					`{"Authorization":"Bearer `+secret+`","X-Bkapi-Authorization":"{}"}`,
+				),
+			)
+			r := run(failingReader{}, "demo", "--check")
+			Expect(r.exit).To(Equal(1))
+			Expect(r.stderr).To(ContainSubstring("mcp_auth_conflict"))
+			Expect(r.stderr).NotTo(ContainSubstring(secret))
+			Expect(fake.Requests()).To(BeEmpty())
+		})
+	})
+
+	Describe("--check", func() {
+		It("reports every stage", func() {
+			r := run(failingReader{}, "demo", "--check")
+			Expect(r.exit).To(Equal(0), r.stderr)
+			data := r.json(r.stdout)["data"].(map[string]any)
+			Expect(data["checks"]).To(Equal(map[string]any{
+				"config": "passed", "connection": "passed", "protocol": "passed", "tools": "passed",
+			}))
+			Expect(
+				data["authentication"],
+			).To(
+				Equal(map[string]any{"source": "server_headers", "discovery_accepted": true}),
+			)
+			Expect(data["tool_count"]).To(BeEquivalentTo(2))
+			Expect(data["complete"]).To(BeTrue())
+			Expect(data["protocol_version"]).To(Equal("2025-11-25"))
+			Expect(fake.Count("tools/call")).To(BeZero())
+		})
+
+		It("lists entries it cannot use without failing", func() {
+			writeConfig(server("demo", fake.URL, "") + `,"local":{"command":"npx"}`)
+			r := run(failingReader{}, "--list")
+			Expect(r.exit).To(Equal(0), r.stderr)
+			data := r.json(r.stdout)["data"].(map[string]any)
+			Expect(data["server_count"]).To(BeEquivalentTo(1))
+			Expect(data["unsupported_servers"]).To(ConsistOf(HaveKeyWithValue("name", "local")))
+		})
+
+		It("reports anonymous servers", func() {
+			writeConfig(server("demo", fake.URL, ""))
+			r := run(failingReader{}, "demo", "--check")
+			Expect(
+				r.json(r.stdout)["data"].(map[string]any)["authentication"],
+			).To(
+				HaveKeyWithValue("source", "none"),
+			)
+		})
+
+		It("keeps completed stages when authentication fails", func() {
+			fake.reject = func(method string, w http.ResponseWriter) bool {
+				if method != "tools/list" {
+					return false
+				}
+				w.Header().Set("X-Bkapi-Error-Code", "1640001")
+				w.WriteHeader(http.StatusUnauthorized)
+				return true
+			}
+			r := run(failingReader{}, "demo", "--check", "--jq", ".ok")
+			Expect(r.exit).To(Equal(2))
+			Expect(r.stderr).To(BeEmpty())
+			envelope := r.json(r.stdout) // failed envelopes are not projected
+			Expect(envelope["error"]).To(HaveKeyWithValue("code", "mcp_auth_required"))
+			Expect(envelope["headers"]).To(HaveKeyWithValue("X-Bkapi-Error-Code", "1640001"))
+			data := envelope["data"].(map[string]any)
+			Expect(data["checks"]).To(Equal(map[string]any{
+				"config": "passed", "connection": "passed", "protocol": "passed", "tools": "failed",
+			}))
+			Expect(data["complete"]).To(BeFalse())
+		})
+
+		It("separates connection failures", func() {
+			fake.Close()
+			r := run(failingReader{}, "demo", "--check")
+			Expect(r.exit).To(Equal(2))
+			Expect(r.json(r.stdout)["data"].(map[string]any)["checks"]).To(Equal(map[string]any{
+				"config": "passed", "connection": "failed", "protocol": "not_run", "tools": "not_run",
+			}))
+		})
+	})
+
+	Describe("--tools", func() {
+		It("lists complete tool definitions", func() {
+			r := run(failingReader{}, "demo", "--tools")
+			Expect(r.exit).To(Equal(0))
+			data := r.json(r.stdout)["data"].(map[string]any)
+			Expect(data["tool_count"]).To(BeEquivalentTo(2))
+			Expect(data["tools"].([]any)[0]).To(HaveKey("inputSchema"))
+		})
+
+		It("projects the final envelope with --jq", func() {
+			r := run(failingReader{}, "demo", "--tools", "--jq", ".data.tools[].name")
+			Expect(r.exit).To(Equal(0))
+			Expect(r.stdout).To(Equal("\"other\"\n\"search\"\n")) // SDK server order
+		})
+	})
+
+	Describe("tool help", func() {
+		It("reads the schema without calling the tool or reading stdin", func() {
+			r := run(failingReader{}, "demo", "search", "--help", "--body", "-")
+			Expect(r.exit).To(Equal(0), r.stderr)
+			Expect(r.stdout).To(ContainSubstring("--keyword <string>"))
+			Expect(r.stdout).To(ContainSubstring("(required)"))
+			Expect(r.stdout).To(ContainSubstring("--enabled=<true|false>"))
+			Expect(r.stdout).To(MatchRegexp(`body \(the name is reserved`))
+			Expect(r.stdout).To(ContainSubstring(`"required": [`))
+			Expect(fake.Count("tools/list")).To(Equal(1))
+			Expect(fake.Count("tools/call")).To(BeZero())
+		})
+	})
+
+	Describe("tool calls", func() {
+		It("calls once with named options and preserves numbers", func() {
+			r := run(
+				failingReader{},
+				"demo",
+				"search",
+				"--keyword",
+				"网关 $(x)",
+				"--limit=123456789012345678901234567890",
+				"--enabled=false",
+				"--jq",
+				".data.result.structuredContent.limit",
+			)
+			Expect(r.exit).To(Equal(0), r.stderr)
+			Expect(r.stdout).To(Equal("123456789012345678901234567890\n"))
+			Expect(fake.Count("tools/call")).To(Equal(1))
+			arguments := fake.CallArguments()
+			Expect(arguments).To(HaveKeyWithValue("keyword", "网关 $(x)"))
+			Expect(arguments).To(HaveKeyWithValue("enabled", false))
+		})
+
+		It("reads --body from stdin once and does not merge named options", func() {
+			stdin := strings.NewReader(`{"keyword":"from-stdin","body":"reserved names work"}`)
+			r := run(stdin, "demo", "search", "--body", "-", "--limit", "5")
+			Expect(r.exit).To(Equal(0), r.stderr)
+			data := r.json(r.stdout)["data"].(map[string]any)
+			Expect(data).To(HaveKeyWithValue("server", "demo"))
+			Expect(data).To(HaveKeyWithValue("tool", "search"))
+			structured := data["result"].(map[string]any)["structuredContent"]
+			Expect(
+				structured,
+			).To(
+				Equal(map[string]any{"keyword": "from-stdin", "body": "reserved names work"}),
+			)
+		})
+
+		DescribeTable("rejects invalid arguments after discovery without calling",
+			func(args ...string) {
+				r := run(failingReader{}, append([]string{"demo", "search"}, args...)...)
+				Expect(r.exit).To(Equal(1))
+				Expect(r.stdout).To(BeEmpty())
+				Expect(r.json(r.stderr)["error"]).To(HaveKeyWithValue("code", "invalid_mcp_arguments"))
+				Expect(r.stderr).NotTo(ContainSubstring("execution_state"))
+				Expect(fake.Count("tools/list")).To(Equal(1))
+				Expect(fake.Count("tools/call")).To(BeZero())
+			},
+			Entry("named options", "--limit", "1"),
+			Entry("--body", "--body", `{"limit":1}`),
+		)
+
+		It("rejects a missing tool without calling", func() {
+			r := run(failingReader{}, "demo", "missing", "--body", "{}")
+			Expect(r.exit).To(Equal(1))
+			Expect(r.json(r.stderr)["error"]).To(HaveKeyWithValue("code", "mcp_tool_not_found"))
+			Expect(fake.Count("tools/call")).To(BeZero())
+		})
+
+		It("keeps the result of a tool error", func() {
+			fake.call = func(context.Context, *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+				return &mcp.CallToolResult{
+					Content: []mcp.Content{&mcp.TextContent{Text: "quota exceeded"}},
+					IsError: true,
+				}, nil
+			}
+			r := run(failingReader{}, "demo", "search", "--keyword", "x")
+			Expect(r.exit).To(Equal(2))
+			Expect(r.stderr).To(BeEmpty())
+			envelope := r.json(r.stdout)
+			Expect(envelope["error"]).To(HaveKeyWithValue("code", "mcp_tool_error"))
+			Expect(envelope["data"].(map[string]any)["result"]).To(HaveKeyWithValue("isError", true))
+			Expect(envelope["data"]).NotTo(HaveKey("execution_state"))
+		})
+
+		It("reports an unknown execution state when the response is lost", func() {
+			release := make(chan struct{})
+			DeferCleanup(func() { close(release) }) // runs before the server closes
+			fake.call = func(ctx context.Context, _ *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+				select {
+				case <-ctx.Done():
+				case <-release:
+				}
+				return nil, ctx.Err()
+			}
+			r := run(failingReader{}, "demo", "search", "--keyword", "x", "--timeout", "300ms")
+			Expect(r.exit).To(Equal(2))
+			envelope := r.json(r.stdout)
+			Expect(envelope["error"]).To(HaveKeyWithValue("code", "mcp_timeout"))
+			Expect(envelope["error"].(map[string]any)["hint"]).To(ContainSubstring("may have executed"))
+			Expect(envelope["data"]).To(HaveKeyWithValue("execution_state", "unknown"))
+			Expect(fake.Count("tools/call")).To(Equal(1))
+		})
+	})
+
+	Describe("add and remove", func() {
+		BeforeEach(func() {
+			GinkgoT().Setenv("BK_CLI_CONFIG_DIR", GinkgoT().TempDir())
+		})
+
+		It("adds a usable server and masks its headers", func() {
+			r := run(failingReader{}, "add", "demo", fake.URL, "--header", "Authorization: Bearer "+secret)
+			Expect(r.exit).To(Equal(0), r.stderr)
+			Expect(r.stdout).NotTo(ContainSubstring(secret))
+			server := r.json(r.stdout)["data"].(map[string]any)["server"]
+			Expect(server).To(HaveKeyWithValue("headers", map[string]any{"Authorization": "***"}))
+			Expect(fake.Requests()).To(BeEmpty())
+
+			r = run(failingReader{}, "demo", "--check")
+			Expect(r.exit).To(Equal(0), r.stderr)
+			r = run(failingReader{}, "remove", "demo")
+			Expect(r.exit).To(Equal(0), r.stderr)
+			r = run(failingReader{}, "--list", "--jq", ".data.server_count")
+			Expect(r.stdout).To(Equal("0\n"))
+		})
+
+		It("does not echo header values in errors", func() {
+			r := run(failingReader{}, "add", "demo", fake.URL, "--header", secret)
+			Expect(r.exit).To(Equal(1))
+			Expect(r.json(r.stderr)["error"]).To(HaveKeyWithValue("code", "invalid_mcp_arguments"))
+			Expect(r.stderr).NotTo(ContainSubstring(secret))
+		})
+
+		DescribeTable(
+			"rejects invalid usage without writing",
+			func(code string, args ...string) {
+				r := run(failingReader{}, args...)
+				Expect(r.exit).To(Equal(1))
+				Expect(r.json(r.stderr)["error"]).To(HaveKeyWithValue("code", code))
+				r = run(failingReader{}, "--list")
+				Expect(r.json(r.stderr)["error"]).To(HaveKeyWithValue("code", "mcp_config_not_found"))
+			},
+			Entry("missing url", "invalid_mcp_arguments", "add", "demo"),
+			Entry("extra argument", "invalid_mcp_arguments", "remove", "demo", "extra"),
+			Entry(
+				"execution option",
+				"invalid_mcp_arguments",
+				"add",
+				"demo",
+				"https://d.example/mcp",
+				"--check",
+			),
+			Entry("duplicate header", "invalid_mcp_arguments",
+				"add", "demo", "https://d.example/mcp", "--header", "A: 1", "--header", "a: 2"),
+		)
+
+		It("prints help without writing", func() {
+			r := run(failingReader{}, "add", "demo", "https://d.example/mcp", "--help")
+			Expect(r.exit).To(Equal(0))
+			Expect(r.stdout).To(ContainSubstring("bk-cli mcp add <name> <url>"))
+			r = run(failingReader{}, "--list")
+			Expect(r.json(r.stderr)["error"]).To(HaveKeyWithValue("code", "mcp_config_not_found"))
+		})
+
+		It("rejects --header outside add", func() {
+			writeConfig(server("demo", fake.URL, ""))
+			r := run(failingReader{}, "demo", "--check", "--header", "X-Extra: 1")
+			Expect(r.exit).To(Equal(1))
+			Expect(r.json(r.stderr)["error"]).To(HaveKeyWithValue("code", "unsupported_option"))
+			Expect(fake.Requests()).To(BeEmpty())
+		})
+	})
+
+	Describe("--dry-run", func() {
+		It("previews offline with masked headers", func() {
+			r := run(
+				strings.NewReader(`{"keyword":"x","n":123456789012345678901234567890}`),
+				"demo",
+				"search",
+				"--body",
+				"-",
+				"--dry-run",
+			)
+			Expect(r.exit).To(Equal(0), r.stderr)
+			Expect(fake.Requests()).To(BeEmpty())
+			Expect(r.stdout).NotTo(ContainSubstring(secret))
+			Expect(r.stdout).To(ContainSubstring("123456789012345678901234567890"))
+			envelope := r.json(r.stdout)
+			Expect(envelope["dry_run"]).To(BeTrue())
+			request := envelope["request"].(map[string]any)
+			Expect(request["url"]).To(Equal(fake.URL))
+			Expect(request["headers"]).To(Equal(map[string]any{"Authorization": "***"}))
+			Expect(request["body"]).To(HaveKeyWithValue("name", "search"))
+			Expect(envelope["data"]).To(HaveKeyWithValue("verified_remote", false))
+		})
+	})
+
+	Describe("--verbose", func() {
+		It("writes masked diagnostics to stderr", func() {
+			r := run(failingReader{}, "demo", "--check", "-v")
+			Expect(r.exit).To(Equal(0))
+			Expect(r.stderr).To(ContainSubstring(`headers={"Authorization":"***"}`))
+			Expect(r.stderr).To(ContainSubstring("POST tools/list -> 200"))
+			Expect(r.stderr + r.stdout).NotTo(ContainSubstring(secret))
+		})
+	})
+})

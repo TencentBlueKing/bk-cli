@@ -1,0 +1,31 @@
+id: MCP-005
+name: mcp dry-run previews a call without connecting
+tags:
+  - coverage-mcp
+  - suite-integration
+workspace:
+  seed_config: mcp
+steps:
+  - name: dry-run previews with masked headers
+    command: [mcp, offline, search, --body, '{"keyword":"x","limit":20}', --dry-run]
+    expect:
+      exit_code: 0
+      checks:
+        - {path: dry_run, equals: true}
+        - {path: request.url, equals: "http://127.0.0.1:1/mcp"}
+        - {path: request.headers.X-API-Key, equals: "***"}
+        - {path: request.body.name, equals: search}
+        - {path: request.body.arguments.limit, equals: 20}
+        - {path: data.verified_remote, equals: false}
+  - name: dry-run requires a complete body
+    command: [mcp, offline, search, --keyword, x, --dry-run]
+    expect:
+      exit_code: 1
+      checks:
+        - {path: error.code, equals: invalid_mcp_arguments}
+  - name: the offline server is unreachable
+    command: [mcp, offline, --check]
+    expect:
+      exit_code: 2
+      checks:
+        - {path: error.code, equals: mcp_connection_error}

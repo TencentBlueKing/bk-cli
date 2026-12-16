@@ -326,6 +326,18 @@ dry-run 只做参数和来源形态校验：Hub 来源走共享请求预览，�
 
 `skills search/download/install` 支持内置 `--jq`，`skills list/read` 不支持。`skills search --jq '.data.data.results[] | {skill_id, version, related_gateways}'` 投影市场列表；`skills download --jq '.data.path'` 投影最终落地路径；install 投影最终安装或 dry-run 计划 envelope。投影失败时下载或安装可能已完成，先检查保留的结果和目标，不自动重试。通用投影契约见 7.5。
 
+### 5.11 根级 `mcp` 与 `internal/mcpclient`
+
+`bk-cli mcp` 连接 `mcp.json` 中配置的远程 MCP server（Streamable HTTP），完成工具发现、帮助和单次调用。它注册在 root，不属于 public system。
+
+**与 context 隔离。** 认证只来自所选 server 的 `headers`，值按字面发送；不加载 context、凭据、tenant 或 stage，显式 `--context` 报 `unsupported_option`。配置只读一个文件（`--config`，否则 `config.BaseDirectory()/mcp.json`），所有展示位置的 header 值都显示为 `***`。文件级结构错误使整个文件不可用；单个条目不合法（如 stdio 或其他客户端的扩展字段）只在被选中时报错，便于复用其他客户端的 `mcp.json`。`type` 接受 `http` 和 `streamable-http`。`mcp add/remove` 是唯一的写入路径：先校验文件和新条目（含认证 header），再以 0600 原子替换，不覆盖同名 server，不认识的条目原样保留。
+
+**协议交给官方 SDK。** 使用 `github.com/modelcontextprotocol/go-sdk`，由它负责版本协商、会话和 SSE；关闭 SDK 的重连重试和多轮补充输入。SDK 会把数字解码为 float64，且无法在 `mcp.Connection` 层包装，因此 `internal/mcpclient` 在 HTTP 层（`http.RoundTripper`）补上 SDK 提供不了的保证：附加配置 headers、不跟随重定向、读取时限制响应大小、按 JSON-RPC id 保留原始响应（输出用 `json.Number` 无损解码），以及记录 HTTP 状态用于错误分类。
+
+**单次调用。** 每次执行最多发出一次 `tools/call`，任何路径都不重发。调用前必须完成全部分页发现，参数在本地按 Schema 做必填、类型和 enum 校验，失败属于本地错误（退出码 1），不会发出调用。调用已发出但没有拿到可判定的响应时（超时、网络中断、5xx、超大或畸形结果），输出 `data.execution_state: "unknown"`，提示调用方先核实再决定是否重跑。
+
+**输出。** 本地错误写 stderr，退出码 1；远端失败输出 `ok:false` envelope 到 stdout，保留已完成阶段和脱敏后的响应 headers，退出码 2；最终 envelope 走共享 `--jq`。`--dry-run` 不发出任何请求。错误码和参数规则见 `skills/bk-cli-mcp/SKILL.md`。
+
 ## 6. Agent-Friendly 设计优化
 
 bk-cli 针对 Agent 和自动化场景做了多项约束型优化，这些不是"附加体验"，而是主设计目标。
@@ -484,7 +496,7 @@ CLI 级错误输出到 stderr：
 
 ### 7.5 内置 `--jq` 结果投影
 
-`api`、YAML action、Go action 和 `cmdb list_biz_hosts_all` 支持独立的本地 `--jq '<expression>'`。该 flag 只在支持的执行命令注册，不是 root persistent flag；context、auth、doctor、version、update 等命令显式使用时返回 unknown flag。帮助仍走原帮助路径，不执行请求。
+`api`、`mcp`、YAML action、Go action 和 `cmdb list_biz_hosts_all` 支持独立的本地 `--jq '<expression>'`。该 flag 只在支持的执行命令注册，不是 root persistent flag；context、auth、doctor、version、update 等命令显式使用时返回 unknown flag。帮助仍走原帮助路径，不执行请求。
 
 - 根输入为完整最终 envelope（包括 `.ok`、`.status`、`.headers`、`.data` 或 `.request`），聚合结束后执行一次。未传 flag 时保持原有输出与退出判定。
 - 每个结果输出一行紧凑 JSON，字符串带引号并转义，多个结果形成 JSON Lines；`null` / `false` 不改变原命令退出码，`empty` 不输出字节。不提供外部 jq 的 `-r` / `-e` 或命令行选项。

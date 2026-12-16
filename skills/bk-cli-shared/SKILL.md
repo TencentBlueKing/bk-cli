@@ -52,7 +52,7 @@ bk-cli doctor --offline
 | `--header 'Key:Value'` | 请求类命令，可重复 | 传入额外请求头；header name 和 value 会在本地校验 |
 | `--body '<json>'` | 支持 body 的请求类命令 | 传入 JSON body，CLI 管理 `Content-Type: application/json` |
 | `--timeout <duration>` | `bk-cli api` | 单次覆盖 context timeout，例如 `180s` |
-| `--jq '<expression>'` | `api` 和系统 action | 对完整最终 envelope 做本地投影，输出 JSON Lines，无需安装外部 jq |
+| `--jq '<expression>'` | `api`、`mcp` 和系统 action | 对完整最终 envelope 做本地投影，输出 JSON Lines，无需安装外部 jq |
 
 ## 多 Context 管理
 
@@ -96,7 +96,7 @@ bk-cli api bk-iam GET /api/v2/systems/ --context devops
 
 ## 内置 `--jq` 结果投影
 
-`api` 和系统 action 支持 `--jq '<expression>'`，不需要外部 jq。表达式的根输入是完整的最终 envelope，可读取 `.ok`、`.status`、`.headers`、`.data`；`--dry-run` 则可读取已脱敏的 `.request`。`cmdb list_biz_hosts_all` 在全部分页聚合完成后投影一次。
+`api`、`mcp` 和系统 action 支持 `--jq '<expression>'`，不需要外部 jq。表达式的根输入是完整的最终 envelope，可读取 `.ok`、`.status`、`.headers`、`.data`；`--dry-run` 则可读取已脱敏的 `.request`。`cmdb list_biz_hosts_all` 在全部分页聚合完成后投影一次。
 
 ```bash
 # 提取响应 data
@@ -167,6 +167,7 @@ unset BK_CLI_BK_APP_CODE BK_CLI_BK_APP_SECRET BK_CLI_BK_TOKEN BK_CLI_BK_TICKET B
 ## 与系统专属 Skill 的关系
 
 - `bk-cli-api` 补充原始 API 调用的 URL 构造、`--query`、`--path` 和输出解析细节。
+- `bk-cli-mcp` 说明远程 MCP 工具的发现与调用。`bk-cli mcp` 使用独立的 `mcp.json` 配置和其中的 headers 认证，不使用本 skill 中的 context、`auth login` 凭据、stage 和 tenant 规则。
 - 系统专属 skill 只补充该系统自己的命令语义、业务字段和示例。
 - 本 skill 只负责共享使用规则、公共输入约定和排障入口，不解释命令是如何在仓库里实现出来的。
 - 如果你是在扩展命令、维护 skill，或修改共享请求契约，请切换到 `AGENTS.md` 和 `docs/design.md`。
