@@ -56,6 +56,9 @@ func module(name, description string) systemcmd.SystemSpec {
 }
 
 func registerCommands(parent *cobra.Command, deps systemcmd.BuildDeps) error {
+	if parent.Name() == "template" {
+		parent.AddCommand(newGetTemplateInfoCmd(deps))
+	}
 	if parent.Name() == "sops" || parent.Name() == "task" {
 		for _, cmd := range []*cobra.Command{newCreateTaskCmd(deps), newStartTaskCmd(deps), newOperateTaskCmd(deps)} {
 			if parent.Name() == "task" {

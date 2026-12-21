@@ -43,22 +43,6 @@ var _ = Describe("BuildActionInputSpec", func() {
 		Expect(spec.GeneratedFlags[1].FlagName).To(Equal("keyword"))
 	})
 
-	It("uses an explicit flag name without renaming the API parameter", func() {
-		param := system.Param{Name: "format", FlagName: "template_format", In: "query", Type: "string"}
-		spec, err := system.BuildActionInputSpec(&system.Action{Params: []system.Param{param}})
-		Expect(err).NotTo(HaveOccurred())
-		Expect(spec.GeneratedFlags[0].FlagName).To(Equal("template_format"))
-		Expect(spec.GeneratedFlags[0].Param.Name).To(Equal("format"))
-
-		for _, alias := range []string{"format", "body", "other"} {
-			param.FlagName = alias
-			_, err = system.BuildActionInputSpec(&system.Action{Params: []system.Param{
-				param, {Name: "other", In: "query", Type: "string"},
-			}})
-			Expect(err).To(HaveOccurred(), alias)
-		}
-	})
-
 	It("rejects duplicate path params", func() {
 		action := &system.Action{
 			Name: "broken",

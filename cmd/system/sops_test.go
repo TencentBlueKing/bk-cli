@@ -19,12 +19,14 @@
 package system
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -99,12 +101,83 @@ var _ = Describe("SOPS grouped and flat commands", func() {
 		Entry("start", "start_task --task_id 10"),
 		Entry("operate", "operate_task --task_id 10 --action pause"),
 	)
+	It("reports missing flags before reading a file or waiting on an open stdin pipe", func() {
+		Expect(systemtest.SetupTestContext("https://example.com")).To(Succeed())
+		binary := filepath.Join(dir, "bk-cli")
+		output, err := exec.Command("go", "build", "-o", binary, "../..").CombinedOutput()
+		Expect(err).NotTo(HaveOccurred(), string(output))
+
+		for _, tc := range []struct{ args, missing string }{
+			{"start_task --bk_biz_id 2", "task_id"},
+			{"task start_task --bk_biz_id 2", "task_id"},
+			{"create_task --bk_biz_id 2", "template_id"},
+			{"task create_task --template_id 3", "bk_biz_id"},
+			{"operate_task --bk_biz_id 2 --action pause", "task_id"},
+			{"get_task_detail --bk_biz_id 2", "task_id"},
+			{"task get_tasks_status", "bk_biz_id"},
+			{"template create_template_scheme --bk_biz_id 2", "template_id"},
+			{"plugin get_plugin_detail --bk_biz_id 2", "code"},
+		} {
+			args := append([]string{"sops"}, strings.Fields(tc.args)...)
+			args = append(args, "--dry-run", "--body", "-")
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			child := exec.CommandContext(ctx, binary, args...)
+			// Keep the writer open until the child exits. Reading stdin would block.
+			stdin, err := child.StdinPipe()
+			Expect(err).NotTo(HaveOccurred())
+			output, err := child.CombinedOutput()
+			timedOut := ctx.Err()
+			cancel()
+			_ = stdin.Close()
+			Expect(timedOut).NotTo(HaveOccurred(), tc.args)
+			Expect(err).To(BeAssignableToTypeOf(&exec.ExitError{}), tc.args)
+			Expect(string(output)).To(MatchRegexp(`"message": "[^\n]*`+tc.missing), tc.args)
+
+			_, err = run(
+				true,
+				append(strings.Fields(tc.args), "--body", "@"+filepath.Join(dir, "missing"))...)
+			Expect(err).To(MatchError(ContainSubstring(tc.missing)), tc.args)
+		}
+	})
+	It("preserves legacy array previews from inline, file and stdin overrides", func() {
+		Expect(systemtest.SetupTestContext("https://example.com")).To(Succeed())
+		path := filepath.Join(dir, "body.json")
+		Expect(os.WriteFile(path, []byte("[]"), 0o600)).To(Succeed())
+		original := os.Stdin
+		DeferCleanup(func() { os.Stdin = original })
+		for _, args := range []string{"start_task", "task start_task", "operate_task", "task operate_task"} {
+			input, err := os.Open(path)
+			Expect(err).NotTo(HaveOccurred())
+			DeferCleanup(input.Close)
+			os.Stdin = input
+			base := append(strings.Fields(args), "--bk_biz_id", "2", "--task_id", "10", "--body")
+			for _, body := range []string{"[]", "@" + path, "-"} {
+				out, err := run(true, append(base, body)...)
+				Expect(err).NotTo(HaveOccurred())
+				Expect(out).To(ContainSubstring(`"body": []`))
+			}
+		}
+		_, err := run(true, "start_task", "--bk_biz_id", "2", "--task_id", "10", "--body", "[")
+		Expect(err).To(HaveOccurred())
+		_, err = run(true, "task", "get_tasks_status", "--bk_biz_id", "2", "--body", "[]")
+		Expect(err).To(MatchError(ContainSubstring("JSON object")))
+	})
+	It("documents the task filter version limits in both flag descriptions", func() {
+		cmd, _, err := build(true).Find([]string{"sops", "task", "get_task_list"})
+		Expect(err).NotTo(HaveOccurred())
+		for _, key := range []string{"template_source", "create_info"} {
+			usage := cmd.Flags().Lookup(key).Usage
+			Expect(usage).To(ContainSubstring("internal V3.6.X API Server"))
+			Expect(usage).To(ContainSubstring("ignored by public bk-sops"))
+		}
+	})
 	It("keeps rejecting missing required bodies and empty files", func() {
 		_, err := run(false, "task", "get_tasks_status", "--bk_biz_id", "2", "--body=")
 		Expect(err).To(MatchError(ContainSubstring("required parameter --body")))
+		Expect(systemtest.SetupTestContext("https://example.com")).To(Succeed())
 		path := filepath.Join(dir, "empty.json")
 		Expect(os.WriteFile(path, nil, 0o600)).To(Succeed())
-		_, err = run(false, "start_task", "--bk_biz_id", "2", "--task_id", "10", "--body", "@"+path)
+		_, err = run(true, "start_task", "--bk_biz_id", "2", "--task_id", "10", "--body", "@"+path)
 		Expect(err).To(MatchError(ContainSubstring("is empty")))
 	})
 	It("sends exact constants and integer batch IDs to the gateway", func() {
@@ -167,6 +240,24 @@ var _ = Describe("SOPS grouped and flat commands", func() {
 		),
 		Entry("one-time tasks", "task get_task_list --template_source onetime --template_id 001",
 			url.Values{"template_source": {"onetime"}, "template_id": {"001"}}),
+		Entry("internal task filters", "task get_task_list --template_source business --create_info sample",
+			url.Values{"template_source": {"project"}, "create_info": {"sample"}}),
+		Entry("omitted template format", "template get_template_info --template_id 3", url.Values{}),
+		Entry("explicit template options", "template get_template_info --template_id 3 --template_format json "+
+			"--include_constants=false --include_subprocess --unfold_subprocess --include_executor_proxy "+
+			"--include_notify --include_webhook --scope project",
+			url.Values{
+				"format":             {"json"},
+				"include_constants":  {"false"},
+				"include_subprocess": {"true"},
+				"unfold_subprocess": {
+					"true",
+				},
+				"include_executor_proxy": {"true"},
+				"include_notify":         {"true"},
+				"include_webhook":        {"true"},
+				"scope":                  {"project"},
+			}),
 		Entry("project templates", "template get_template_list --template_source project",
 			url.Values{"template_source": {"project"}}),
 		Entry(
@@ -198,6 +289,11 @@ var _ = Describe("SOPS grouped and flat commands", func() {
 			_, err := run(false, strings.Fields(args)...)
 			Expect(err).To(MatchError(ContainSubstring(field)))
 		},
+		Entry(
+			"reserved format",
+			"template get_template_info --bk_biz_id 2 --template_id 1 --format yaml",
+			"unknown flag",
+		),
 		Entry("negative limit", "get_task_list --bk_biz_id 2 --limit -1", "limit"),
 		Entry("negative offset", "analytics get_mini_app_list --bk_biz_id 2 --offset -1", "offset"),
 		Entry("template path ID", "template get_template_info --bk_biz_id 2 --template_id 0", "template_id"),

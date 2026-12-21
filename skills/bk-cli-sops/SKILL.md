@@ -37,7 +37,8 @@ bk-cli sops task start_task --bk_biz_id 2 --task_id 101 --dry-run
 ```
 
 - 执行方案 ID 来自 `get_template_schemes`。可用单个 ID 或 JSON 数组。不要重复选择同一方案，例如 `12`、`"012"` 和 `"１２"` 代表同一个 ID。有执行方案时，不要同时传 `pipeline_tree` 或非空的 `execute_task_nodes_id`、`exclude_task_nodes_id`。
-- 项目模板支持 `--template_source project` 和 `business`。按任务来源查询时，两者都会按 `project` 过滤。一次性任务可用 `get_task_list --template_source onetime` 查询。
+- 项目模板支持 `--template_source project` 和 `business`。查询任务时，CLI 会将 `business` 转为 `project` 发送。
+- **版本限制**：`sops task get_task_list` 的 `--template_source` 和 `--create_info` 已确认在内部版 V3.6.X API Server 支持，可用 `--template_source onetime` 查询一次性任务。公开版 bk-sops（`dev_multi_tenant_iamv4`，`cb0182a`）会忽略这两个参数，即使请求成功也可能返回其他来源的任务。执行操作前请核对任务 ID 和来源。
 - 公共模板使用 `get_common_template_list`、`get_common_template_info` 查询，创建任务时指定 `--template_source common` 和目标业务。
 - 从实际创建结果取 `task_id`，需要改参时可在启动前使用 `modify_constants_for_task`。启动返回成功只表示请求已受理，随后查询执行状态。
 

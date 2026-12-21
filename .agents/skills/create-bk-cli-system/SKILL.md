@@ -376,7 +376,7 @@ actions:
 - `header` 仅用于帮助文本，不生成独立 flag
 - 不要写 `in: body`
 - action 额外共享 `--stage`、`--body '<json>'` 和重复的 `--header 'Key:Value'`；有 `body_schema` 时额外支持 help modifier `--body-schema`；有 `body_required: true` 时 `--body` 是执行必填项
-- 生成的 flag 名不能与保留 flag 冲突。可用 `flag_name` 单独指定 CLI 名，网关仍使用 `name`。保留名包括 `body`、`body-schema`、`header`、`stage`、`help`、`context`、`dry-run`、`format`、`verbose`、`insecure`
+- param 名不能与保留 flag 冲突：`body`、`body-schema`、`header`、`stage`、`help`、`context`、`dry-run`、`format`、`verbose`、`insecure`
 - 同一 action 内 path 和 query param 名不能重复
 
 ### Go-implemented action 工作流

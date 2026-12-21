@@ -18,8 +18,8 @@ actions:
       - {name: is_finished, in: query, type: bool, required: false, description: "Is finished"}
       - {name: executor, in: query, type: string, required: false, description: "Executor"}
       - {name: create_method, in: query, type: string, required: false, description: "Create method"}
-      - {name: create_info, in: query, type: string, required: false, description: "Create info"}
-      - {name: template_source, in: query, type: string, required: false, description: "Task source: project (alias: business), common or onetime"}
+      - {name: create_info, in: query, type: string, required: false, description: "Creation info (supported on internal V3.6.X API Server, ignored by public bk-sops at cb0182a)"}
+      - {name: template_source, in: query, type: string, required: false, description: "Task source: project (alias: business), common or onetime (supported on internal V3.6.X API Server, ignored by public bk-sops at cb0182a)"}
       - {name: template_id, in: query, type: string, required: false, description: "Template ID"}
       - {name: template_ids, in: query, type: string, required: false, description: "Comma-separated template IDs"}
       - {name: is_child_taskflow, in: query, type: bool, required: false, description: "Is child taskflow"}

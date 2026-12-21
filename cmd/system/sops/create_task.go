@@ -54,15 +54,15 @@ func newCreateTaskCmd(deps systemcmd.BuildDeps) *cobra.Command {
 				return err
 			}
 
-			bodyJSON, err := buildCreateTaskBody(body, name, constants, source, schemes)
-			if err != nil {
-				return err
-			}
-
 			if err := systemcmd.ValidatePositiveIntFlag("bk_biz_id", bizID); err != nil {
 				return err
 			}
 			if err := systemcmd.ValidatePositiveIntFlag("template_id", templateID); err != nil {
+				return err
+			}
+
+			bodyJSON, err := buildCreateTaskBody(body, name, constants, source, schemes)
+			if err != nil {
 				return err
 			}
 
@@ -95,7 +95,7 @@ func newCreateTaskCmd(deps systemcmd.BuildDeps) *cobra.Command {
 
 func buildCreateTaskBody(bodyOverride, name, constants, source, schemes string) (string, error) {
 	if bodyOverride != "" {
-		return bodyOverride, nil
+		return validatedBody("create_task", bodyOverride)
 	}
 	if err := systemcmd.ValidateNonEmptyStringFlag("name", name); err != nil {
 		return "", err

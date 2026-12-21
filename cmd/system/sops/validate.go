@@ -43,31 +43,53 @@ func validateInputs(cmd *cobra.Command, _ []string) error {
 	if err := validateFlags(cmd); err != nil {
 		return err
 	}
+	// Only inspect object bodies whose fields are validated here. Legacy raw
+	// overrides (e.g. start_task) go straight to the shared JSON reader.
+	switch cmd.Name() {
+	case "get_tasks_status", "operate_node", "preview_task_tree", "create_template", "create_template_scheme",
+		"create_periodic_task", "modify_cron_for_periodic_task", "modify_constants_for_task",
+		"modify_constants_for_periodic_task", "set_periodic_task_enabled":
+	default:
+		return nil
+	}
 	schemaHelp, _ := flags.GetBool("body-schema")
 	raw, _ := flags.GetString("body")
 	// An empty literal means omitted. Required bodies are checked by the runner.
 	if raw == "" || schemaHelp {
 		return nil
 	}
+	// Cobra normally checks required flags after PreRunE. Do it before any
+	// file or stdin read so an incomplete command cannot wait for its writer.
+	if err := cmd.ValidateRequiredFlags(); err != nil {
+		return err
+	}
+	body, err := validatedBody(cmd.Name(), raw)
+	if err != nil {
+		return err
+	}
+	return flags.Set("body", body)
+}
+
+func validatedBody(action, raw string) (string, error) {
 	body, err := requestexec.ResolveBodyJSON(raw)
 	if err != nil {
-		return output.UserError("request_error", err.Error(), "Check --body input")
+		return "", output.UserError("request_error", err.Error(), "Check --body input")
 	}
 	var fields map[string]any
 	if !decodeInput(body, &fields) || fields == nil {
-		return invalid("body must be a JSON object")
+		return "", invalid("body must be a JSON object")
 	}
-	if err = validateBody(cmd.Name(), fields); err != nil {
-		return err
+	if err = validateBody(action, fields); err != nil {
+		return "", err
 	}
-	if cmd.Name() == "get_tasks_status" {
+	if action == "get_tasks_status" {
 		// Send normalized integer IDs, never floating-point task identifiers.
 		body, err = systemcmd.MarshalJSON(fields)
 		if err != nil {
-			return err
+			return "", err
 		}
 	}
-	return flags.Set("body", body)
+	return body, nil
 }
 
 // Preserve numeric IDs and constants without a float64 round trip.

@@ -1,6 +1,6 @@
 id: SOPS-011
 name: sops template get_template_info request
-tags: [coverage-system_yaml, suite-integration]
+tags: [coverage-system_go, suite-integration]
 steps:
   - name: init mock context
     command: [context, init, --bk_api_url_tmpl, "${MOCK_API_BASE_URL}/{gateway_name}"]

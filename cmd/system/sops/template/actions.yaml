@@ -22,29 +22,6 @@ actions:
     examples:
       - "bk-cli sops template get_template_list --bk_biz_id 2 --name_keyword deploy"
 
-  - name: get_template_info
-    description: "Get template details and input variables"
-    method: GET
-    path: /get_template_info/{template_id}/{bk_biz_id}/
-    authConfig:
-      appVerifiedRequired: true
-      userVerifiedRequired: true
-      resourcePermissionRequired: true
-    params:
-      - {name: template_id, in: path, type: int, required: true, description: "Template ID"}
-      - {name: bk_biz_id, in: path, type: int, required: true, description: "CMDB business ID (project ID with scope=project)"}
-      - {name: template_source, in: query, type: string, required: false, description: "Template source: business, project or common"}
-      - {name: format, flag_name: template_format, in: query, type: string, required: false, description: "Pipeline tree format: json (default) or yaml"}
-      - {name: include_constants, in: query, type: bool, required: false, description: "Include global variables"}
-      - {name: include_subprocess, in: query, type: bool, required: false, description: "Include subprocess"}
-      - {name: unfold_subprocess, in: query, type: bool, required: false, description: "Unfold subprocess"}
-      - {name: include_executor_proxy, in: query, type: bool, required: false, description: "Include executor proxy"}
-      - {name: include_notify, in: query, type: bool, required: false, description: "Include notify"}
-      - {name: include_webhook, in: query, type: bool, required: false, description: "Include webhook"}
-      - {name: scope, in: query, type: string, required: false, description: "ID namespace: cmdb_biz (default) or project"}
-    examples:
-      - "bk-cli sops template get_template_info --template_id 100 --bk_biz_id 2 --include_constants --template_format yaml"
-
   - name: get_common_template_list
     description: "List common templates"
     method: GET
