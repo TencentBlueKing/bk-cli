@@ -22,7 +22,10 @@ import (
 	_ "embed"
 	"fmt"
 	"net/http"
+	"regexp"
+	"slices"
 	"sort"
+	"strings"
 
 	"github.com/TencentBlueKing/bk-cli/cmd/system/internal/monitorapi"
 
@@ -35,7 +38,14 @@ import (
 //go:embed catalog/tools.json
 var catalogJSON []byte
 
+// Config actions never enter the read executor, Profile presets or automatic probes.
+//
+//go:embed catalog/config.json
+var configJSON []byte
+
 type catalog struct {
+	Changes       []tool
+	ByChange      map[string]tool
 	Version       string            `json:"catalog_version"`
 	Tools         []tool            `json:"tools"`
 	Actions       map[string]string `json:"actions"`
@@ -43,6 +53,7 @@ type catalog struct {
 }
 
 type tool struct {
+	ConfigAction  string              `json:"config_action,omitempty"`
 	Endpoint      monitorapi.Endpoint `json:"endpoint"`
 	Module        string              `json:"module"`
 	Category      string              `json:"category"`
@@ -80,6 +91,7 @@ type conditionalAction struct {
 }
 
 type param struct {
+	Nullable    bool     `json:"nullable,omitempty"`
 	Name        string   `json:"name"`
 	Type        string   `json:"type"`
 	Items       string   `json:"items,omitempty"`
@@ -101,11 +113,14 @@ var modules = []module{
 	{"log", "log", "Log scenes, index sets, fields, search, context and analysis"},
 	{"alert", "alert", "Alerts, alert events, targets and related strategies"},
 	{"event", "event", "Event sources and event search"},
-	{"apm", "apm", "APM applications, services, traces, spans and profiling"},
-	{"dashboard", "dashboard", "Dashboard tree and dashboard details"},
+	{"apm", "apm", "APM applications, services, traces, LLM spans and profiling plans"},
+	{"dashboard", "dashboard", "Dashboard tree, variables, details and configuration"},
 	{"relation", "relation", "Resource relations"},
-	{"alarm", "alert_handling", "Alarm strategies, shields, notice groups and action configs (read only)"},
-	{"collect", "log_collection", "Log collectors, index-set groups and ETL preview (read only)"},
+	{"alarm", "alert_handling", "Alarm strategies, shields, notice groups and action configs"},
+	{"collect", "log_collection", "Log collectors, storage, index sets and ETL preview"},
+	{"uptime", "uptime_check", "Uptime check nodes, tasks and deployment status"},
+	{"collector", "metric_collection", "Metric plugins, collectors, ConfigMap and deployment status"},
+	{"recording", "recording_rule", "Preview, configure and apply recording rules"},
 	{"extract", "log_extract", "Log-extraction topology, hosts, paths and task state (read only)"},
 }
 
@@ -120,7 +135,10 @@ func loadCatalog() (*catalog, map[string]tool, error) {
 		known[item.Name] = struct{}{}
 	}
 	for _, item := range value.Tools {
-		if item.Endpoint.Path == "" ||
+		if item.ConfigAction != "" || slices.Contains(item.Capabilities, "mutation") ||
+			slices.Contains(item.Capabilities, "export") ||
+			!strings.HasPrefix(item.Endpoint.Path, "/mcp/") ||
+			strings.HasPrefix(item.Name, "whale_") ||
 			(item.Endpoint.Method != http.MethodGet && item.Endpoint.Method != http.MethodPost) ||
 			item.Endpoint.Path == "/mcp/execute_tool/" {
 			return nil, nil, fmt.Errorf("invalid API route for %q", item.Name)
@@ -133,6 +151,31 @@ func loadCatalog() (*catalog, map[string]tool, error) {
 		}
 		byName[item.Name] = item
 	}
+	if err := json.Unmarshal(configJSON, &value.Changes); err != nil {
+		return nil, nil, fmt.Errorf("invalid monitor configuration catalog: %w", err)
+	}
+	value.ByChange = make(map[string]tool, len(value.Changes))
+	validName := regexp.MustCompile("^[a-z][a-z0-9_]+$")
+	for _, item := range value.Changes {
+		if _, ok := known[item.Module]; !ok || item.Category != moduleByName(item.Module).Category ||
+			!validName.MatchString(item.Name) || strings.HasPrefix(item.Name, "whale_") ||
+			!validConfigEndpoint(item) || item.ConfigAction == "" ||
+			!slices.Equal(item.Capabilities, []string{"mutation"}) ||
+			!hasParam(item, "bk_biz_id") || hasParam(item, "confirm") ||
+			byName[item.Name].Name != "" || value.ByChange[item.Name].Name != "" {
+			return nil, nil, fmt.Errorf("invalid monitor configuration tool %q", item.Name)
+		}
+		value.ByChange[item.Name] = item
+	}
 	sort.Slice(value.Tools, func(i, j int) bool { return value.Tools[i].Name < value.Tools[j].Name })
 	return &value, byName, nil
+}
+
+// Writes are bound to individual, user-authorized gateway resources.
+func validConfigEndpoint(item tool) bool {
+	endpoint := item.Endpoint
+	return item.Name != "execute_tool" && endpoint.Path == "/mcp/"+item.Name+"/" &&
+		endpoint.Method == http.MethodPost && len(endpoint.QueryParams) == 0 &&
+		endpoint.Auth.UserVerifiedRequired && !endpoint.Auth.AppVerifiedRequired &&
+		endpoint.Auth.ResourcePermissionRequired
 }

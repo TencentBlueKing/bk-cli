@@ -38,6 +38,9 @@ func init() {
 			routes[item.Name] = item.Endpoint
 		}
 		monitorapi.SetEndpoints(routes)
+		for _, change := range catalogData.Changes {
+			monitorapi.RegisterConfig(change.Name, change.Endpoint)
+		}
 	}
 }
 
@@ -60,6 +63,11 @@ func NewSystemSpec() systemcmd.SystemSpec {
 				for _, item := range catalogData.Tools {
 					if item.Module == current.Name {
 						parent.AddCommand(newToolCmd(item, deps))
+					}
+				}
+				for _, change := range catalogData.Changes {
+					if change.Module == current.Name {
+						parent.AddCommand(newConfigCmd(change, deps))
 					}
 				}
 				return nil
@@ -85,8 +93,16 @@ func supportedTools() []string {
 	return names
 }
 
+func reviewedTool(name string) (tool, bool) {
+	if item, ok := toolsByName[name]; ok {
+		return item, true
+	}
+	item, ok := catalogData.ByChange[name]
+	return item, ok
+}
+
 func commandName(name string) string {
-	item, ok := toolsByName[name]
+	item, ok := reviewedTool(name)
 	if !ok {
 		return ""
 	}
@@ -94,7 +110,7 @@ func commandName(name string) string {
 }
 
 func nextCommands(name, biz string) []string {
-	item, ok := toolsByName[name]
+	item, ok := reviewedTool(name)
 	if !ok {
 		return nil
 	}

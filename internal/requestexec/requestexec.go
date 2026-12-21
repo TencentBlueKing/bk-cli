@@ -84,6 +84,9 @@ type RequestSpec struct {
 	Timeout    string
 	AuthConfig api.AuthPolicy
 
+	// NoRedirect prevents redirects from replaying a non-idempotent request.
+	NoRedirect bool
+
 	// HandleResponse consumes an HTTP 200 body instead of JSON decoding. The shared
 	// executor closes the body, preserves response headers and skips it on dry-run
 	// and failures. Callback errors propagate unchanged. Redirects are not followed
@@ -291,7 +294,7 @@ func executeRequest(runtime *Runtime, spec RequestSpec, timeoutErrorLabel string
 	}
 
 	client := api.NewClient(timeout, api.WithInsecureSkipVerify(runtime.Insecure))
-	if spec.HandleResponse != nil {
+	if spec.NoRedirect || spec.HandleResponse != nil {
 		client.HTTPClient.CheckRedirect = func(*http.Request, []*http.Request) error {
 			return http.ErrUseLastResponse
 		}

@@ -75,8 +75,8 @@ needed; it is neither denial nor grant. Use permission check for one resource.`,
 				reply, err := monitorapi.Call(rt, "lookup_tool", map[string]any{
 					"category":       item.Category,
 					"bk_biz_id":      biz,
-					"available_only": false,
-					"page_size":      100,
+					"available_only": false, "for_cli": true,
+					"page_size": 100,
 				})
 				if err != nil {
 					return err
@@ -87,7 +87,7 @@ needed; it is neither denial nor grant. Use permission check for one resource.`,
 				for _, value := range monitorapi.List(monitorapi.Map(reply.Data)["tools"]) {
 					card := monitorapi.Map(value)
 					name, _ := card["name"].(string)
-					if _, ok := toolsByName[name]; !ok {
+					if !permissionCardSupported(name, card) {
 						continue
 					}
 					state, _ := card["permission_state"].(string)
@@ -231,7 +231,7 @@ func applyModule(cmd *cobra.Command, rt *monitorapi.Runtime, biz, moduleName str
 	}
 	item := moduleByName(moduleName)
 	reply, err := monitorapi.Call(rt, "lookup_tool", map[string]any{
-		"category": item.Category, "bk_biz_id": biz, "available_only": false, "page_size": 100,
+		"category": item.Category, "bk_biz_id": biz, "available_only": false, "for_cli": true, "page_size": 100,
 	})
 	if err != nil || reply.IsDryRun() {
 		return printReply(cmd, reply, err)
@@ -240,7 +240,7 @@ func applyModule(cmd *cobra.Command, rt *monitorapi.Runtime, biz, moduleName str
 	for _, value := range monitorapi.List(monitorapi.Map(reply.Data)["tools"]) {
 		card := monitorapi.Map(value)
 		name, _ := card["name"].(string)
-		if _, ok := toolsByName[name]; !ok {
+		if !permissionCardSupported(name, card) {
 			continue
 		}
 		switch card["permission_state"] {
@@ -280,7 +280,19 @@ func applyModule(cmd *cobra.Command, rt *monitorapi.Runtime, biz, moduleName str
 	return writeMonitorEnvelope(cmd, &output.Envelope{OK: true, Data: data})
 }
 
+// Older servers may report an MCP permission for a change. Only a matching
+// management action is evidence of CLI write access.
+func permissionCardSupported(name string, card map[string]any) bool {
+	if _, ok := toolsByName[name]; ok {
+		return true
+	}
+	return commandForTool(card) != ""
+}
+
 func permissionRow(name, state, biz, contextName string, p *selectedProfile) map[string]any {
+	if _, change := catalogData.ByChange[name]; change {
+		p = nil
+	}
 	row := map[string]any{"tool": name, "command": commandName(name), "state": state}
 	switch state {
 	case "missing":
@@ -295,10 +307,19 @@ func permissionTarget(cmd *cobra.Command, biz, name, body string) (map[string]an
 	if err := monitorapi.RequireBiz(biz); err != nil {
 		return nil, err
 	}
+	if _, change := catalogData.ByChange[name]; change {
+		if currentProfile(cmd) != nil || body != "" {
+			return nil, monitorapi.InputError(
+				"invalid_config_scope",
+				"配置权限按目标业务检查，请仅指定 --bk_biz_id 和 --tool。",
+			)
+		}
+		return nil, nil
+	}
 	if _, ok := toolsByName[name]; !ok {
 		return nil, monitorapi.InputError(
 			"invalid_tool",
-			"未知的只读工具；先运行 bk-cli monitor permission list --bk_biz_id "+biz+"。",
+			"未知的监控工具；先运行 bk-cli monitor permission list --bk_biz_id "+biz+"。",
 		)
 	}
 	values := map[string]any{}

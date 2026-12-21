@@ -99,12 +99,13 @@ var judgments = map[string]bool{
 	"permission_missing": true, "permission_denied": true, "resource_blocked": true, "retry_later": true,
 }
 
-// Endpoint is the reviewed HTTP operation for one read-only command.
+// Endpoint describes one reviewed HTTP operation.
 type Endpoint struct {
-	Method      string            `json:"method"`
-	Path        string            `json:"path"`
-	QueryParams []string          `json:"query_params"`
-	Auth        syslib.AuthConfig `json:"auth"`
+	configuration bool
+	Method        string            `json:"method"`
+	Path          string            `json:"path"`
+	QueryParams   []string          `json:"query_params"`
+	Auth          syslib.AuthConfig `json:"auth"`
 }
 
 var endpoints = map[string]Endpoint{}
@@ -206,7 +207,7 @@ func request(rt *Runtime, endpoint Endpoint, args map[string]any) (*Reply, error
 	spec := syslib.RequestSpec{
 		GatewayName: gatewayName, Method: endpoint.Method,
 		Path: endpoint.Path, Stage: rt.Stage, Headers: rt.Headers, AuthConfig: &endpoint.Auth,
-		RepeatedQueryKeys: repeatedKeys,
+		RepeatedQueryKeys: repeatedKeys, NoRedirect: endpoint.configuration,
 	}
 	var err error
 	if len(query) > 0 {
@@ -234,6 +235,11 @@ func request(rt *Runtime, endpoint Endpoint, args map[string]any) (*Reply, error
 	}
 	rid := env.Headers[requestIDHeader]
 	wrapped, _ := env.Data.(map[string]any)
+	if endpoint.configuration {
+		if err := checkChangeResult(env, wrapped, rid); err != nil {
+			return nil, err
+		}
+	}
 	if !env.OK || wrapped == nil || wrapped["result"] != true {
 		return nil, classify(env.Status, wrapped, rid)
 	}
@@ -356,6 +362,13 @@ func StateDecision(state map[string]any) *Decision {
 			ExitCode: output.ExitCodeUserError,
 		}
 	case "missing":
+		if state["mode"] == "management" {
+			return &Decision{
+				Code: "permission_missing", Message: "缺少目标业务的配置管理权限。",
+				ExitCode: output.ExitCodeUserError,
+				AllOf:    permissionTargets(map[string]any{"fallback_permission": state}),
+			}
+		}
 		return &Decision{
 			Code:     "permission_missing",
 			Message:  "服务端明确判定无权：下列权限满足其一即可。CLI 不会自动申请。",

@@ -1,6 +1,6 @@
 ---
 name: bk-cli-monitor
-description: 当需要通过 `bk-cli monitor` 以用户权限查询蓝鲸观测数据时使用：业务空间、指标、日志、告警、事件、APM/Trace/Profiling、仪表盘、关联关系、告警配置、日志采集或日志提取状态。用户给出 bk_biz_id、告警 ID、索引集 ID、APM 应用、trace_id、指标表等标识，或要求判断某个观测工具能否执行时，优先使用本 skill。
+description: 当需要通过 `bk-cli monitor` 以用户权限查询蓝鲸观测数据或配置仪表盘、告警策略、采集、拨测和预计算规则时使用。覆盖业务空间、指标、日志、告警、事件、APM/Trace/Profiling、仪表盘、关联关系、告警配置、日志采集或日志提取状态。用户给出 bk_biz_id、告警 ID、索引集 ID、APM 应用、trace_id、指标表等标识，或要求判断某个观测工具能否执行时，优先使用本 skill。
 ---
 
 # bk-cli monitor — 使用与排障
@@ -8,12 +8,13 @@ description: 当需要通过 `bk-cli monitor` 以用户权限查询蓝鲸观测�
 开始前读取 [共享使用规则](../bk-cli-shared/SKILL.md)。本 Skill 面向执行观测任务的 Agent；人工准备配置见 [Profile 初始化](../../docs/monitor.md)。资源标识必须来自用户已确认的 Profile 或当前账号可见目录，不猜测业务、表、索引集、应用或 Trace ID。
 
 
-`bk-cli monitor` 面向研发、SRE 和自动化脚本，提供日志、指标、告警、调用链等观测数据的统一查询入口。用户可以在终端完成排查，也可以把同样的命令交给脚本或 Agent 使用，无需为每种数据分别编写接口调用。
+`bk-cli monitor` 面向研发、SRE 和自动化脚本，提供日志、指标、告警、调用链等观测数据的查询和配置入口。用户可以在终端完成排查，也可以把同样的命令交给脚本或 Agent 使用，无需为每种数据分别编写接口调用。
 
-它适合三类日常工作：
+日常工作包括以下几类。
 
 - **查问题**：检索错误日志、查看指标变化，从告警或单次调用继续查相关数据。
 - **复用查询**：通过团队维护的 Profile 保存常用数据来源和查询参数，减少反复查找业务、索引集与应用名称。
+- **变更配置**。按业务预检管理权限，预览目标和参数，得到明确确认后提交并回查。
 - **接入自动化**：取得结构化 JSON 结果和明确的失败状态，供巡检脚本、排障工具或 Agent 处理。
 
 > 使用前须具备包含 `monitor` 的构建、已登录的数据来源和对应资源权限。配置和预检均不替代执行时的服务端鉴权。
@@ -259,23 +260,26 @@ bk-cli monitor log search_logs \
 
 ## 5. 能力范围与命令发现
 
-当前提供 **11 个业务模块、69 个只读工具**。下表是命令覆盖范围，不表示每个工具在所有部署中都可用；实际可用性还取决于服务版本、数据接入和当前用户权限。
+当前提供 **14 个业务模块、96 个查询和 42 个配置操作**。下表是命令覆盖范围，不表示每个工具在所有部署中都可用；实际可用性还取决于服务版本、数据接入和当前用户权限。
 
-| 模块 | 工具数 | 可以查询什么 |
+| 模块 | 命令数 | 能力范围 |
 | --- | ---: | --- |
 | `log` | 10 | 日志场景、索引集（含关键词查找）、字段、日志、上下文及聚类结果 |
 | `metric` | 5 | 指标查找与 PromQL 模板、指标组、字段、PromQL 和 SQL 查询 |
 | `alert` | 12 | 告警、详情、事件和关联观测数据 |
-| `apm` | 12 | APM 应用（含关键词查找）、服务、Span、Trace 和性能剖析 |
+| `apm` | 26 | 应用、服务、Span、Trace、LLM 观测、性能剖析查询及主动采集计划管理 |
 | `event` | 3 | 自定义事件和日志关键字事件 |
 | `relation` | 2 | 资源关系的即时和时间段查询 |
 | `space` | 2 | 业务空间和集群目录 |
-| `dashboard` | 2 | 仪表盘目录及详情 |
-| `alarm` | 8 | 告警策略、屏蔽、通知组及处理套餐配置，只读查看 |
-| `collect` | 9 | 日志采集、索引集分组及清洗预览，只读查看 |
+| `dashboard` | 5 | 目录、详情、变量值，创建和更新仪表盘 |
+| `alarm` | 18 | 告警策略、屏蔽、通知组、处理套餐和分派组的查询与配置 |
+| `collect` | 20 | 日志采集、清洗、存储、自定义上报和索引集 |
+| `collector` | 12 | 指标采集插件、配置、启停、重试及下发状态 |
+| `uptime` | 12 | 拨测节点、任务配置、启停、下发和状态 |
+| `recording` | 7 | 预计算规则查询、预览、保存、删除和下发 |
 | `extract` | 4 | 日志提取范围及任务状态，不发起提取或下载 |
 
-另外提供 `find`、`tools`、`permission`、`profile` 和 `status` 辅助命令，不计入上述 69 个工具。
+另外提供 `find`、`tools`、`permission`、`profile` 和 `status` 辅助命令，不计入上述业务命令。
 
 不知道用哪个工具，或不确定参数时：
 
@@ -290,7 +294,29 @@ bk-cli monitor tools schema --tool search_logs
 bk-cli monitor log search_logs --help
 ```
 
-目录结果中的 `command` 表示已提供的 CLI 入口。服务端目录可能包含尚未封装的工具，不能据此推断 CLI 支持任意工具执行。
+目录只展示当前 CLI 已支持且与服务端风险级别匹配的命令。每页最多 100 条，后续页用 `--page 2` 等参数获取。使用 `--capability mutation` 查看可配置项。
+
+### 配置仪表盘和告警策略
+
+配置沿用 `POST /mcp/<操作名>/`。个人令牌需要获得对应操作的网关资源授权，用户还需要目标业务的配置管理权限。配置命令不读取 Profile，不允许通用工具转发。先核对 context、租户、业务 ID 和 stage，默认 stage 为 `prod`。用户只想查询、评估或预览时，不要执行写入。
+
+```bash
+bk-cli monitor tools search --bk_biz_id '<业务ID>' --capability mutation
+bk-cli monitor tools schema --tool create_dashboard
+bk-cli monitor permission check --bk_biz_id '<业务ID>' --tool create_dashboard
+bk-cli monitor dashboard create_dashboard --body @dashboard.json --dry-run
+bk-cli monitor tools schema --tool create_alarm_strategy
+bk-cli monitor permission check --bk_biz_id '<业务ID>' --tool create_alarm_strategy
+bk-cli monitor alarm create_alarm_strategy --body @strategy.json --dry-run
+```
+
+配置文件为单个 JSON 对象，包含 `bk_biz_id` 和业务字段。可以用 `--body -` 从标准输入读取，最大 5 MiB。使用 `--body` 时请在对象中提供完整参数。单独指定的业务 ID 必须与对象一致。也可以省略 `--body`，改用命令帮助列出的具名参数。
+
+- **仪表盘**。用 `get_dashboard_detail_by_uid` 获取模板。`configs` 是对象，键为 `grafana/<文件>.json` 或 `grafana/<目录>/<文件>.json`，值为单张 Grafana 仪表盘的 JSON 字符串。保留 `title`、`panels`、`__inputs`、`__requires`。`create_dashboard` 禁止覆盖，更新已有仪表盘时保留原 UID 并使用 `update_dashboard`。
+- **策略创建**。提供 `name`、`scenario`，以及 `metric`、`detect`、非空 `notice_group_ids` 或完整的 `items`、`detects`、`notice`。简化阈值策略需在 `detect` 中指定级别、算法、触发次数、检测窗口和阈值条件。
+- **策略更新**。用 `get_alarm_strategy` 精确定位单条策略，按 `update_alarm_strategy` 的契约提交完整配置并保留 `update_time` 和 `config_version`。若版本冲突，重新读取、比较差异并确认。
+- **预览与提交**。`--dry-run` 只在本地校验参数并展示目标、字段名和部分标识。预览不检查实时权限或下发结果。逐项核对原配置与改动，向用户说明业务、资源、覆盖或下发影响。用户明确确认后，对同一份输入将 `--dry-run` 换成 `--confirm`。文件内的 `confirm` 无法代替该选项。
+- **回查**。提交后按资源 ID 查询实际结果。收到 `configuration_conflict` 时，重新读取采集配置并向用户确认差异。保存和下发可能分开完成。收到 `configuration_deploy_failed` 时，使用返回的配置 ID 查询 `get_metric_collector_status`。遇到 `configuration_result_unknown`、`configuration_failed`、超时或部分失败时先查详情和下发状态，避免重复提交。禁止将完整配置、脚本或连接信息贴到日志和会话中。
 
 ## 6. 权限与问题定位
 
@@ -351,7 +377,7 @@ bk-cli monitor status --offline
 - **输出可供程序处理。** 命令返回结构化 JSON，包含成功状态和数据；错误带有错误码，适用时提供下一步命令。脚本应同时检查退出码及结果，不能只看是否输出了 JSON。
 - **可先预览请求。** 在查询命令后加 `--dry-run`，检查实际业务、资源和时间范围，不发送查询；这不证明权限或查询表达式有效。带 `now` / `since` 的预览与执行会分别取时钟，精确复现时应固定两个时间边界。
 - **空结果不是“没有故障”。** 它只表示本次范围与条件没有命中；CLI 不会自动扩大时间、换索引或切换数据来源。
-- **只提供只读入口。** 当前不创建或修改告警策略、采集配置、屏蔽规则，不启动任务或提供文件导出下载。只读命令也不表示用户凭据本身只有读取权限。
+- **明确区分查询和变更。** Profile 和自动探测只调用只读工具。配置变更需要单独确认。当前没有文件导出下载、即时 Profiling 采集或即时拨测入口。
 - **不替代分析判断。** CLI 提供数据和可复用查询，不保证自动得出根因；指标口径、过滤条件和处置动作仍需结合业务确认。
 - **不强制迁移。** 它可以与观测页面及已有 MCP 入口并行使用；共同遵守服务端权限，但不代表不同入口的登录状态和配置可直接互换。
 
@@ -359,7 +385,7 @@ bk-cli monitor status --offline
 
 ## 通用请求参数与输出
 
-业务命令逐一调用对应的 HTTP API。GET 参数位于 query，标量数组按重复 key 发送，预览中统一展示在 `request.params`。POST 参数位于 JSON body。`--body` 接受业务参数对象、`@file` 或 stdin，用来替代具名参数和 `--since`、`--scene/--where/--filter`、`--from` 等便捷参数。顶层时间仍会转换，Profile 仍会补齐缺失字段、检查范围冲突，并将 `log.filters` 叠加到 `search_logs` 的日志行过滤。结构化参数按当前命令帮助传 JSON。
+业务命令逐一调用对应的 HTTP API。GET 参数位于 query，标量数组按重复 key 发送，预览中统一展示在 `request.params`。POST 参数位于 JSON body。`--body` 接受业务参数对象、`@file` 或 stdin，用来替代具名参数和 `--since`、`--scene/--where/--filter`、`--from` 等便捷参数。查询命令会转换顶层时间，Profile 会补齐缺失字段、检查范围冲突，并将 `log.filters` 叠加到 `search_logs` 的日志行过滤。结构化参数按当前命令帮助传 JSON。
 
 - `--stage` 选择网关 stage，默认 `prod`；context 选择部署，两者独立。
 - `--header` 可重复，支持本次请求的租户和其他 header 覆盖；相同选项也用于权限与 Profile 预检的中间请求。认证规则和脱敏约定见共享 Skill。

@@ -55,7 +55,7 @@ var _ = Describe("monitor command tree", func() {
 
 	It("exposes every reviewed read-only tool in exactly one module", func() {
 		Expect(catalogErr).NotTo(HaveOccurred())
-		Expect(catalogData.Tools).To(HaveLen(69))
+		Expect(catalogData.Tools).To(HaveLen(96))
 		seen := map[string]bool{}
 		for _, item := range catalogData.Tools {
 			Expect(seen).NotTo(HaveKey(item.Name))
@@ -74,6 +74,11 @@ var _ = Describe("monitor command tree", func() {
 				continue
 			}
 			Expect(item.Permission.MCP).NotTo(BeNil(), item.Name)
+			if item.Category == "recording_rule" {
+				Expect(help).To(ContainSubstring("view_recording_rule_v2"))
+				Expect(item.Permission.Native).To(BeNil())
+				continue
+			}
 			Expect(item.Permission.Native).NotTo(BeNil(), item.Name)
 			Expect(help).To(ContainSubstring("Permission (any one is enough):"), item.Name)
 			Expect(

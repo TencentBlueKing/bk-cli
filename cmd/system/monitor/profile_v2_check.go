@@ -79,6 +79,12 @@ func v2ProbeTools(b profileBinding) []string {
 		return []string{"find_relations"}
 	case "collect":
 		return []string{"list_log_collectors"}
+	case "uptime":
+		return []string{"list_uptime_check_tasks"}
+	case "collector":
+		return []string{"list_metric_collectors"}
+	case "recording":
+		return []string{"list_recording_rules"}
 	case "extract":
 		return []string{"list_log_extract_topology"}
 	default:
