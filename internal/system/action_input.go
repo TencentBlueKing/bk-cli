@@ -161,6 +161,9 @@ func validateGeneratedParamDefault(p Param) error {
 
 // GeneratedFlagName returns the final CLI flag name for a YAML param.
 func GeneratedFlagName(p Param) string {
+	if p.FlagName != "" {
+		return p.FlagName
+	}
 	return p.Name
 }
 

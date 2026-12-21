@@ -27,7 +27,7 @@ bk-cli sops template preview_task_tree --bk_biz_id 2 --template_id 100 \
   --body '{"exclude_task_nodes_id":[]}'
 ```
 
-从模板列表取得 `template_id`。用模板详情和执行方案核对需要填写的变量，无法确认动态选项时请用户提供实际值。预览接口按排除的可选节点计算流程树。空列表保留所有节点，不能代表任意执行方案的结果。
+从模板列表取得 `template_id`。查看模板详情时可用 `--template_format yaml` 获取 YAML 流程树，默认格式为 JSON。用模板详情和执行方案核对需要填写的变量，无法确认动态选项时请用户提供实际值。预览接口按排除的可选节点计算流程树。空列表保留所有节点，不能代表任意执行方案的结果。
 
 ```bash
 bk-cli sops task create_task --bk_biz_id 2 --template_id 100 --name smoke \
@@ -36,7 +36,8 @@ bk-cli sops task create_task --bk_biz_id 2 --template_id 100 --name smoke \
 bk-cli sops task start_task --bk_biz_id 2 --task_id 101 --dry-run
 ```
 
-- 执行方案 ID 来自 `get_template_schemes`。可用单个 ID 或 JSON 数组。有执行方案时，不要同时传 `pipeline_tree` 或非空的 `execute_task_nodes_id`、`exclude_task_nodes_id`。
+- 执行方案 ID 来自 `get_template_schemes`。可用单个 ID 或 JSON 数组。不要重复选择同一方案，例如 `12` 与 `"012"` 代表同一个 ID。有执行方案时，不要同时传 `pipeline_tree` 或非空的 `execute_task_nodes_id`、`exclude_task_nodes_id`。
+- 项目模板支持 `--template_source project` 和 `business`。按任务来源查询时，两者都会按 `project` 过滤。一次性任务可用 `get_task_list --template_source onetime` 查询。
 - 公共模板使用 `get_common_template_list`、`get_common_template_info` 查询，创建任务时指定 `--template_source common` 和目标业务。
 - 从实际创建结果取 `task_id`，需要改参时可在启动前使用 `modify_constants_for_task`。启动返回成功只表示请求已受理，随后查询执行状态。
 
@@ -49,6 +50,8 @@ bk-cli sops task get_task_status --bk_biz_id 2 --task_id 101 --with_ex_data --wi
 bk-cli sops task get_tasks_status --bk_biz_id 2 --body '{"task_id_list":[101,102],"include_children_status":true}'
 bk-cli sops task get_task_operate_record --bk_biz_id 2 --task_id 101
 ```
+
+任务列表和轻应用列表支持 `--limit 0` 只取总数。查询单个任务状态时，关闭的详情开关会从请求中省略。支持自动重试状态的版本还可传 `--with_auto_retry_status`。
 
 批量查询每次最多 50 个任务。创建或启动请求超时时，先按业务、模板、名称和创建时间回查任务，再查看状态和操作记录。无法确认结果时不要重复提交。
 
@@ -68,9 +71,9 @@ bk-cli sops node get_node_job_executed_log --bk_biz_id 2 --task_id 101 --node_id
 
 | 模块 | 命令 | 使用提示 |
 | --- | --- | --- |
-| template | `create_template`、`create_template_scheme` | 用 `--body @template.json` 提交完整流程树。创建方案时 `data` 填模板中的可选节点 ID 列表。 |
+| template | `create_template`、`create_template_scheme` | 用 `--body @template.json` 提交完整流程树。创建方案时 `data` 填模板中的可选节点 ID 列表，至少包含一个节点。 |
 | periodic | `get_periodic_task_list`、`get_periodic_task_info` | 使用周期任务 ID，与单次执行的任务 ID 区分。 |
-| periodic | `create_periodic_task`、`modify_cron_for_periodic_task`、`modify_constants_for_periodic_task`、`set_periodic_task_enabled` | 确认执行频率和生效范围，启停必须显式传布尔值，例如 `--body '{"enabled":false}'`。操作后回查调度状态。 |
+| periodic | `create_periodic_task`、`modify_cron_for_periodic_task`、`modify_constants_for_periodic_task`、`set_periodic_task_enabled` | 创建时可在请求体中传 `"include_edit_info":true` 返回编辑信息。确认执行频率和生效范围，启停必须显式传布尔值，例如 `--body '{"enabled":false}'`。操作后回查调度状态。 |
 | plugin | `get_plugin_list`、`get_plugin_base_info`、`get_plugin_detail` | 先查编码，再按 `--code` 和 `--version` 查看插件。 |
 | analytics | `get_mini_app_list`、`get_task_effective_time` | 查询轻应用或任务有效执行时间。 |
 

@@ -245,7 +245,7 @@ YAML actions are good when the command mostly maps flags to a single remote requ
 - complex request bodies should stay on the shared `--body '<json>'` / `--body @file` / `--body -` input and expose body examples through `examples`; default help shows `Usage`, `Examples`, then a `body_schema` hint; full schema is shown only by `-h --body-schema`
 - if the upstream OpenAPI request body is required, set `body_required: true` so YAML actions fail locally when `--body` is missing
 - `--body-schema` is a help modifier, not an execution flag; `bk-cli ... --body-schema` without `-h` must fail before auth or request execution
-- param names must not collide with built-in or reserved flags such as `body`, `body-schema`, `header`, `stage`, `help`, `context`, `dry-run`, `format`, `jq`, `verbose`, and `insecure`
+- generated flag names (optional `flag_name`, otherwise the wire parameter `name`) must not collide with built-in or reserved flags such as `body`, `body-schema`, `header`, `stage`, `help`, `context`, `dry-run`, `format`, `jq`, `verbose`, and `insecure`
 - `format` is currently reserved for future CLI use; do not treat it as an exposed flag today
 - duplicate path/query names or generated-flag collisions skip that action with a warning
 - path placeholders are escaped as single URL path segments

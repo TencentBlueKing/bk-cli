@@ -21,6 +21,7 @@ package system
 
 // Param defines a generated CLI flag for a YAML-backed action.
 type Param struct {
+	FlagName    string `yaml:"flag_name,omitempty"`
 	Name        string `yaml:"name"`
 	In          string `yaml:"in"`   // path, query, header
 	Type        string `yaml:"type"` // string, bool, int

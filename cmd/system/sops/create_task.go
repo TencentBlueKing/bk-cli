@@ -86,7 +86,7 @@ func newCreateTaskCmd(deps systemcmd.BuildDeps) *cobra.Command {
 	cmd.Flags().IntVar(&templateID, "template_id", 0, "Template ID (required)")
 	cmd.Flags().StringVar(&name, "name", "", "Task name (required)")
 	cmd.Flags().StringVar(&constants, "constants", "", "Template constants as JSON object")
-	cmd.Flags().StringVar(&source, "template_source", "", "Template source: business or common")
+	cmd.Flags().StringVar(&source, "template_source", "", "Template source: business, project or common")
 	cmd.Flags().StringVar(&schemes, "template_schemes_id", "", "Execution scheme ID or JSON array of IDs")
 	systemcmd.AddCommonRequestFlags(cmd, &stage, &body, &headers)
 

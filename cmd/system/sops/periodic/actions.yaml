@@ -79,10 +79,14 @@ actions:
           "constants": {
             "type": "object"
           },
+          "include_edit_info": {
+            "type": "boolean"
+          },
           "template_source": {
             "type": "string",
             "enum": [
               "business",
+              "project",
               "common"
             ]
           },

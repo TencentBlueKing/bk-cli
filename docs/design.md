@@ -786,7 +786,7 @@ YAML action 参数不得使用 `in: body`。请求级输入通过命令 flags �
 - 每个 YAML action 都必须显式配置 `authConfig`；缺失时 YAML 加载失败。
 - `resourcePermissionRequired: true` 必须同时设置 `appVerifiedRequired: true`。
 - 如果同一个 action 在 `path` 与 `query` 中复用了同名 param，或与保留 flag 名冲突，命令注册阶段会跳过该 action 并输出 warning。
-- 为避免与内建 flags 冲突，YAML 里的 `path`/`query` param 名不能使用 `body`、`body-schema`、`header`、`stage`、`help`、`context`、`dry-run`、`format`、`jq`、`verbose`、`insecure`。
+- `path` 和 `query` 默认以参数的 `name` 生成 flag。可用 `flag_name` 指定不同的 CLI 名，网关参数仍使用 `name`。例如 `name: format` 配合 `flag_name: template_format` 会将 `--template_format yaml` 发送为 `format=yaml`。生成的 flag 名不能使用 `body`、`body-schema`、`header`、`stage`、`help`、`context`、`dry-run`、`format`、`jq`、`verbose`、`insecure`。
 
 ### 11.2 YAML action 如何变成命令
 

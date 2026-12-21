@@ -19,8 +19,8 @@ actions:
       - {name: executor, in: query, type: string, required: false, description: "Executor"}
       - {name: create_method, in: query, type: string, required: false, description: "Create method"}
       - {name: create_info, in: query, type: string, required: false, description: "Create info"}
-      - {name: template_source, in: query, type: string, required: false, description: "Template source: business or common"}
-      - {name: template_id, in: query, type: int, required: false, description: "Template ID"}
+      - {name: template_source, in: query, type: string, required: false, description: "Task source: project (alias: business), common or onetime"}
+      - {name: template_id, in: query, type: string, required: false, description: "Template ID"}
       - {name: template_ids, in: query, type: string, required: false, description: "Comma-separated template IDs"}
       - {name: is_child_taskflow, in: query, type: bool, required: false, description: "Is child taskflow"}
       - {name: expected_timezone, in: query, type: string, required: false, description: "IANA time zone"}
@@ -61,6 +61,7 @@ actions:
       - {name: subprocess_id, in: query, type: string, required: false, description: "Subprocess id"}
       - {name: with_ex_data, in: query, type: bool, required: false, description: "Include exception data"}
       - {name: with_failed_node_info, in: query, type: bool, required: false, description: "Include failed node details"}
+      - {name: with_auto_retry_status, in: query, type: bool, required: false, description: "Include automatic retry status on supported SOPS versions"}
       - {name: scope, in: query, type: string, required: false, description: "ID namespace: cmdb_biz (default) or project"}
     examples:
       - "bk-cli sops task get_task_status --task_id 101 --bk_biz_id 2 --with_ex_data --with_failed_node_info"

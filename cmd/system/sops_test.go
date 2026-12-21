@@ -22,8 +22,10 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -77,6 +79,82 @@ var _ = Describe("SOPS grouped and flat commands", func() {
 			Expect(cmd.CommandPath()).To(Equal("bk-cli sops " + name))
 		}
 	})
+	DescribeTable(
+		"sends the expected query to the gateway",
+		func(args string, expected url.Values) {
+			queries := make(chan url.Values, 1)
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				queries <- r.URL.Query()
+				_, _ = fmt.Fprintln(w, `{"result":true}`)
+			}))
+			DeferCleanup(server.Close)
+			Expect(systemtest.SetupTestContext(server.URL)).To(Succeed())
+			_, err := run(false, append(strings.Fields(args), "--bk_biz_id", "2")...)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(queries).To(Receive(Equal(expected)))
+		},
+		Entry("legacy count only", "get_task_list --limit 0", url.Values{"limit": {"0"}}),
+		Entry("default pagination", "get_task_list", url.Values{}),
+		Entry("zero offset and limit", "analytics get_mini_app_list --limit 0 --offset 0",
+			url.Values{"limit": {"0"}, "offset": {"0"}}),
+		Entry(
+			"project source",
+			"task get_task_list --template_source project",
+			url.Values{"template_source": {"project"}},
+		),
+		Entry(
+			"stored source and explicit false filter",
+			"task get_task_list --template_source business --is_started=false",
+			url.Values{"template_source": {"project"}, "is_started": {"false"}},
+		),
+		Entry("one-time tasks", "task get_task_list --template_source onetime --template_id 001",
+			url.Values{"template_source": {"onetime"}, "template_id": {"001"}}),
+		Entry("project templates", "template get_template_list --template_source project",
+			url.Values{"template_source": {"project"}}),
+		Entry(
+			"YAML export",
+			"template get_template_info --template_id 3 --template_format yaml --template_source project",
+			url.Values{"format": {"yaml"}, "template_source": {"project"}},
+		),
+		Entry(
+			"flat status omits false",
+			"get_task_status --task_id 1 --with_ex_data=false --with_failed_node_info=false",
+			url.Values{},
+		),
+		Entry(
+			"mixed status",
+			"task get_task_status --task_id 1 --with_ex_data --with_failed_node_info=false --with_auto_retry_status",
+			url.Values{"with_ex_data": {"true"}, "with_auto_retry_status": {"true"}},
+		),
+	)
+	It("preserves project as a template source in legacy request bodies", func() {
+		Expect(systemtest.SetupTestContext("https://example.com")).To(Succeed())
+		out, err := run(true, "create_task", "--bk_biz_id", "2", "--template_id", "3",
+			"--body", `{"name":"demo","template_source":"project"}`)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(out).To(ContainSubstring(`"template_source": "project"`))
+	})
+	DescribeTable(
+		"rejects invalid parameters before dispatch",
+		func(args, field string) {
+			_, err := run(false, strings.Fields(args)...)
+			Expect(err).To(MatchError(ContainSubstring(field)))
+		},
+		Entry("negative limit", "get_task_list --bk_biz_id 2 --limit -1", "limit"),
+		Entry("negative offset", "analytics get_mini_app_list --bk_biz_id 2 --offset -1", "offset"),
+		Entry("template path ID", "template get_template_info --bk_biz_id 2 --template_id 0", "template_id"),
+		Entry(
+			"template format",
+			"template get_template_info --bk_biz_id 2 --template_id 1 --template_format xml",
+			"format",
+		),
+		Entry(
+			"task-only source",
+			"template get_template_list --bk_biz_id 2 --template_source onetime",
+			"template_source",
+		),
+		Entry("unknown source", "task get_task_list --bk_biz_id 2 --template_source other", "template_source"),
+	)
 	It("uses a raw file instead of synthesized flags, validating the actual request", func() {
 		Expect(systemtest.SetupTestContext("https://example.com")).To(Succeed())
 		path := filepath.Join(dir, "task.json")

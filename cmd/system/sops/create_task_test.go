@@ -20,6 +20,7 @@ package sops
 
 import (
 	"os"
+	"strconv"
 
 	json "github.com/goccy/go-json"
 	. "github.com/onsi/ginkgo/v2"
@@ -93,6 +94,17 @@ var _ = Describe("SOPS request validation", func() {
 		_, err := buildCreateTaskBody("", "deploy", "", "invalid", "")
 		Expect(err).To(HaveOccurred())
 	})
+	It("compares numeric and named schemes without losing integer precision", func() {
+		for _, value := range []string{`[12,12]`, `[12,"12"]`, `["012",12]`, `["x","x"]`} {
+			_, err := buildCreateTaskBody("", "deploy", "", "project", value)
+			Expect(err).To(MatchError(ContainSubstring("duplicate")), value)
+		}
+		const ids = `[9007199254740992,9007199254740993,"release"]`
+		body, err := buildCreateTaskBody("", "deploy", "", "project", ids)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(body).To(ContainSubstring(ids))
+		Expect(body).To(ContainSubstring(`"template_source":"project"`))
+	})
 	It("checks the selected nodes against the execution scheme", func() {
 		for _, key := range []string{"execute_task_nodes_id", "exclude_task_nodes_id"} {
 			fields := map[string]any{"name": "t", "template_schemes_id": "team-A", key: []any{"optional"}}
@@ -104,9 +116,9 @@ var _ = Describe("SOPS request validation", func() {
 	It("rejects empty, oversized or malformed batches", func() {
 		ids := make([]any, 51)
 		for i := range ids {
-			ids[i] = float64(i + 1)
+			ids[i] = json.Number(strconv.Itoa(i + 1))
 		}
-		for _, value := range []any{nil, ids, []any{}, []any{0.0}, []any{"wrong"}} {
+		for _, value := range []any{nil, ids, []any{}, []any{json.Number("0")}, []any{"wrong"}} {
 			Expect(
 				validateBody("get_tasks_status", map[string]any{"task_id_list": value}),
 			).To(
@@ -117,7 +129,7 @@ var _ = Describe("SOPS request validation", func() {
 	})
 	DescribeTable("rejects unsafe or incomplete writes", func(action, raw string) {
 		var fields map[string]any
-		Expect(json.Unmarshal([]byte(raw), &fields)).To(Succeed())
+		Expect(decodeInput(raw, &fields)).To(BeTrue())
 		Expect(validateBody(action, fields)).To(HaveOccurred())
 	},
 		Entry("string boolean", "set_periodic_task_enabled", `{"enabled":"false"}`),
@@ -127,6 +139,14 @@ var _ = Describe("SOPS request validation", func() {
 		Entry("invalid scope", "operate_node", `{"scope":"unknown","node_id":"n","action":"retry"}`),
 		Entry("missing branch", "operate_node", `{"node_id":"n","action":"skip_exg"}`),
 		Entry("invalid scheme", "create_template_scheme", `{"name":"x","data":"not a list"}`),
+		Entry("empty scheme", "create_template_scheme", `{"name":"x","data":[]}`),
+		Entry("encoded empty scheme", "create_template_scheme", `{"name":"x","data":"[]"}`),
+		Entry("duplicate scheme keys", "create_task", `{"name":"x","template_schemes_id":["x","x"]}`),
+		Entry("duplicate numeric schemes", "create_task", `{"name":"x","template_schemes_id":[12,"012"]}`),
+		Entry("invalid node inputs", "operate_node", `{"node_id":"n","action":"retry","inputs":[]}`),
+		Entry("invalid node data", "operate_node", `{"node_id":"n","action":"callback","data":null}`),
+		Entry("task-only template source", "create_periodic_task",
+			`{"name":"x","cron":{"hour":"1"},"template_source":"onetime"}`),
 		Entry("missing pipeline", "create_template", `{"name":"x"}`),
 	)
 })

@@ -38,22 +38,8 @@ func invalid(message string) error {
 // Keep the original JSON text so nested user data is never re-encoded.
 func validateInputs(cmd *cobra.Command, _ []string) error {
 	flags := cmd.Flags()
-	for _, key := range []string{"bk_biz_id", "task_id", "template_id", "limit", "page", "page_size"} {
-		if flags.Changed(key) {
-			n, _ := flags.GetInt(key)
-			if err := systemcmd.ValidatePositiveIntFlag(key, n); err != nil {
-				return err
-			}
-		}
-	}
-	if scope, _ := flags.GetString("scope"); scope != "" && scope != "cmdb_biz" && scope != "project" {
-		return invalid("scope must be cmdb_biz or project")
-	}
-	if flags.Changed("template_source") && !(cmd.Name() == "create_task" && flags.Changed("body")) {
-		source, _ := flags.GetString("template_source")
-		if err := validateSource(source); err != nil {
-			return err
-		}
+	if err := validateFlags(cmd); err != nil {
+		return err
 	}
 	schemaHelp, _ := flags.GetBool("body-schema")
 	if !flags.Changed("body") || schemaHelp {
@@ -64,9 +50,9 @@ func validateInputs(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return output.UserError("request_error", err.Error(), "Check --body input")
 	}
-	fields, err := systemcmd.ParseJSONObjectFlag("body", body)
-	if err != nil {
-		return err
+	var fields map[string]any
+	if !decodeInput(body, &fields) || fields == nil {
+		return invalid("body must be a JSON object")
 	}
 	if err = validateBody(cmd.Name(), fields); err != nil {
 		return err
@@ -74,9 +60,76 @@ func validateInputs(cmd *cobra.Command, _ []string) error {
 	return flags.Set("body", body)
 }
 
+// Preserve numeric scheme IDs when comparing them with digit strings.
+func decodeInput(raw string, dest any) bool {
+	decoder := json.NewDecoder(strings.NewReader(raw))
+	decoder.UseNumber()
+	return json.Valid([]byte(raw)) && decoder.Decode(dest) == nil
+}
+
+func validateFlags(cmd *cobra.Command) error {
+	flags := cmd.Flags()
+	for _, key := range []string{"bk_biz_id", "task_id", "template_id", "page", "page_size"} {
+		if !flags.Changed(key) || (key == "template_id" && cmd.Name() == "get_task_list") {
+			continue
+		}
+		n, _ := flags.GetInt(key)
+		if err := systemcmd.ValidatePositiveIntFlag(key, n); err != nil {
+			return err
+		}
+	}
+	for _, key := range []string{"limit", "offset"} {
+		if flags.Changed(key) {
+			n, _ := flags.GetInt(key)
+			if err := systemcmd.ValidateNonNegativeIntFlag(key, n); err != nil {
+				return err
+			}
+		}
+	}
+	if scope, _ := flags.GetString("scope"); scope != "" && scope != "cmdb_biz" && scope != "project" {
+		return invalid("scope must be cmdb_biz or project")
+	}
+	switch cmd.Name() {
+	case "get_task_status":
+		// The view tests raw query strings for truthiness, including "false".
+		for _, key := range []string{"with_ex_data", "with_failed_node_info", "with_auto_retry_status"} {
+			if flags.Changed(key) {
+				if enabled, _ := flags.GetBool(key); !enabled {
+					flags.Lookup(key).Changed = false
+				}
+			}
+		}
+	case "get_task_list":
+		if flags.Changed("template_source") {
+			source, _ := flags.GetString("template_source")
+			switch source {
+			case "business":
+				// Task filters match the stored source verbatim.
+				return flags.Set("template_source", "project")
+			case "project", "common", "onetime":
+				return nil
+			default:
+				return invalid("template_source must be project, business, common or onetime")
+			}
+		}
+	case "get_template_info", "get_template_list":
+		if flags.Changed("template_format") {
+			format, _ := flags.GetString("template_format")
+			if format != "json" && format != "yaml" {
+				return invalid("template_format must be json or yaml")
+			}
+		}
+		if flags.Changed("template_source") {
+			source, _ := flags.GetString("template_source")
+			return validateSource(source)
+		}
+	}
+	return nil
+}
+
 func validateSource(source string) error {
-	if source != "business" && source != "common" {
-		return invalid("template_source must be business or common")
+	if source != "business" && source != "project" && source != "common" {
+		return invalid("template_source must be business, project or common")
 	}
 	return nil
 }
@@ -119,7 +172,7 @@ func validateAction(action string, fields map[string]any) error {
 		}
 	case "create_template_scheme":
 		if !validSchemeData(fields["data"]) {
-			return invalid("data must be a list of node IDs or a JSON-encoded list")
+			return invalid("data must be a non-empty list of node IDs or a JSON-encoded list")
 		}
 		return requireName(fields)
 	case "create_periodic_task", "modify_cron_for_periodic_task":
@@ -158,7 +211,7 @@ func validSchemeData(value any) bool {
 		}
 	}
 	items, ok := value.([]any)
-	if !ok {
+	if !ok || len(items) == 0 {
 		return false
 	}
 	for _, item := range items {
@@ -178,6 +231,13 @@ func validateNode(fields map[string]any) error {
 	node, _ := fields["node_id"].(string)
 	if strings.TrimSpace(node) == "" {
 		return invalid("node_id is required")
+	}
+	for _, key := range []string{"inputs", "data"} {
+		if value, exists := fields[key]; exists {
+			if _, ok := value.(map[string]any); !ok {
+				return invalid(key + " must be an object")
+			}
+		}
 	}
 	switch fields["action"] {
 	case "skip_exg":
@@ -210,8 +270,12 @@ func validateBatch(fields map[string]any) error {
 }
 
 func positiveInteger(value any) bool {
-	number, ok := value.(float64)
-	return ok && number > 0 && number == float64(int64(number))
+	number, ok := value.(json.Number)
+	if !ok {
+		return false
+	}
+	n, err := number.Int64()
+	return err == nil && n > 0
 }
 
 func validateSelection(fields map[string]any) error {
@@ -249,17 +313,32 @@ func validateSchemeIDs(value any) error {
 	if len(ids) == 0 {
 		return invalid("template_schemes_id cannot be empty")
 	}
+	seen := make(map[string]bool, len(ids))
 	for _, id := range ids {
-		if positiveInteger(id) {
-			continue
+		key, ok := id.(string)
+		if !ok {
+			number, numeric := id.(json.Number)
+			if !numeric || !positiveInteger(number) {
+				return invalid("expected a non-empty scheme ID or positive integer")
+			}
+			key = number.String()
 		}
-		s, _ := id.(string)
-		if strings.TrimSpace(s) == "" {
+		if strings.TrimSpace(key) == "" {
 			return invalid("expected a non-empty scheme ID or positive integer")
 		}
-		if n, err := strconv.Atoi(s); err == nil && n <= 0 {
+		// SOPS treats 12, "12" and "012" as the same primary key.
+		if strings.Trim(key, "0123456789") == "" {
+			key = strings.TrimLeft(key, "0")
+			if key == "" {
+				return invalid("scheme IDs must be positive")
+			}
+		} else if n, err := strconv.Atoi(key); err == nil && n <= 0 {
 			return invalid("scheme IDs must be positive")
 		}
+		if seen[key] {
+			return invalid("duplicate template_schemes_id: " + key)
+		}
+		seen[key] = true
 	}
 	return nil
 }
@@ -274,7 +353,7 @@ func parseSchemeFlag(raw string) (any, error) {
 	}
 	if strings.HasPrefix(raw, "[") || strings.HasPrefix(raw, "{") || strings.HasPrefix(raw, "\"") {
 		var ids any
-		if err := json.Unmarshal([]byte(raw), &ids); err != nil {
+		if !decodeInput(raw, &ids) {
 			return nil, invalid("invalid template_schemes_id JSON")
 		}
 		if err := validateSchemeIDs(ids); err != nil {

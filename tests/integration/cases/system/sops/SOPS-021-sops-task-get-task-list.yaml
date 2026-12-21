@@ -19,6 +19,11 @@ steps:
       - "deploy"
       - --limit
       - "50"
+      - --template_source
+      - business
+      - --is_started=false
+      - --template_id
+      - "001"
     expect:
       exit_code: 0
       checks:
@@ -27,3 +32,6 @@ steps:
         - {path: data.path, equals: "/bk-sops/prod/get_task_list/2/"}
         - {path: data.query.keyword, equals: "deploy"}
         - {path: data.query.limit, equals: "50"}
+        - {path: data.query.template_source, equals: "project"}
+        - {path: data.query.is_started, equals: "false"}
+        - {path: data.query.template_id, equals: "001"}
