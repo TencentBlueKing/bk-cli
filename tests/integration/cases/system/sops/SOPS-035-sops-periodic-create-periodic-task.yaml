@@ -1,0 +1,33 @@
+id: SOPS-035
+name: sops periodic create_periodic_task request
+tags: [coverage-system_yaml, suite-integration]
+steps:
+  - name: init mock context
+    command: [context, init, --bk_api_url_tmpl, "${MOCK_API_BASE_URL}/{gateway_name}"]
+    expect: {exit_code: 0}
+  - name: login
+    command: [auth, login, --access_token, integration-token]
+    expect: {exit_code: 0}
+  - name: create_periodic_task
+    command:
+      - sops
+      - periodic
+      - create_periodic_task
+      - --template_id
+      - "100"
+      - --bk_biz_id
+      - "2"
+      - --body
+      - "{\"name\":\"daily\",\"cron\":{\"minute\":\"0\",\"hour\":\"9\",\"day_of_week\":\"*\",\"day_of_month\":\"*\",\"month_of_year\":\"*\"}}"
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: true}
+        - {path: data.method, equals: "POST"}
+        - {path: data.path, equals: "/bk-sops/prod/create_periodic_task/100/2/"}
+        - {path: data.body.name, equals: "daily"}
+        - {path: data.body.cron.minute, equals: "0"}
+        - {path: data.body.cron.hour, equals: "9"}
+        - {path: data.body.cron.day_of_week, equals: "*"}
+        - {path: data.body.cron.day_of_month, equals: "*"}
+        - {path: data.body.cron.month_of_year, equals: "*"}

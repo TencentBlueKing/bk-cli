@@ -1,0 +1,31 @@
+id: SOPS-028
+name: sops node get_task_node_data request
+tags: [coverage-system_yaml, suite-integration]
+steps:
+  - name: init mock context
+    command: [context, init, --bk_api_url_tmpl, "${MOCK_API_BASE_URL}/{gateway_name}"]
+    expect: {exit_code: 0}
+  - name: login
+    command: [auth, login, --access_token, integration-token]
+    expect: {exit_code: 0}
+  - name: get_task_node_data
+    command:
+      - sops
+      - node
+      - get_task_node_data
+      - --bk_biz_id
+      - "2"
+      - --task_id
+      - "101"
+      - --node_id
+      - "nodeA"
+      - --component_code
+      - "job_fast_execute_script"
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: true}
+        - {path: data.method, equals: "GET"}
+        - {path: data.path, equals: "/bk-sops/prod/get_task_node_data/2/101/"}
+        - {path: data.query.node_id, equals: "nodeA"}
+        - {path: data.query.component_code, equals: "job_fast_execute_script"}

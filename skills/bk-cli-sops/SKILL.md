@@ -1,94 +1,81 @@
 ---
 name: bk-cli-sops
-description: 当需要通过 `bk-cli sops` 使用标准运维相关系统子命令时使用。适合查询流程模板、创建和管理任务的场景。
+description: 使用 bk-cli sops 查找项目与流程模板、选择执行方案、运行任务、排查节点、管理周期任务或查询插件和执行时间。
 ---
 
-# bk-cli sops — 标准运维能力使用说明
+# 标准运维
 
-用于通过 `bk-cli sops` 调用蓝鲸标准运维（SOPS）API 的系统子命令。
+先阅读[共享使用规则](../bk-cli-shared/SKILL.md)，确认 context、租户、用户身份和网关环境。命令格式为 `bk-cli sops <模块> <操作>`。用 `-h` 查看示例和参数，有请求体说明的命令可用 `-h --body-schema`。
 
-CRITICAL — 开始前 MUST 先用 Read 工具读取 `../bk-cli-shared/SKILL.md`。共享 skill 负责认证、context、tenant、stage、dry-run、verbose、header/body 和通用请求规则；本 skill 只补充 `sops` 命令自己的语义与输入约定。
+## 执行前确认
 
-## 当前覆盖范围
+- 先查项目和模板，核对名称、ID 和目标环境。重名时请用户选择。以下 ID 均为示例，执行时换成实际查询结果。
+- `--bk_biz_id` 默认填 CMDB 业务 ID。使用标准运维项目 ID 时，查询命令同时指定 `--scope project`，POST 则在完整请求体中传 `"scope":"project"`。公共模板列表和详情不需要业务 ID。
+- 写操作先用 `--dry-run` 展示目标和影响，确认后才移除该参数。预览只构造请求，不验证远端权限或流程有效性。注意遮盖业务参数中的敏感值。
+- `--body` 支持 JSON、`@文件` 和 `-`（标准输入）。提供完整请求体时，它会覆盖用于合成请求体的命名参数。路径上的 ID 仍需传入。变量键如 `${version}` 应保留原样，在 shell 中用单引号。
+- 查看输出中的 HTTP 状态及服务端返回的 `result`、`code` 和 `message`。仅凭 CLI 正常退出不能判断任务成功。
 
-当前 skill 覆盖这些常用命令：
-
-- `get_template_list`
-- `get_task_list`
-- `get_task_status`
-- `get_task_detail`
-- `create_task`
-- `start_task`
-- `operate_task`
-
-## Commands
-
-### 模板查询
-
-#### `get_template_list`
+## 从模板创建任务
 
 ```bash
-bk-cli sops get_template_list --bk_biz_id 2
-bk-cli sops get_template_list --bk_biz_id 2 --keyword deploy
+bk-cli sops project get_user_project_list
+bk-cli sops project get_user_project_detail --bk_biz_id 2
+bk-cli sops template get_template_list --bk_biz_id 2 --name_keyword deploy
+bk-cli sops template get_template_info --bk_biz_id 2 --template_id 100 --include_constants
+bk-cli sops template get_template_schemes --bk_biz_id 2 --template_id 100 --with_constants
+bk-cli sops template preview_task_tree --bk_biz_id 2 --template_id 100 \
+  --body '{"exclude_task_nodes_id":[]}'
 ```
 
-- 调用路径：`GET /get_template_list/{bk_biz_id}/`
-
-### 任务管理
-
-#### `get_task_list`
+从模板列表取得 `template_id`。用模板详情和执行方案核对需要填写的变量，无法确认动态选项时请用户提供实际值。预览接口按排除的可选节点计算流程树。空列表保留所有节点，不能代表任意执行方案的结果。
 
 ```bash
-bk-cli sops get_task_list --bk_biz_id 2
-bk-cli sops get_task_list --bk_biz_id 2 --keyword deploy --limit 50
+bk-cli sops task create_task --bk_biz_id 2 --template_id 100 --name smoke \
+  --template_source business --template_schemes_id '[12]' \
+  --constants '{"${version}":"v2"}' --dry-run
+bk-cli sops task start_task --bk_biz_id 2 --task_id 101 --dry-run
 ```
 
-- 调用路径：`GET /get_task_list/{bk_biz_id}/`
+- 执行方案 ID 来自 `get_template_schemes`。可用单个 ID 或 JSON 数组。有执行方案时，不要同时传 `pipeline_tree` 或非空的 `execute_task_nodes_id`、`exclude_task_nodes_id`。
+- 公共模板使用 `get_common_template_list`、`get_common_template_info` 查询，创建任务时指定 `--template_source common` 和目标业务。
+- 从实际创建结果取 `task_id`，需要改参时可在启动前使用 `modify_constants_for_task`。启动返回成功只表示请求已受理，随后查询执行状态。
 
-#### `create_task`
+## 查询与排障
 
 ```bash
-bk-cli sops create_task --bk_biz_id 2 --template_id 100 --name "deploy-v1"
-bk-cli sops create_task --bk_biz_id 2 --template_id 100 --name "deploy" --constants '{"${key}":"value"}'
+bk-cli sops task get_task_list --bk_biz_id 2 --keyword smoke --limit 20
+bk-cli sops task get_task_detail --bk_biz_id 2 --task_id 101
+bk-cli sops task get_task_status --bk_biz_id 2 --task_id 101 --with_ex_data --with_failed_node_info
+bk-cli sops task get_tasks_status --bk_biz_id 2 --body '{"task_id_list":[101,102],"include_children_status":true}'
+bk-cli sops task get_task_operate_record --bk_biz_id 2 --task_id 101
 ```
 
-- 从模板创建任务
-- `--constants` 必须是 JSON 对象，CLI 会以嵌套对象形式写入请求体
-- 调用路径：`POST /create_task/{template_id}/{bk_biz_id}/`
+批量查询每次最多 50 个任务。创建或启动请求超时时，先按业务、模板、名称和创建时间回查任务，再查看状态和操作记录。无法确认结果时不要重复提交。
 
-#### `start_task`
+从状态树获取运行时节点 ID、执行版本和插件编码。子流程可传 `--subprocess_stack`（JSON 数组）。先看失败详情，再按需要查日志。
 
 ```bash
-bk-cli sops start_task --bk_biz_id 2 --task_id 100
+bk-cli sops node get_task_node_detail --bk_biz_id 2 --task_id 101 --node_id nodeA --component_code job_fast_execute_script
+bk-cli sops node get_task_node_data --bk_biz_id 2 --task_id 101 --node_id nodeA --component_code job_fast_execute_script
+bk-cli sops node get_task_node_log --bk_biz_id 2 --task_id 101 --node_id nodeA --version v1
+bk-cli sops node get_task_plugin_log --bk_biz_id 2 --task_id 101 --node_id nodeA --plugin_code job_fast_execute_script --trace_id trace1
+bk-cli sops node get_node_job_executed_log --bk_biz_id 2 --task_id 101 --node_id nodeA
 ```
 
-- 启动已创建的任务
-- 调用路径：`POST /start_task/{task_id}/{bk_biz_id}/`
+`task operate_task` 支持 `--action pause|resume|revoke`。使用 `node operate_node` 重试、跳过或恢复节点前，确认节点状态、下游影响及已产生的外部操作。
 
-#### `get_task_status`
+## 模板、调度及其他查询
 
-```bash
-bk-cli sops get_task_status --task_id 100 --bk_biz_id 2
-```
+| 模块 | 命令 | 使用提示 |
+| --- | --- | --- |
+| template | `create_template`、`create_template_scheme` | 用 `--body @template.json` 提交完整流程树。创建方案时 `data` 填模板中的可选节点 ID 列表。 |
+| periodic | `get_periodic_task_list`、`get_periodic_task_info` | 使用周期任务 ID，与单次执行的任务 ID 区分。 |
+| periodic | `create_periodic_task`、`modify_cron_for_periodic_task`、`modify_constants_for_periodic_task`、`set_periodic_task_enabled` | 确认执行频率和生效范围，启停必须显式传布尔值，例如 `--body '{"enabled":false}'`。操作后回查调度状态。 |
+| plugin | `get_plugin_list`、`get_plugin_base_info`、`get_plugin_detail` | 先查编码，再按 `--code` 和 `--version` 查看插件。 |
+| analytics | `get_mini_app_list`、`get_task_effective_time` | 查询轻应用或任务有效执行时间。 |
 
-- 调用路径：`GET /get_task_status/{task_id}/{bk_biz_id}/`
+## 版本与权限
 
-#### `get_task_detail`
-
-```bash
-bk-cli sops get_task_detail --task_id 100 --bk_biz_id 2
-```
-
-- 调用路径：`GET /get_task_detail/{task_id}/{bk_biz_id}/`
-
-#### `operate_task`
-
-```bash
-bk-cli sops operate_task --bk_biz_id 2 --task_id 100 --action pause
-bk-cli sops operate_task --bk_biz_id 2 --task_id 100 --action resume
-bk-cli sops operate_task --bk_biz_id 2 --task_id 100 --action revoke
-```
-
-- 操作任务：暂停、继续或终止
-- `action` 必须是 pause / resume / revoke 之一
-- 调用路径：`POST /operate_task/{task_id}/{bk_biz_id}/`
+- 原有 `bk-cli sops get_template_list`、`get_task_list`、`get_task_detail`、`get_task_status`、`create_task`、`start_task`、`operate_task` 可继续使用。
+- `create_template`、`create_template_scheme`、`modify_constants_for_task`、`get_node_job_executed_log`、`get_plugin_detail`、`get_plugin_base_info` 在部分版本缺少网关声明或实现。资源不存在时核对当前环境和网关发布版本。
+- CLI 包含命令并不保证当前网关允许使用个人令牌。接口未开放时联系网关负责人，令牌未授权时核对所选 API，应用缺权时申请对应资源。若标准运维返回 IAM 拒绝，按具体项目、模板或任务申请操作权限。不能从 MCP 授权推断 API 授权。

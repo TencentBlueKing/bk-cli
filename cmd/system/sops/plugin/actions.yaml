@@ -1,0 +1,46 @@
+name: plugin
+gateway_name: bk-sops
+actions:
+  - name: get_plugin_list
+    description: "List plugins"
+    method: GET
+    path: /get_plugin_list/{bk_biz_id}/
+    authConfig:
+      appVerifiedRequired: true
+      userVerifiedRequired: true
+      resourcePermissionRequired: true
+    params:
+      - {name: bk_biz_id, in: path, type: int, required: true, description: "CMDB business ID (project ID with scope=project)"}
+      - {name: scope, in: query, type: string, required: false, description: "ID namespace: cmdb_biz (default) or project"}
+    examples:
+      - "bk-cli sops plugin get_plugin_list --bk_biz_id 2"
+
+  - name: get_plugin_detail
+    description: "Get the specified plugin version"
+    method: GET
+    path: /get_plugin_detail/{bk_biz_id}/
+    authConfig:
+      appVerifiedRequired: true
+      userVerifiedRequired: true
+      resourcePermissionRequired: true
+    params:
+      - {name: bk_biz_id, in: path, type: int, required: true, description: "CMDB business ID (project ID with scope=project)"}
+      - {name: code, in: query, type: string, required: true, description: "Plugin code"}
+      - {name: version, in: query, type: string, required: false, description: "Plugin version (default: legacy)"}
+      - {name: scope, in: query, type: string, required: false, description: "ID namespace: cmdb_biz (default) or project"}
+    examples:
+      - "bk-cli sops plugin get_plugin_detail --bk_biz_id 2 --code job_fast_execute_script"
+
+  - name: get_plugin_base_info
+    description: "Get plugin metadata"
+    method: GET
+    path: /get_plugin_base_info/{bk_biz_id}/
+    authConfig:
+      appVerifiedRequired: true
+      userVerifiedRequired: true
+      resourcePermissionRequired: true
+    params:
+      - {name: bk_biz_id, in: path, type: int, required: true, description: "CMDB business ID (project ID with scope=project)"}
+      - {name: scope, in: query, type: string, required: false, description: "ID namespace: cmdb_biz (default) or project"}
+    examples:
+      - "bk-cli sops plugin get_plugin_base_info --bk_biz_id 2"

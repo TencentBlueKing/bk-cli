@@ -30,19 +30,21 @@ import (
 
 func newCreateTaskCmd(deps systemcmd.BuildDeps) *cobra.Command {
 	var (
-		bizID      int
-		templateID int
-		name       string
-		constants  string
-		stage      string
-		body       string
-		headers    []string
+		bizID           int
+		templateID      int
+		name            string
+		constants       string
+		source, schemes string
+		stage           string
+		body            string
+		headers         []string
 	)
 
 	cmd := &cobra.Command{
 		Use:   "create_task",
 		Short: "Create a task from a flow template",
 		Example: strings.Join([]string{
+			`  bk-cli sops create_task --bk_biz_id 2 --template_id 100 --name deploy --template_schemes_id '[12]'`,
 			"  bk-cli sops create_task --bk_biz_id 2 --template_id 100 --name \"deploy-v1\"",
 			`  bk-cli sops create_task --bk_biz_id 2 --template_id 100 --name "deploy" --constants '{"${key}":"value"}'`,
 		}, "\n"),
@@ -52,7 +54,7 @@ func newCreateTaskCmd(deps systemcmd.BuildDeps) *cobra.Command {
 				return err
 			}
 
-			bodyJSON, err := buildCreateTaskBody(body, name, constants)
+			bodyJSON, err := buildCreateTaskBody(body, name, constants, source, schemes)
 			if err != nil {
 				return err
 			}
@@ -84,12 +86,14 @@ func newCreateTaskCmd(deps systemcmd.BuildDeps) *cobra.Command {
 	cmd.Flags().IntVar(&templateID, "template_id", 0, "Template ID (required)")
 	cmd.Flags().StringVar(&name, "name", "", "Task name (required)")
 	cmd.Flags().StringVar(&constants, "constants", "", "Template constants as JSON object")
+	cmd.Flags().StringVar(&source, "template_source", "", "Template source: business or common")
+	cmd.Flags().StringVar(&schemes, "template_schemes_id", "", "Execution scheme ID or JSON array of IDs")
 	systemcmd.AddCommonRequestFlags(cmd, &stage, &body, &headers)
 
 	return cmd
 }
 
-func buildCreateTaskBody(bodyOverride, name, constants string) (string, error) {
+func buildCreateTaskBody(bodyOverride, name, constants, source, schemes string) (string, error) {
 	if bodyOverride != "" {
 		return bodyOverride, nil
 	}
@@ -106,6 +110,19 @@ func buildCreateTaskBody(bodyOverride, name, constants string) (string, error) {
 			return "", err
 		}
 		payload["constants"] = decodedConstants
+	}
+	if source != "" {
+		if err := validateSource(source); err != nil {
+			return "", err
+		}
+		payload["template_source"] = source
+	}
+	if schemes != "" {
+		ids, err := parseSchemeFlag(schemes)
+		if err != nil {
+			return "", err
+		}
+		payload["template_schemes_id"] = ids
 	}
 	return systemcmd.MarshalJSON(payload)
 }

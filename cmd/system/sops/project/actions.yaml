@@ -1,0 +1,31 @@
+name: project
+gateway_name: bk-sops
+actions:
+  - name: get_user_project_list
+    description: "List accessible projects and their business IDs"
+    method: GET
+    path: /get_user_project_list/
+    authConfig:
+      appVerifiedRequired: true
+      userVerifiedRequired: true
+      resourcePermissionRequired: true
+    params:
+      - {name: include_executor_proxy, in: query, type: bool, required: false, description: "Include executor proxy"}
+    examples:
+      - "bk-cli sops project get_user_project_list --include_executor_proxy"
+
+  - name: get_user_project_detail
+    description: "Get project details"
+    method: GET
+    path: /get_user_project_detail/{bk_biz_id}/
+    authConfig:
+      appVerifiedRequired: true
+      userVerifiedRequired: true
+      resourcePermissionRequired: true
+    params:
+      - {name: bk_biz_id, in: path, type: int, required: true, description: "CMDB business ID (project ID with scope=project)"}
+      - {name: include_executor_proxy, in: query, type: bool, required: false, description: "Include executor proxy"}
+      - {name: include_staff_groups, in: query, type: bool, required: false, description: "Include staff groups"}
+      - {name: scope, in: query, type: string, required: false, description: "ID namespace: cmdb_biz (default) or project"}
+    examples:
+      - "bk-cli sops project get_user_project_detail --bk_biz_id 2 --include_staff_groups"

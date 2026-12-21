@@ -1,0 +1,243 @@
+name: template
+gateway_name: bk-sops
+actions:
+  - name: get_template_list
+    description: "List flow templates in a business"
+    method: GET
+    path: /get_template_list/{bk_biz_id}/
+    authConfig:
+      appVerifiedRequired: true
+      userVerifiedRequired: true
+      resourcePermissionRequired: true
+    params:
+      - {name: bk_biz_id, in: path, type: int, required: true, description: "CMDB business ID (project ID with scope=project)"}
+      - {name: name_keyword, in: query, type: string, required: false, description: "Name keyword"}
+      - {name: template_source, in: query, type: string, required: false, description: "Template source: business or common"}
+      - {name: id_in, in: query, type: string, required: false, description: "Comma-separated template IDs"}
+      - {name: include_labels, in: query, type: bool, required: false, description: "Include labels"}
+      - {name: include_executor_proxy, in: query, type: bool, required: false, description: "Include executor proxy"}
+      - {name: include_notify, in: query, type: bool, required: false, description: "Include notify"}
+      - {name: expected_timezone, in: query, type: string, required: false, description: "IANA time zone"}
+      - {name: scope, in: query, type: string, required: false, description: "ID namespace: cmdb_biz (default) or project"}
+    examples:
+      - "bk-cli sops template get_template_list --bk_biz_id 2 --name_keyword deploy"
+
+  - name: get_template_info
+    description: "Get template details and input variables"
+    method: GET
+    path: /get_template_info/{template_id}/{bk_biz_id}/
+    authConfig:
+      appVerifiedRequired: true
+      userVerifiedRequired: true
+      resourcePermissionRequired: true
+    params:
+      - {name: template_id, in: path, type: int, required: true, description: "Template ID"}
+      - {name: bk_biz_id, in: path, type: int, required: true, description: "CMDB business ID (project ID with scope=project)"}
+      - {name: template_source, in: query, type: string, required: false, description: "Template source: business or common"}
+      - {name: include_constants, in: query, type: bool, required: false, description: "Include global variables"}
+      - {name: include_subprocess, in: query, type: bool, required: false, description: "Include subprocess"}
+      - {name: unfold_subprocess, in: query, type: bool, required: false, description: "Unfold subprocess"}
+      - {name: include_executor_proxy, in: query, type: bool, required: false, description: "Include executor proxy"}
+      - {name: include_notify, in: query, type: bool, required: false, description: "Include notify"}
+      - {name: include_webhook, in: query, type: bool, required: false, description: "Include webhook"}
+      - {name: scope, in: query, type: string, required: false, description: "ID namespace: cmdb_biz (default) or project"}
+    examples:
+      - "bk-cli sops template get_template_info --template_id 100 --bk_biz_id 2 --include_constants"
+
+  - name: get_common_template_list
+    description: "List common templates"
+    method: GET
+    path: /get_common_template_list/
+    authConfig:
+      appVerifiedRequired: true
+      userVerifiedRequired: true
+      resourcePermissionRequired: true
+    params:
+      - {name: include_notify, in: query, type: bool, required: false, description: "Include notify"}
+      - {name: expected_timezone, in: query, type: string, required: false, description: "IANA time zone"}
+    examples:
+      - "bk-cli sops template get_common_template_list"
+
+  - name: get_common_template_info
+    description: "Get a common template"
+    method: GET
+    path: /get_common_template_info/{template_id}/
+    authConfig:
+      appVerifiedRequired: true
+      userVerifiedRequired: true
+      resourcePermissionRequired: true
+    params:
+      - {name: template_id, in: path, type: int, required: true, description: "Template ID"}
+      - {name: include_constants, in: query, type: bool, required: false, description: "Include global variables"}
+      - {name: include_subprocess, in: query, type: bool, required: false, description: "Include subprocess"}
+      - {name: include_notify, in: query, type: bool, required: false, description: "Include notify"}
+    examples:
+      - "bk-cli sops template get_common_template_info --template_id 100 --include_constants"
+
+  - name: get_template_schemes
+    description: "List execution schemes for a template"
+    method: GET
+    path: /get_template_schemes/{bk_biz_id}/{template_id}/
+    authConfig:
+      appVerifiedRequired: true
+      userVerifiedRequired: true
+      resourcePermissionRequired: true
+    params:
+      - {name: bk_biz_id, in: path, type: int, required: true, description: "CMDB business ID (project ID with scope=project)"}
+      - {name: template_id, in: path, type: int, required: true, description: "Template ID"}
+      - {name: with_constants, in: query, type: bool, required: false, description: "With constants"}
+      - {name: scope, in: query, type: string, required: false, description: "ID namespace: cmdb_biz (default) or project"}
+    examples:
+      - "bk-cli sops template get_template_schemes --bk_biz_id 2 --template_id 100 --with_constants"
+
+  - name: preview_task_tree
+    description: "Preview the task tree after excluding optional nodes"
+    method: POST
+    path: /preview_task_tree/{bk_biz_id}/{template_id}/
+    authConfig:
+      appVerifiedRequired: true
+      userVerifiedRequired: true
+      resourcePermissionRequired: true
+    params:
+      - {name: bk_biz_id, in: path, type: int, required: true, description: "CMDB business ID (project ID with scope=project)"}
+      - {name: template_id, in: path, type: int, required: true, description: "Template ID"}
+    body_required: true
+    body_schema: |-
+      {
+        "type": "object",
+        "required": [],
+        "properties": {
+          "exclude_task_nodes_id": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "version": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "cmdb_biz",
+              "project"
+            ]
+          }
+        }
+      }
+    examples:
+      - "bk-cli sops template preview_task_tree --bk_biz_id 2 --template_id 100 --body '{\"exclude_task_nodes_id\":[]}'"
+
+  - name: create_template
+    description: "Create a project template from a pipeline tree"
+    method: POST
+    path: /create_template/{bk_biz_id}/
+    authConfig:
+      appVerifiedRequired: true
+      userVerifiedRequired: true
+      resourcePermissionRequired: true
+    params:
+      - {name: bk_biz_id, in: path, type: int, required: true, description: "CMDB business ID (project ID with scope=project)"}
+    body_required: true
+    body_schema: |-
+      {
+        "type": "object",
+        "required": [
+          "pipeline_tree"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "pipeline_tree": {
+            "type": [
+              "object",
+              "string"
+            ]
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "json",
+              "yaml"
+            ]
+          },
+          "description": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "notify_type": {
+            "type": "object"
+          },
+          "notify_receivers": {
+            "type": "object"
+          },
+          "timeout": {
+            "type": "integer"
+          },
+          "default_flow_type": {
+            "type": "string"
+          },
+          "template_labels": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "executor_proxy": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "cmdb_biz",
+              "project"
+            ]
+          }
+        }
+      }
+    examples:
+      - "bk-cli sops template create_template --bk_biz_id 2 --body @template.json"
+
+  - name: create_template_scheme
+    description: "Create a template execution scheme"
+    method: POST
+    path: /create_template_scheme/{bk_biz_id}/{template_id}/
+    authConfig:
+      appVerifiedRequired: true
+      userVerifiedRequired: true
+      resourcePermissionRequired: true
+    params:
+      - {name: bk_biz_id, in: path, type: int, required: true, description: "CMDB business ID (project ID with scope=project)"}
+      - {name: template_id, in: path, type: int, required: true, description: "Template ID"}
+    body_required: true
+    body_schema: |-
+      {
+        "type": "object",
+        "required": [
+          "name",
+          "data"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "data": {
+            "type": [
+              "array",
+              "string"
+            ]
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "cmdb_biz",
+              "project"
+            ]
+          }
+        }
+      }
+    examples:
+      - "bk-cli sops template create_template_scheme --bk_biz_id 2 --template_id 100 --body '{\"name\":\"smoke\",\"data\":[\"nodeA\"]}'"

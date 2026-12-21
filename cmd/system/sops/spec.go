@@ -20,27 +20,52 @@
 package sops
 
 import (
+	"strings"
+
 	"github.com/spf13/cobra"
 
 	systemcmd "github.com/TencentBlueKing/bk-cli/internal/systemcmd"
 )
 
-// NewSystemSpec returns the top-level SOPS system spec used during command registration.
+// NewSystemSpec keeps the original flat commands alongside the grouped API.
 func NewSystemSpec() systemcmd.SystemSpec {
 	return systemcmd.SystemSpec{
-		Name:        "sops",
-		Description: "BlueKing Standard OPS (SOPS) commands",
-		YAMLFile:    "sops/actions.yaml",
-		RegisterGoActions: func(parent *cobra.Command, deps systemcmd.BuildDeps) error {
-			builders := []func(systemcmd.BuildDeps) *cobra.Command{
-				newCreateTaskCmd,
-				newStartTaskCmd,
-				newOperateTaskCmd,
-			}
-			for _, build := range builders {
-				parent.AddCommand(build(deps))
-			}
-			return nil
+		Name:              "sops",
+		Description:       "BlueKing Standard OPS (SOPS) commands",
+		YAMLFile:          "sops/actions.yaml",
+		RegisterGoActions: registerCommands,
+		Subsystems: []systemcmd.SystemSpec{
+			module("project", "Discover accessible projects"),
+			module("template", "Inspect and create flow templates and execution schemes"),
+			module("task", "Create, run and inspect tasks"),
+			module("node", "Inspect execution data and operate on task nodes"),
+			module("periodic", "Manage recurring tasks and schedules"),
+			module("plugin", "Discover plugins and their versions"),
+			module("analytics", "List mini apps and measure effective execution time"),
 		},
 	}
+}
+
+func module(name, description string) systemcmd.SystemSpec {
+	return systemcmd.SystemSpec{
+		Name:              name,
+		Description:       description,
+		YAMLFile:          "sops/" + name + "/actions.yaml",
+		RegisterGoActions: registerCommands,
+	}
+}
+
+func registerCommands(parent *cobra.Command, deps systemcmd.BuildDeps) error {
+	if parent.Name() == "sops" || parent.Name() == "task" {
+		for _, cmd := range []*cobra.Command{newCreateTaskCmd(deps), newStartTaskCmd(deps), newOperateTaskCmd(deps)} {
+			if parent.Name() == "task" {
+				cmd.Example = strings.ReplaceAll(cmd.Example, "bk-cli sops ", "bk-cli sops task ")
+			}
+			parent.AddCommand(cmd)
+		}
+	}
+	for _, cmd := range parent.Commands() {
+		cmd.PreRunE = validateInputs
+	}
+	return nil
 }

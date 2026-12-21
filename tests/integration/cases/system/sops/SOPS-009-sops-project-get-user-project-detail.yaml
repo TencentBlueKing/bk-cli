@@ -1,0 +1,25 @@
+id: SOPS-009
+name: sops project get_user_project_detail request
+tags: [coverage-system_yaml, suite-integration]
+steps:
+  - name: init mock context
+    command: [context, init, --bk_api_url_tmpl, "${MOCK_API_BASE_URL}/{gateway_name}"]
+    expect: {exit_code: 0}
+  - name: login
+    command: [auth, login, --access_token, integration-token]
+    expect: {exit_code: 0}
+  - name: get_user_project_detail
+    command:
+      - sops
+      - project
+      - get_user_project_detail
+      - --bk_biz_id
+      - "2"
+      - --include_staff_groups
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: true}
+        - {path: data.method, equals: "GET"}
+        - {path: data.path, equals: "/bk-sops/prod/get_user_project_detail/2/"}
+        - {path: data.query.include_staff_groups, equals: "true"}

@@ -1,0 +1,28 @@
+id: SOPS-015
+name: sops template preview_task_tree request
+tags: [coverage-system_yaml, suite-integration]
+steps:
+  - name: init mock context
+    command: [context, init, --bk_api_url_tmpl, "${MOCK_API_BASE_URL}/{gateway_name}"]
+    expect: {exit_code: 0}
+  - name: login
+    command: [auth, login, --access_token, integration-token]
+    expect: {exit_code: 0}
+  - name: preview_task_tree
+    command:
+      - sops
+      - template
+      - preview_task_tree
+      - --bk_biz_id
+      - "2"
+      - --template_id
+      - "100"
+      - --body
+      - "{\"exclude_task_nodes_id\":[]}"
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: true}
+        - {path: data.method, equals: "POST"}
+        - {path: data.path, equals: "/bk-sops/prod/preview_task_tree/2/100/"}
+        - {path: data.body.exclude_task_nodes_id, equals: []}

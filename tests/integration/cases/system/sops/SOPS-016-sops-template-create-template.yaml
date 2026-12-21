@@ -1,0 +1,28 @@
+id: SOPS-016
+name: sops template create_template request
+tags: [coverage-system_yaml, suite-integration]
+steps:
+  - name: init mock context
+    command: [context, init, --bk_api_url_tmpl, "${MOCK_API_BASE_URL}/{gateway_name}"]
+    expect: {exit_code: 0}
+  - name: login
+    command: [auth, login, --access_token, integration-token]
+    expect: {exit_code: 0}
+  - name: create_template
+    command:
+      - sops
+      - template
+      - create_template
+      - --bk_biz_id
+      - "2"
+      - --body
+      - "{\"name\":\"demo\",\"pipeline_tree\":{\"activities\":{},\"constants\":{}}}"
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: true}
+        - {path: data.method, equals: "POST"}
+        - {path: data.path, equals: "/bk-sops/prod/create_template/2/"}
+        - {path: data.body.name, equals: "demo"}
+        - {path: data.body.pipeline_tree.activities, equals: {}}
+        - {path: data.body.pipeline_tree.constants, equals: {}}

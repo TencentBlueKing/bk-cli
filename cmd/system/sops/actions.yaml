@@ -79,6 +79,8 @@ actions:
         type: int
         description: "Business ID"
         required: true
+      - {name: with_ex_data, in: query, type: bool, description: "Include exception data"}
+      - {name: with_failed_node_info, in: query, type: bool, description: "Include failed node details"}
     examples:
       - "bk-cli sops get_task_status --task_id 100 --bk_biz_id 2"
 

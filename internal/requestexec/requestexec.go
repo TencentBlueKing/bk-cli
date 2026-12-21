@@ -180,7 +180,7 @@ func executeRequest(runtime *Runtime, spec RequestSpec, timeoutErrorLabel string
 		return nil, fmt.Errorf("runtime config is required")
 	}
 
-	bodyJSON, err := resolveBodyJSON(spec.BodyJSON)
+	bodyJSON, err := ResolveBodyJSON(spec.BodyJSON)
 	if err != nil {
 		return nil, output.UserError(
 			"request_error",

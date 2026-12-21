@@ -70,8 +70,63 @@ var _ = Describe("sops create_task", func() {
 	})
 
 	It("rejects constants that are not a JSON object", func() {
-		_, err := buildCreateTaskBody("", "deploy", `["bad"]`)
+		_, err := buildCreateTaskBody("", "deploy", `["bad"]`, "", "")
 		Expect(err).To(HaveOccurred())
 		Expect(err.Error()).To(ContainSubstring("constants"))
 	})
+})
+
+var _ = Describe("SOPS request validation", func() {
+	It("accepts scheme keys, numeric IDs and arrays without rounding large IDs", func() {
+		for _, id := range []string{"12", "team-A", `[9007199254740993,"team-A"]`} {
+			body, err := buildCreateTaskBody("", "deploy", "", "common", id)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(body).To(ContainSubstring(id))
+			Expect(body).To(ContainSubstring(`"template_source":"common"`))
+		}
+	})
+	It("rejects invalid IDs and template sources", func() {
+		for _, input := range []string{"-1", "0", "[", "[]", "[false]", `[""]`, "[1.5]", "{}"} {
+			_, err := buildCreateTaskBody("", "deploy", "", "business", input)
+			Expect(err).To(HaveOccurred(), input)
+		}
+		_, err := buildCreateTaskBody("", "deploy", "", "invalid", "")
+		Expect(err).To(HaveOccurred())
+	})
+	It("checks the selected nodes against the execution scheme", func() {
+		for _, key := range []string{"execute_task_nodes_id", "exclude_task_nodes_id"} {
+			fields := map[string]any{"name": "t", "template_schemes_id": "team-A", key: []any{"optional"}}
+			Expect(validateBody("create_task", fields)).To(MatchError(ContainSubstring(key)))
+			fields[key] = []any{}
+			Expect(validateBody("create_task", fields)).To(Succeed())
+		}
+	})
+	It("rejects empty, oversized or malformed batches", func() {
+		ids := make([]any, 51)
+		for i := range ids {
+			ids[i] = float64(i + 1)
+		}
+		for _, value := range []any{nil, ids, []any{}, []any{0.0}, []any{"wrong"}} {
+			Expect(
+				validateBody("get_tasks_status", map[string]any{"task_id_list": value}),
+			).To(
+				HaveOccurred(),
+			)
+		}
+		Expect(validateBody("get_tasks_status", map[string]any{"task_id_list": ids[:50]})).To(Succeed())
+	})
+	DescribeTable("rejects unsafe or incomplete writes", func(action, raw string) {
+		var fields map[string]any
+		Expect(json.Unmarshal([]byte(raw), &fields)).To(Succeed())
+		Expect(validateBody(action, fields)).To(HaveOccurred())
+	},
+		Entry("string boolean", "set_periodic_task_enabled", `{"enabled":"false"}`),
+		Entry("empty schedule", "modify_cron_for_periodic_task", `{"cron":{}}`),
+		Entry("missing constants", "modify_constants_for_task", `{}`),
+		Entry("missing name", "create_periodic_task", `{"cron":{"minute":"0"}}`),
+		Entry("invalid scope", "operate_node", `{"scope":"unknown","node_id":"n","action":"retry"}`),
+		Entry("missing branch", "operate_node", `{"node_id":"n","action":"skip_exg"}`),
+		Entry("invalid scheme", "create_template_scheme", `{"name":"x","data":"not a list"}`),
+		Entry("missing pipeline", "create_template", `{"name":"x"}`),
+	)
 })
