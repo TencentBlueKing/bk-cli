@@ -105,9 +105,9 @@ func buildCreateTaskBody(bodyOverride, name, constants, source, schemes string) 
 		"flow_type": "common",
 	}
 	if constants != "" {
-		decodedConstants, err := systemcmd.ParseJSONObjectFlag("constants", constants)
-		if err != nil {
-			return "", err
+		var decodedConstants map[string]any
+		if !decodeInput(constants, &decodedConstants) || decodedConstants == nil {
+			return "", invalid("constants must be a JSON object")
 		}
 		payload["constants"] = decodedConstants
 	}

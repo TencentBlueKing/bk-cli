@@ -20,6 +20,7 @@ package system
 
 import (
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -78,6 +79,63 @@ var _ = Describe("SOPS grouped and flat commands", func() {
 			Expect(err).NotTo(HaveOccurred())
 			Expect(cmd.CommandPath()).To(Equal("bk-cli sops " + name))
 		}
+	})
+	DescribeTable("treats an empty optional body like an omitted body", func(args string) {
+		Expect(systemtest.SetupTestContext("https://example.com")).To(Succeed())
+		base := append(strings.Fields(args), "--bk_biz_id", "2")
+		want, err := run(true, base...)
+		Expect(err).NotTo(HaveOccurred())
+		for _, flag := range [][]string{{"--body", ""}, {"--body="}} {
+			got, err := run(true, append(base, flag...)...)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(got).To(MatchJSON(want))
+		}
+	},
+		Entry("templates", "get_template_list"),
+		Entry("tasks", "get_task_list"),
+		Entry("task detail", "get_task_detail --task_id 10"),
+		Entry("task status", "get_task_status --task_id 10"),
+		Entry("create", "create_task --template_id 3 --name demo"),
+		Entry("start", "start_task --task_id 10"),
+		Entry("operate", "operate_task --task_id 10 --action pause"),
+	)
+	It("keeps rejecting missing required bodies and empty files", func() {
+		_, err := run(false, "task", "get_tasks_status", "--bk_biz_id", "2", "--body=")
+		Expect(err).To(MatchError(ContainSubstring("required parameter --body")))
+		path := filepath.Join(dir, "empty.json")
+		Expect(os.WriteFile(path, nil, 0o600)).To(Succeed())
+		_, err = run(false, "start_task", "--bk_biz_id", "2", "--task_id", "10", "--body", "@"+path)
+		Expect(err).To(MatchError(ContainSubstring("is empty")))
+	})
+	It("sends exact constants and integer batch IDs to the gateway", func() {
+		bodies := make(chan string, 2)
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			body, _ := io.ReadAll(r.Body)
+			bodies <- string(body)
+			_, _ = fmt.Fprintln(w, `{"result":true}`)
+		}))
+		DeferCleanup(server.Close)
+		Expect(systemtest.SetupTestContext(server.URL)).To(Succeed())
+		_, err := run(false, "create_task", "--name", "deploy", "--bk_biz_id", "2", "--template_id", "100",
+			"--constants", `{"id":9007199254740993,"nested":[987654321012345678,{"k":1.25}]}`)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(
+			bodies,
+		).To(
+			Receive(And(ContainSubstring("9007199254740993"), ContainSubstring("987654321012345678"))),
+		)
+		_, err = run(
+			false,
+			"task",
+			"get_tasks_status",
+			"--bk_biz_id",
+			"2",
+			"--body",
+			`{"task_id_list":[1.0,1e1,9007199254740993.0],"include_children_status":false,"scope":"project"}`,
+		)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(bodies).To(Receive(And(ContainSubstring(`[1,10,9007199254740993]`),
+			ContainSubstring(`"include_children_status":false`), ContainSubstring(`"scope":"project"`))))
 	})
 	DescribeTable(
 		"sends the expected query to the gateway",

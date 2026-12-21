@@ -95,11 +95,11 @@ var _ = Describe("SOPS request validation", func() {
 		Expect(err).To(HaveOccurred())
 	})
 	It("compares numeric and named schemes without losing integer precision", func() {
-		for _, value := range []string{`[12,12]`, `[12,"12"]`, `["012",12]`, `["x","x"]`} {
+		for _, value := range []string{`[12,12]`, `[12,"12"]`, `["012",12]`, `["x","x"]`, `[12,"１２"]`, `["٠١٢","１２"]`, `["０1２",12]`} {
 			_, err := buildCreateTaskBody("", "deploy", "", "project", value)
 			Expect(err).To(MatchError(ContainSubstring("duplicate")), value)
 		}
-		const ids = `[9007199254740992,9007199254740993,"release"]`
+		const ids = `[9007199254740992,9007199254740993,"release","a１２","a12"]`
 		body, err := buildCreateTaskBody("", "deploy", "", "project", ids)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(body).To(ContainSubstring(ids))
@@ -132,6 +132,13 @@ var _ = Describe("SOPS request validation", func() {
 		Expect(decodeInput(raw, &fields)).To(BeTrue())
 		Expect(validateBody(action, fields)).To(HaveOccurred())
 	},
+		Entry("fractional batch ID", "get_tasks_status", `{"task_id_list":[1.1]}`),
+		Entry("exponent below one", "get_tasks_status", `{"task_id_list":[1e-1]}`),
+		Entry("out of range", "get_tasks_status", `{"task_id_list":[9223372036854775808.0]}`),
+		Entry("rounded fraction", "get_tasks_status", `{"task_id_list":[9007199254740992.1]}`),
+		Entry("zero batch ID", "get_tasks_status", `{"task_id_list":[0.0]}`),
+		Entry("Unicode scheme ID", "create_task", `{"name":"demo","template_schemes_id":[12,"０１２"]}`),
+		Entry("all-zero scheme", "create_task", `{"name":"demo","template_schemes_id":"００"}`),
 		Entry("string boolean", "set_periodic_task_enabled", `{"enabled":"false"}`),
 		Entry("empty schedule", "modify_cron_for_periodic_task", `{"cron":{}}`),
 		Entry("missing constants", "modify_constants_for_task", `{}`),

@@ -19,8 +19,10 @@
 package sops
 
 import (
+	"math/big"
 	"strconv"
 	"strings"
+	"unicode"
 
 	json "github.com/goccy/go-json"
 	"github.com/spf13/cobra"
@@ -35,17 +37,18 @@ func invalid(message string) error {
 }
 
 // Validate explicit bodies before dispatch, including file and stdin overrides.
-// Keep the original JSON text so nested user data is never re-encoded.
+// Keep write payloads intact, including nested user data.
 func validateInputs(cmd *cobra.Command, _ []string) error {
 	flags := cmd.Flags()
 	if err := validateFlags(cmd); err != nil {
 		return err
 	}
 	schemaHelp, _ := flags.GetBool("body-schema")
-	if !flags.Changed("body") || schemaHelp {
+	raw, _ := flags.GetString("body")
+	// An empty literal means omitted. Required bodies are checked by the runner.
+	if raw == "" || schemaHelp {
 		return nil
 	}
-	raw, _ := flags.GetString("body")
 	body, err := requestexec.ResolveBodyJSON(raw)
 	if err != nil {
 		return output.UserError("request_error", err.Error(), "Check --body input")
@@ -57,10 +60,17 @@ func validateInputs(cmd *cobra.Command, _ []string) error {
 	if err = validateBody(cmd.Name(), fields); err != nil {
 		return err
 	}
+	if cmd.Name() == "get_tasks_status" {
+		// Send normalized integer IDs, never floating-point task identifiers.
+		body, err = systemcmd.MarshalJSON(fields)
+		if err != nil {
+			return err
+		}
+	}
 	return flags.Set("body", body)
 }
 
-// Preserve numeric scheme IDs when comparing them with digit strings.
+// Preserve numeric IDs and constants without a float64 round trip.
 func decodeInput(raw string, dest any) bool {
 	decoder := json.NewDecoder(strings.NewReader(raw))
 	decoder.UseNumber()
@@ -256,10 +266,21 @@ func validateBatch(fields map[string]any) error {
 	if len(ids) == 0 || len(ids) > 50 {
 		return invalid("task_id_list must contain 1 to 50 task IDs")
 	}
-	for _, id := range ids {
-		if !positiveInteger(id) {
+	for i, id := range ids {
+		if positiveInteger(id) {
+			continue
+		}
+		// Older clients also accepted integral JSON numbers such as 1.0 and 1e1.
+		// Check the exact value before conversion to avoid silently changing an ID.
+		number, ok := id.(json.Number)
+		if !ok || !strings.ContainsAny(number.String(), ".eE") {
 			return invalid("task_id_list must contain positive integers")
 		}
+		value, ok := new(big.Rat).SetString(number.String())
+		if !ok || !value.IsInt() || value.Sign() <= 0 || !value.Num().IsInt64() {
+			return invalid("task_id_list must contain positive integers")
+		}
+		ids[i] = json.Number(value.Num().String())
 	}
 	if value, ok := fields["include_children_status"]; ok {
 		if _, valid := value.(bool); !valid {
@@ -305,6 +326,27 @@ func validateSelection(fields map[string]any) error {
 	return nil
 }
 
+// SOPS converts all-decimal strings to numeric IDs. Preserve named keys verbatim.
+func schemeKey(key string) string {
+	for _, r := range key {
+		if !unicode.IsDigit(r) {
+			return key
+		}
+	}
+	digits := strings.Map(func(r rune) rune {
+		if r <= '9' {
+			return r
+		}
+		// Unicode decimal digits occur in consecutive sets of ten, starting at zero.
+		start := r
+		for unicode.IsDigit(start - 1) {
+			start--
+		}
+		return '0' + (r-start)%10
+	}, key)
+	return strings.TrimLeft(digits, "0")
+}
+
 func validateSchemeIDs(value any) error {
 	ids, ok := value.([]any)
 	if !ok {
@@ -326,13 +368,11 @@ func validateSchemeIDs(value any) error {
 		if strings.TrimSpace(key) == "" {
 			return invalid("expected a non-empty scheme ID or positive integer")
 		}
-		// SOPS treats 12, "12" and "012" as the same primary key.
-		if strings.Trim(key, "0123456789") == "" {
-			key = strings.TrimLeft(key, "0")
-			if key == "" {
-				return invalid("scheme IDs must be positive")
-			}
-		} else if n, err := strconv.Atoi(key); err == nil && n <= 0 {
+		key = schemeKey(key)
+		if key == "" {
+			return invalid("scheme IDs must be positive")
+		}
+		if n, err := strconv.Atoi(key); err == nil && n <= 0 {
 			return invalid("scheme IDs must be positive")
 		}
 		if seen[key] {

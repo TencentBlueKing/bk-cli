@@ -34,6 +34,7 @@ steps:
       - "2"
       - --task_id
       - "100"
+      - --body=
     expect:
       exit_code: 0
       checks:

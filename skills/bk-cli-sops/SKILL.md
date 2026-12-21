@@ -12,7 +12,7 @@ description: 使用 bk-cli sops 查找项目与流程模板、选择执行方案
 - 先查项目和模板，核对名称、ID 和目标环境。重名时请用户选择。以下 ID 均为示例，执行时换成实际查询结果。
 - `--bk_biz_id` 默认填 CMDB 业务 ID。使用标准运维项目 ID 时，查询命令同时指定 `--scope project`，POST 则在完整请求体中传 `"scope":"project"`。公共模板列表和详情不需要业务 ID。
 - 写操作先用 `--dry-run` 展示目标和影响，确认后才移除该参数。预览只构造请求，不验证远端权限或流程有效性。注意遮盖业务参数中的敏感值。
-- `--body` 支持 JSON、`@文件` 和 `-`（标准输入）。提供完整请求体时，它会覆盖用于合成请求体的命名参数。路径上的 ID 仍需传入。变量键如 `${version}` 应保留原样，在 shell 中用单引号。
+- `--body` 支持 JSON、`@文件` 和 `-`（标准输入）。完整请求体会覆盖用于合成请求体的命名参数。旧脚本传 `--body ""` 等同于未传，必填请求体仍需提供，空文件和空标准输入会报错。路径上的 ID 仍需传入。变量键如 `${version}` 应保留原样，在 shell 中用单引号。
 - 查看输出中的 HTTP 状态及服务端返回的 `result`、`code` 和 `message`。仅凭 CLI 正常退出不能判断任务成功。
 
 ## 从模板创建任务
@@ -36,7 +36,7 @@ bk-cli sops task create_task --bk_biz_id 2 --template_id 100 --name smoke \
 bk-cli sops task start_task --bk_biz_id 2 --task_id 101 --dry-run
 ```
 
-- 执行方案 ID 来自 `get_template_schemes`。可用单个 ID 或 JSON 数组。不要重复选择同一方案，例如 `12` 与 `"012"` 代表同一个 ID。有执行方案时，不要同时传 `pipeline_tree` 或非空的 `execute_task_nodes_id`、`exclude_task_nodes_id`。
+- 执行方案 ID 来自 `get_template_schemes`。可用单个 ID 或 JSON 数组。不要重复选择同一方案，例如 `12`、`"012"` 和 `"１２"` 代表同一个 ID。有执行方案时，不要同时传 `pipeline_tree` 或非空的 `execute_task_nodes_id`、`exclude_task_nodes_id`。
 - 项目模板支持 `--template_source project` 和 `business`。按任务来源查询时，两者都会按 `project` 过滤。一次性任务可用 `get_task_list --template_source onetime` 查询。
 - 公共模板使用 `get_common_template_list`、`get_common_template_info` 查询，创建任务时指定 `--template_source common` 和目标业务。
 - 从实际创建结果取 `task_id`，需要改参时可在启动前使用 `modify_constants_for_task`。启动返回成功只表示请求已受理，随后查询执行状态。
@@ -53,7 +53,7 @@ bk-cli sops task get_task_operate_record --bk_biz_id 2 --task_id 101
 
 任务列表和轻应用列表支持 `--limit 0` 只取总数。查询单个任务状态时，关闭的详情开关会从请求中省略。支持自动重试状态的版本还可传 `--with_auto_retry_status`。
 
-批量查询每次最多 50 个任务。创建或启动请求超时时，先按业务、模板、名称和创建时间回查任务，再查看状态和操作记录。无法确认结果时不要重复提交。
+批量查询每次最多 50 个任务，ID 使用正整数。数值为整数的 `1.0` 和 `1e1` 会分别按 `1` 和 `10` 查询。创建或启动请求超时时，先按业务、模板、名称和创建时间回查任务，再查看状态和操作记录。无法确认结果时不要重复提交。
 
 从状态树获取运行时节点 ID、执行版本和插件编码。子流程可传 `--subprocess_stack`（JSON 数组）。先看失败详情，再按需要查日志。
 

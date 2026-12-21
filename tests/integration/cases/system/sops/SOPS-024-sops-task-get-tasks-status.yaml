@@ -16,7 +16,7 @@ steps:
       - --bk_biz_id
       - "2"
       - --body
-      - "{\"task_id_list\":[101,102],\"include_children_status\":true}"
+      - "{\"task_id_list\":[101.0,1.02e2],\"include_children_status\":true}"
     expect:
       exit_code: 0
       checks:
