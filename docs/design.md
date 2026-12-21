@@ -224,6 +224,7 @@ flowchart TD
 - 解析并校验请求级 `--header` 输入。
 - 统一 header 覆盖优先级、tenant 优先级、timeout override、dry-run 与 verbose 行为。
 - 把一次请求从 runtime 状态转换为最终 `api.Request` 并执行。
+- 发送请求或读取响应体失败时，默认输出一次系统错误。设置 `RequestSpec.HandleTransportError` 后，共享层把可用的网关响应头和错误传给回调，由调用方统一输出。监控配置命令据此返回 `configuration_result_unknown`，提示先回查变更结果。参数校验、认证失败和普通查询沿用原有处理。
 
 它的目标是避免 `bk-cli api` 与 system action 各自维护一套近似但不完全一致的请求执行逻辑。
 

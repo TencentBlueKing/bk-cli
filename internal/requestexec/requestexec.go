@@ -87,6 +87,10 @@ type RequestSpec struct {
 	// NoRedirect prevents redirects from replaying a non-idempotent request.
 	NoRedirect bool
 
+	// HandleTransportError lets the caller report an uncertain result once, before
+	// the default network or response error is printed. It must return a non-nil error.
+	HandleTransportError func(headers map[string]string, cause error) error
+
 	// HandleResponse consumes an HTTP 200 body instead of JSON decoding. The shared
 	// executor closes the body, preserves response headers and skips it on dry-run
 	// and failures. Callback errors propagate unchanged. Redirects are not followed
@@ -301,6 +305,9 @@ func executeRequest(runtime *Runtime, spec RequestSpec, timeoutErrorLabel string
 	}
 	resp, err := client.Do(httpReq)
 	if err != nil {
+		if spec.HandleTransportError != nil {
+			return nil, spec.HandleTransportError(api.ExtractGatewayHeaders(resp), err)
+		}
 		return nil, output.SystemError("network_error",
 			fmt.Sprintf("Request failed: %s", err),
 			"Check network connectivity and VPN")
@@ -325,6 +332,9 @@ func executeRequest(runtime *Runtime, spec RequestSpec, timeoutErrorLabel string
 
 	envelope, err := api.BuildResponseEnvelope(resp)
 	if err != nil {
+		if spec.HandleTransportError != nil {
+			return nil, spec.HandleTransportError(api.ExtractGatewayHeaders(resp), err)
+		}
 		return nil, output.SystemError("response_error", err.Error(), "")
 	}
 

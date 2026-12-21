@@ -209,6 +209,11 @@ func request(rt *Runtime, endpoint Endpoint, args map[string]any) (*Reply, error
 		Path: endpoint.Path, Stage: rt.Stage, Headers: rt.Headers, AuthConfig: &endpoint.Auth,
 		RepeatedQueryKeys: repeatedKeys, NoRedirect: endpoint.configuration,
 	}
+	if endpoint.configuration {
+		spec.HandleTransportError = func(headers map[string]string, _ error) error {
+			return unknownChange(headers[requestIDHeader])
+		}
+	}
 	var err error
 	if len(query) > 0 {
 		spec.ParamsJSON, err = systemcmd.MarshalJSON(query)

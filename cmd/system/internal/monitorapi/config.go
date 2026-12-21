@@ -19,7 +19,6 @@
 package monitorapi
 
 import (
-	"errors"
 	"fmt"
 	"maps"
 	"net/http"
@@ -51,10 +50,6 @@ func Configure(rt *Runtime, name string, args map[string]any, confirmed bool) (*
 	body["confirm"] = true
 	reply, err := request(rt, endpoint, body)
 	if err != nil {
-		var failure *output.CLIError
-		if errors.As(err, &failure) && (failure.Code == "network_error" || failure.Code == "response_error") {
-			return nil, unknownChange("")
-		}
 		return nil, err
 	}
 	if reply.IsDryRun() {

@@ -165,8 +165,19 @@ func configArgs(cmd *cobra.Command, item tool, body string) (map[string]any, err
 		if allowed, ok := args["edit_allowed"]; ok && allowed != true {
 			return nil, monitorapi.InputError("strategy_not_editable", "当前策略不允许编辑。")
 		}
+		if managed, ok := args["is_bcs_managed"]; ok && managed != false {
+			return nil, monitorapi.InputError("strategy_not_editable", "仅允许更新非 BCS 托管的策略。")
+		}
 		// get_alarm_strategy also returns display fields and may encode the strategy ID as a number.
-		for _, key := range []string{"version", "edit_allowed", "create_time", "create_user", "update_user"} {
+		readonly := []string{
+			"version",
+			"edit_allowed",
+			"is_bcs_managed",
+			"create_time",
+			"create_user",
+			"update_user",
+		}
+		for _, key := range readonly {
 			delete(args, key)
 		}
 		if id, ok := args["id"].(json.Number); ok {

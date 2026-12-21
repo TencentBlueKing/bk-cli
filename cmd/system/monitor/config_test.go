@@ -25,6 +25,7 @@ import (
 	"os"
 	"strings"
 	"sync/atomic"
+	"time"
 
 	json "github.com/goccy/go-json"
 	. "github.com/onsi/ginkgo/v2"
@@ -32,6 +33,7 @@ import (
 
 	"github.com/TencentBlueKing/bk-cli/cmd/system/internal/monitorapi"
 	systemtest "github.com/TencentBlueKing/bk-cli/cmd/system/testutil"
+	"github.com/TencentBlueKing/bk-cli/internal/config"
 	"github.com/TencentBlueKing/bk-cli/internal/output"
 )
 
@@ -143,7 +145,7 @@ var _ = Describe("monitor configuration commands", func() {
 			"scenario":"os","is_enabled":true,"is_invalid":false,"invalid_type":"","items":[{}],
 			"detects":[{}],"notice":{},"actions":[],"labels":[],"app":"","path":"","priority":null,
 			"priority_group_key":"","metric_type":"","issue_config":null,"update_time":"current",
-			"config_version":"revision","edit_allowed":true,"version":"v2","create_time":"earlier",
+			"config_version":"revision","edit_allowed":true,"is_bcs_managed":false,"version":"v2","create_time":"earlier",
 			"create_user":"creator","update_user":"editor"}`
 		start(func(w http.ResponseWriter, r *http.Request) {
 			Expect(r.URL.Path).To(Equal("/bk-monitor/prod/mcp/update_alarm_strategy/"))
@@ -151,7 +153,15 @@ var _ = Describe("monitor configuration commands", func() {
 			Expect(args["id"]).To(Equal("7"))
 			Expect(args["update_time"]).To(Equal("current"))
 			Expect(args["config_version"]).To(Equal("revision"))
-			for _, key := range []string{"version", "edit_allowed", "create_time", "create_user", "update_user"} {
+			readonly := []string{
+				"version",
+				"edit_allowed",
+				"is_bcs_managed",
+				"create_time",
+				"create_user",
+				"update_user",
+			}
+			for _, key := range readonly {
 				Expect(args).NotTo(HaveKey(key))
 			}
 			_, _ = io.WriteString(w, `{"result":true,"data":{"saved":true}}`)
@@ -165,6 +175,10 @@ var _ = Describe("monitor configuration commands", func() {
 			"true",
 		)
 		_, err := runProfileCommand(cmd)
+		Expect(err).To(HaveOccurred())
+		Expect(err.(*output.CLIError).Code).To(Equal("strategy_not_editable"))
+		setFlags(cmd, "body", strings.Replace(detail, `"is_bcs_managed":false`, `"is_bcs_managed":true`, 1))
+		_, err = runProfileCommand(cmd)
 		Expect(err).To(HaveOccurred())
 		Expect(err.(*output.CLIError).Code).To(Equal("strategy_not_editable"))
 		Expect(calls.Load()).To(BeZero())
@@ -267,6 +281,53 @@ var _ = Describe("monitor configuration commands", func() {
 			"configuration_failed",
 		),
 	)
+
+	DescribeTable("prints a single JSON error for an uncertain write", func(timeout bool) {
+		start(func(w http.ResponseWriter, r *http.Request) {
+			_, _ = io.Copy(io.Discard, r.Body)
+			if timeout {
+				select {
+				case <-r.Context().Done():
+				case <-time.After(3 * time.Second):
+				}
+				return
+			}
+			w.Header().Set("X-Bkapi-Request-Id", "sample-request")
+			w.Header().Set("Content-Length", "100")
+			_, _ = io.WriteString(w, `{"result":`)
+		})
+		if timeout {
+			path := config.ConfigPath("default")
+			cfg, err := config.Load(path)
+			Expect(err).NotTo(HaveOccurred())
+			cfg.Timeout = 300 * time.Millisecond
+			Expect(cfg.Save(path)).To(Succeed())
+		}
+
+		// Capture the shared executor and command output together, as a caller sees stderr.
+		stderr, err := os.CreateTemp(GinkgoT().TempDir(), "stderr")
+		Expect(err).NotTo(HaveOccurred())
+		original := os.Stderr
+		DeferCleanup(func() { os.Stderr = original; _ = stderr.Close() })
+		os.Stderr = stderr
+		cmd := newConfigCmd(catalogData.ByChange["create_dashboard"], systemtest.BuildDeps(false))
+		cmd.SetErr(stderr)
+		setFlags(cmd, "confirm", "true", "body", body)
+		err = cmd.RunE(cmd, nil)
+		os.Stderr = original
+		Expect(err).To(HaveOccurred())
+		Expect(err.(*output.CLIError).ExitCode).To(Equal(2))
+		raw, err := os.ReadFile(stderr.Name())
+		Expect(err).NotTo(HaveOccurred())
+		var envelope output.Envelope
+		Expect(json.Unmarshal(raw, &envelope)).To(Succeed())
+		Expect(envelope.Error.Code).To(Equal("configuration_result_unknown"))
+		Expect(envelope.Error.Message).To(ContainSubstring("回查"))
+		if !timeout {
+			Expect(envelope.Data).To(HaveKeyWithValue("request_id", "sample-request"))
+		}
+		Expect(calls.Load()).To(Equal(int32(1)))
+	}, Entry("timeout", true), Entry("incomplete response body", false))
 
 	It("checks the exact business and management permission and refuses older read-only results", func() {
 		start(func(w http.ResponseWriter, r *http.Request) {

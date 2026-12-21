@@ -347,6 +347,11 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
                 or str(payload.get("bk_biz_id")) != "2"
             ):
                 return jsonify({"result": False, "message": "unconfirmed configuration request"}), 400
+            if request.headers.get("X-Mock-Response") == "truncated":
+                response = Response('{"result":', mimetype="application/json")
+                response.headers["X-Bkapi-Request-Id"] = "sample-request"
+                response.content_length = 100
+                return response
             return jsonify({"result": True, "data": {"path": request.path}})
 
         if gateway == "bk-monitor" and tail == "mcp/lookup_tool/":

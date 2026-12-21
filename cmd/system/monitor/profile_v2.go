@@ -245,6 +245,11 @@ func validatePresetValue(p param, value any) error {
 		}
 	case "object":
 		_, valid = value.(map[string]any)
+	case "object_or_string":
+		switch value.(type) {
+		case map[string]any, string:
+			valid = true
+		}
 	}
 	if !valid {
 		return monitorapi.InputError(

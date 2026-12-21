@@ -63,7 +63,7 @@ steps:
       checks:
         - {path: data.path, equals: /bk-monitor/prod/mcp/create_alarm_strategy/}
   - name: update_alarm_strategy
-    command: [monitor, alarm, update_alarm_strategy, --body, '{"bk_biz_id":"2","id":"1","name":"demo","type":"demo","source":"demo","scenario":"os","is_enabled":false,"is_invalid":false,"invalid_type":"demo","items":[{"id":"1","name":"demo","query_configs":[{"id":"1","alias":"demo","data_source_label":"demo","data_type_label":"demo"}],"algorithms":[],"no_data_config":{},"target":[]}],"detects":[{"id":"1","level":1,"trigger_config":{},"recovery_config":{}}],"notice":{},"actions":[],"labels":[],"app":"demo","path":"demo","priority":null,"priority_group_key":"demo","metric_type":"demo","issue_config":null,"update_time":"2028-01-01 08:00:00","config_version":"demo"}', --confirm, --header, 'X-Mock-Scenario:MONITOR-019']
+    command: [monitor, alarm, update_alarm_strategy, --body, '{"bk_biz_id":"2","id":1,"is_bcs_managed":false,"edit_allowed":true,"name":"demo","type":"demo","source":"demo","scenario":"os","is_enabled":false,"is_invalid":false,"invalid_type":"demo","items":[{"id":"1","name":"demo","query_configs":[{"id":"1","alias":"demo","data_source_label":"demo","data_type_label":"demo"}],"algorithms":[],"no_data_config":{},"target":[]}],"detects":[{"id":"1","level":1,"trigger_config":{},"recovery_config":{}}],"notice":{},"actions":[],"labels":[],"app":"demo","path":"demo","priority":null,"priority_group_key":"demo","metric_type":"demo","issue_config":null,"update_time":"2028-01-01 08:00:00","config_version":"demo"}', --confirm, --header, 'X-Mock-Scenario:MONITOR-019']
     expect:
       exit_code: 0
       checks:
@@ -272,3 +272,10 @@ steps:
       exit_code: 0
       checks:
         - {path: data.path, equals: /bk-monitor/prod/mcp/delete_metric_collector/}
+  - name: incomplete response returns one error and preserves the request ID
+    command: [monitor, dashboard, create_dashboard, --bk_biz_id, '2', --configs, '{"grafana/sample.json":"{}"}', --confirm, --header, 'X-Mock-Scenario:MONITOR-019', --header, 'X-Mock-Response:truncated']
+    expect:
+      exit_code: 2
+      checks:
+        - {path: error.code, equals: configuration_result_unknown}
+        - {path: data.request_id, equals: sample-request}
