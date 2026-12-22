@@ -1,0 +1,55 @@
+id: SOPS-016
+name: sops template create_template request
+tags: [coverage-system_yaml, suite-integration]
+steps:
+  - name: init mock context
+    command: [context, init, --bk_api_url_tmpl, "${MOCK_API_BASE_URL}/{gateway_name}"]
+    expect: {exit_code: 0}
+  - name: login
+    command: [auth, login, --access_token, integration-token]
+    expect: {exit_code: 0}
+  - name: create_template
+    command:
+      - sops
+      - template
+      - create_template
+      - --bk_biz_id
+      - "2"
+      - --body
+      - |-
+        {
+          "name": "demo",
+          "pipeline_tree": {
+            "start_event": {"id": "start", "name": "", "type": "EmptyStartEvent", "outgoing": "first"},
+            "end_event": {"id": "end", "name": "", "type": "EmptyEndEvent", "incoming": "last"},
+            "activities": {
+              "timer": {
+                "id": "timer", "name": "Wait", "type": "ServiceActivity",
+                "incoming": "first", "outgoing": "last",
+                "component": {"code": "sleep_timer", "data": {"bk_timing": {"hook": false, "value": "2"}}}
+              }
+            },
+            "flows": {
+              "first": {"id": "first", "source": "start", "target": "timer"},
+              "last": {"id": "last", "source": "timer", "target": "end"}
+            },
+            "gateways": {},
+            "constants": {},
+            "outputs": []
+          }
+        }
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: true}
+        - {path: data.method, equals: "POST"}
+        - {path: data.path, equals: "/bk-sops/prod/create_template/2/"}
+        - {path: data.body.name, equals: "demo"}
+        - {path: data.body.pipeline_tree.start_event.outgoing, equals: "first"}
+        - {path: data.body.pipeline_tree.flows.first.target, equals: "timer"}
+        - {path: data.body.pipeline_tree.activities.timer.component.code, equals: "sleep_timer"}
+        - {path: data.body.pipeline_tree.flows.last.source, equals: "timer"}
+        - {path: data.body.pipeline_tree.end_event.incoming, equals: "last"}
+        - {path: data.body.pipeline_tree.gateways, equals: {}}
+        - {path: data.body.pipeline_tree.outputs, equals: []}
+        - {path: data.body.pipeline_tree.constants, equals: {}}

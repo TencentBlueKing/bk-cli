@@ -1,0 +1,31 @@
+id: SOPS-031
+name: sops node get_node_job_executed_log request
+tags: [coverage-system_yaml, suite-integration]
+steps:
+  - name: init mock context
+    command: [context, init, --bk_api_url_tmpl, "${MOCK_API_BASE_URL}/{gateway_name}"]
+    expect: {exit_code: 0}
+  - name: login
+    command: [auth, login, --access_token, integration-token]
+    expect: {exit_code: 0}
+  - name: get_node_job_executed_log
+    command:
+      - sops
+      - node
+      - get_node_job_executed_log
+      - --task_id
+      - "101"
+      - --bk_biz_id
+      - "2"
+      - --node_id
+      - "nodeA"
+      - --target_ip
+      - "192.0.2.1"
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: true}
+        - {path: data.method, equals: "GET"}
+        - {path: data.path, equals: "/bk-sops/prod/get_node_job_executed_log/101/2/"}
+        - {path: data.query.node_id, equals: "nodeA"}
+        - {path: data.query.target_ip, equals: "192.0.2.1"}

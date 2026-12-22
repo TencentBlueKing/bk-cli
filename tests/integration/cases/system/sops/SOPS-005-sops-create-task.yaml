@@ -26,6 +26,13 @@ steps:
       checks:
         - path: ok
           equals: true
+  - name: preview an explicit array on the legacy command
+    command: [sops, create_task, --bk_biz_id, "2", --template_id, "100", --body, "[]", --dry-run]
+    expect:
+      exit_code: 0
+      checks:
+        - {path: dry_run, equals: true}
+        - {path: request.body, equals: []}
   - name: create task
     command:
       - sops

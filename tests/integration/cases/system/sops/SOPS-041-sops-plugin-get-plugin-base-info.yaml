@@ -1,0 +1,23 @@
+id: SOPS-041
+name: sops plugin get_plugin_base_info request
+tags: [coverage-system_yaml, suite-integration]
+steps:
+  - name: init mock context
+    command: [context, init, --bk_api_url_tmpl, "${MOCK_API_BASE_URL}/{gateway_name}"]
+    expect: {exit_code: 0}
+  - name: login
+    command: [auth, login, --access_token, integration-token]
+    expect: {exit_code: 0}
+  - name: get_plugin_base_info
+    command:
+      - sops
+      - plugin
+      - get_plugin_base_info
+      - --bk_biz_id
+      - "2"
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: true}
+        - {path: data.method, equals: "GET"}
+        - {path: data.path, equals: "/bk-sops/prod/get_plugin_base_info/2/"}

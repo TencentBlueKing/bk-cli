@@ -1,0 +1,28 @@
+id: SOPS-038
+name: sops periodic set_periodic_task_enabled request
+tags: [coverage-system_yaml, suite-integration]
+steps:
+  - name: init mock context
+    command: [context, init, --bk_api_url_tmpl, "${MOCK_API_BASE_URL}/{gateway_name}"]
+    expect: {exit_code: 0}
+  - name: login
+    command: [auth, login, --access_token, integration-token]
+    expect: {exit_code: 0}
+  - name: set_periodic_task_enabled
+    command:
+      - sops
+      - periodic
+      - set_periodic_task_enabled
+      - --task_id
+      - "101"
+      - --bk_biz_id
+      - "2"
+      - --body
+      - "{\"enabled\":false}"
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: true}
+        - {path: data.method, equals: "POST"}
+        - {path: data.path, equals: "/bk-sops/prod/set_periodic_task_enabled/101/2/"}
+        - {path: data.body.enabled, equals: false}

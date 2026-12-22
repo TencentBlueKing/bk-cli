@@ -1,0 +1,152 @@
+name: node
+gateway_name: bk-sops
+actions:
+  - name: get_task_node_detail
+    description: "Get node execution details, outputs and retry history"
+    method: GET
+    path: /get_task_node_detail/{task_id}/{bk_biz_id}/
+    authConfig:
+      appVerifiedRequired: true
+      userVerifiedRequired: true
+      resourcePermissionRequired: true
+    params:
+      - {name: task_id, in: path, type: int, required: true, description: "Task ID"}
+      - {name: bk_biz_id, in: path, type: int, required: true, description: "CMDB business ID (project ID with scope=project)"}
+      - {name: node_id, in: query, type: string, required: true, description: "Runtime node ID"}
+      - {name: component_code, in: query, type: string, required: false, description: "Plugin code (required for plugin node details)"}
+      - {name: subprocess_stack, in: query, type: string, required: false, description: "Subprocess stack as a JSON array"}
+      - {name: loop, in: query, type: int, required: false, description: "Loop"}
+      - {name: scope, in: query, type: string, required: false, description: "ID namespace: cmdb_biz (default) or project"}
+    examples:
+      - "bk-cli sops node get_task_node_detail --task_id 101 --bk_biz_id 2 --node_id nodeA --component_code job_fast_execute_script"
+
+  - name: get_task_node_data
+    description: "Get node inputs and outputs"
+    method: GET
+    path: /get_task_node_data/{bk_biz_id}/{task_id}/
+    authConfig:
+      appVerifiedRequired: true
+      userVerifiedRequired: true
+      resourcePermissionRequired: true
+    params:
+      - {name: bk_biz_id, in: path, type: int, required: true, description: "CMDB business ID (project ID with scope=project)"}
+      - {name: task_id, in: path, type: int, required: true, description: "Task ID"}
+      - {name: node_id, in: query, type: string, required: true, description: "Runtime node ID"}
+      - {name: component_code, in: query, type: string, required: true, description: "Plugin code (required for plugin node details)"}
+      - {name: subprocess_stack, in: query, type: string, required: false, description: "Subprocess stack as a JSON array"}
+      - {name: loop, in: query, type: int, required: false, description: "Loop"}
+      - {name: template_node_id, in: query, type: string, required: false, description: "Template node id"}
+      - {name: scope, in: query, type: string, required: false, description: "ID namespace: cmdb_biz (default) or project"}
+    examples:
+      - "bk-cli sops node get_task_node_data --bk_biz_id 2 --task_id 101 --node_id nodeA --component_code job_fast_execute_script"
+
+  - name: get_task_node_log
+    description: "Get paginated node execution logs"
+    method: GET
+    path: /get_task_node_log/{task_id}/{bk_biz_id}/
+    authConfig:
+      appVerifiedRequired: true
+      userVerifiedRequired: true
+      resourcePermissionRequired: true
+    params:
+      - {name: task_id, in: path, type: int, required: true, description: "Task ID"}
+      - {name: bk_biz_id, in: path, type: int, required: true, description: "CMDB business ID (project ID with scope=project)"}
+      - {name: node_id, in: query, type: string, required: true, description: "Runtime node ID"}
+      - {name: version, in: query, type: string, required: true, description: "Node execution version"}
+      - {name: page, in: query, type: int, required: false, description: "Page"}
+      - {name: page_size, in: query, type: int, required: false, description: "Page size"}
+      - {name: scope, in: query, type: string, required: false, description: "ID namespace: cmdb_biz (default) or project"}
+    examples:
+      - "bk-cli sops node get_task_node_log --task_id 101 --bk_biz_id 2 --node_id nodeA --version v1"
+
+  - name: get_task_plugin_log
+    description: "Get plugin logs by trace ID"
+    method: GET
+    path: /get_task_plugin_log/{task_id}/{bk_biz_id}/
+    authConfig:
+      appVerifiedRequired: true
+      userVerifiedRequired: true
+      resourcePermissionRequired: true
+    params:
+      - {name: task_id, in: path, type: int, required: true, description: "Task ID"}
+      - {name: bk_biz_id, in: path, type: int, required: true, description: "CMDB business ID (project ID with scope=project)"}
+      - {name: node_id, in: query, type: string, required: true, description: "Runtime node ID"}
+      - {name: plugin_code, in: query, type: string, required: true, description: "Plugin code"}
+      - {name: trace_id, in: query, type: string, required: true, description: "Trace id"}
+      - {name: scroll_id, in: query, type: string, required: false, description: "Scroll id"}
+      - {name: scope, in: query, type: string, required: false, description: "ID namespace: cmdb_biz (default) or project"}
+    examples:
+      - "bk-cli sops node get_task_plugin_log --task_id 101 --bk_biz_id 2 --node_id nodeA --plugin_code job_fast_execute_script --trace_id trace1"
+
+  - name: get_node_job_executed_log
+    description: "Get JOB execution logs for a node"
+    method: GET
+    path: /get_node_job_executed_log/{task_id}/{bk_biz_id}/
+    authConfig:
+      appVerifiedRequired: true
+      userVerifiedRequired: true
+      resourcePermissionRequired: true
+    params:
+      - {name: task_id, in: path, type: int, required: true, description: "Task ID"}
+      - {name: bk_biz_id, in: path, type: int, required: true, description: "CMDB business ID (project ID with scope=project)"}
+      - {name: node_id, in: query, type: string, required: true, description: "Runtime node ID"}
+      - {name: target_ip, in: query, type: string, required: false, description: "Target ip"}
+      - {name: component_code, in: query, type: string, required: false, description: "Plugin code (required for plugin node details)"}
+      - {name: scope, in: query, type: string, required: false, description: "ID namespace: cmdb_biz (default) or project"}
+    examples:
+      - "bk-cli sops node get_node_job_executed_log --task_id 101 --bk_biz_id 2 --node_id nodeA --target_ip 192.0.2.1"
+
+  - name: operate_node
+    description: "Operate on a task node"
+    method: POST
+    path: /operate_node/{bk_biz_id}/{task_id}/
+    authConfig:
+      appVerifiedRequired: true
+      userVerifiedRequired: true
+      resourcePermissionRequired: true
+    params:
+      - {name: bk_biz_id, in: path, type: int, required: true, description: "CMDB business ID (project ID with scope=project)"}
+      - {name: task_id, in: path, type: int, required: true, description: "Task ID"}
+    body_required: true
+    body_schema: |-
+      {
+        "type": "object",
+        "required": [
+          "node_id",
+          "action"
+        ],
+        "properties": {
+          "node_id": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "retry",
+              "skip",
+              "skip_exg",
+              "callback",
+              "pause_subproc",
+              "resume_subproc"
+            ]
+          },
+          "inputs": {
+            "type": "object"
+          },
+          "data": {
+            "type": "object"
+          },
+          "flow_id": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "cmdb_biz",
+              "project"
+            ]
+          }
+        }
+      }
+    examples:
+      - "bk-cli sops node operate_node --bk_biz_id 2 --task_id 101 --body '{\"node_id\":\"nodeA\",\"action\":\"retry\"}'"

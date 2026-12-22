@@ -30,7 +30,9 @@ const (
 	bodyStdinToken = "-"
 )
 
-func resolveBodyJSON(body string) (string, error) {
+// ResolveBodyJSON reads the inline, file or stdin form of --body for commands
+// that need to validate the JSON before passing it to the shared executor.
+func ResolveBodyJSON(body string) (string, error) {
 	switch {
 	case body == bodyStdinToken:
 		data, err := io.ReadAll(os.Stdin)

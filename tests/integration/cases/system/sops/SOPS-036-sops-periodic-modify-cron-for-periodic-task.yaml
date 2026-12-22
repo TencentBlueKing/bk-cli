@@ -1,0 +1,32 @@
+id: SOPS-036
+name: sops periodic modify_cron_for_periodic_task request
+tags: [coverage-system_yaml, suite-integration]
+steps:
+  - name: init mock context
+    command: [context, init, --bk_api_url_tmpl, "${MOCK_API_BASE_URL}/{gateway_name}"]
+    expect: {exit_code: 0}
+  - name: login
+    command: [auth, login, --access_token, integration-token]
+    expect: {exit_code: 0}
+  - name: modify_cron_for_periodic_task
+    command:
+      - sops
+      - periodic
+      - modify_cron_for_periodic_task
+      - --task_id
+      - "101"
+      - --bk_biz_id
+      - "2"
+      - --body
+      - "{\"cron\":{\"minute\":\"0\",\"hour\":\"9\",\"day_of_week\":\"*\",\"day_of_month\":\"*\",\"month_of_year\":\"*\"}}"
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: true}
+        - {path: data.method, equals: "POST"}
+        - {path: data.path, equals: "/bk-sops/prod/modify_cron_for_periodic_task/101/2/"}
+        - {path: data.body.cron.minute, equals: "0"}
+        - {path: data.body.cron.hour, equals: "9"}
+        - {path: data.body.cron.day_of_week, equals: "*"}
+        - {path: data.body.cron.day_of_month, equals: "*"}
+        - {path: data.body.cron.month_of_year, equals: "*"}

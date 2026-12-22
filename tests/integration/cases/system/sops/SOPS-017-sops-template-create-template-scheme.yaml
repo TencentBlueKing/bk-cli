@@ -1,0 +1,29 @@
+id: SOPS-017
+name: sops template create_template_scheme request
+tags: [coverage-system_yaml, suite-integration]
+steps:
+  - name: init mock context
+    command: [context, init, --bk_api_url_tmpl, "${MOCK_API_BASE_URL}/{gateway_name}"]
+    expect: {exit_code: 0}
+  - name: login
+    command: [auth, login, --access_token, integration-token]
+    expect: {exit_code: 0}
+  - name: create_template_scheme
+    command:
+      - sops
+      - template
+      - create_template_scheme
+      - --bk_biz_id
+      - "2"
+      - --template_id
+      - "100"
+      - --body
+      - "{\"name\":\"smoke\",\"data\":[\"nodeA\"]}"
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: true}
+        - {path: data.method, equals: "POST"}
+        - {path: data.path, equals: "/bk-sops/prod/create_template_scheme/2/100/"}
+        - {path: data.body.name, equals: "smoke"}
+        - {path: data.body.data.0, equals: "nodeA"}

@@ -1,0 +1,29 @@
+id: SOPS-023
+name: sops task get_task_status request
+tags: [coverage-system_yaml, suite-integration]
+steps:
+  - name: init mock context
+    command: [context, init, --bk_api_url_tmpl, "${MOCK_API_BASE_URL}/{gateway_name}"]
+    expect: {exit_code: 0}
+  - name: login
+    command: [auth, login, --access_token, integration-token]
+    expect: {exit_code: 0}
+  - name: get_task_status
+    command:
+      - sops
+      - task
+      - get_task_status
+      - --task_id
+      - "101"
+      - --bk_biz_id
+      - "2"
+      - --with_ex_data
+      - --with_failed_node_info
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: true}
+        - {path: data.method, equals: "GET"}
+        - {path: data.path, equals: "/bk-sops/prod/get_task_status/101/2/"}
+        - {path: data.query.with_ex_data, equals: "true"}
+        - {path: data.query.with_failed_node_info, equals: "true"}

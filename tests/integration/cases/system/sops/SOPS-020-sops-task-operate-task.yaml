@@ -1,0 +1,28 @@
+id: SOPS-020
+name: sops task operate_task request
+tags: [coverage-system_go, suite-integration]
+steps:
+  - name: init mock context
+    command: [context, init, --bk_api_url_tmpl, "${MOCK_API_BASE_URL}/{gateway_name}"]
+    expect: {exit_code: 0}
+  - name: login
+    command: [auth, login, --access_token, integration-token]
+    expect: {exit_code: 0}
+  - name: operate_task
+    command:
+      - sops
+      - task
+      - operate_task
+      - --task_id
+      - "101"
+      - --bk_biz_id
+      - "2"
+      - --action
+      - "pause"
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: true}
+        - {path: data.method, equals: "POST"}
+        - {path: data.path, equals: "/bk-sops/prod/operate_task/101/2/"}
+        - {path: data.body.action, equals: "pause"}

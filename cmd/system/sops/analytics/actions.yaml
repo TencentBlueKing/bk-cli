@@ -1,0 +1,34 @@
+name: analytics
+gateway_name: bk-sops
+actions:
+  - name: get_mini_app_list
+    description: "List mini apps"
+    method: GET
+    path: /get_mini_app_list/{bk_biz_id}/
+    authConfig:
+      appVerifiedRequired: true
+      userVerifiedRequired: true
+      resourcePermissionRequired: true
+    params:
+      - {name: bk_biz_id, in: path, type: int, required: true, description: "CMDB business ID (project ID with scope=project)"}
+      - {name: limit, in: query, type: int, required: false, description: "Limit"}
+      - {name: offset, in: query, type: int, required: false, description: "Offset"}
+      - {name: scope, in: query, type: string, required: false, description: "ID namespace: cmdb_biz (default) or project"}
+    examples:
+      - "bk-cli sops analytics get_mini_app_list --bk_biz_id 2 --limit 20"
+
+  - name: get_task_effective_time
+    description: "Get effective task execution time"
+    method: GET
+    path: /get_task_effective_time/{task_id}/{bk_biz_id}/
+    authConfig:
+      appVerifiedRequired: true
+      userVerifiedRequired: true
+      resourcePermissionRequired: true
+    params:
+      - {name: task_id, in: path, type: int, required: true, description: "Task ID"}
+      - {name: bk_biz_id, in: path, type: int, required: true, description: "CMDB business ID (project ID with scope=project)"}
+      - {name: debug, in: query, type: string, required: false, description: "Set to 1 for timing details"}
+      - {name: scope, in: query, type: string, required: false, description: "ID namespace: cmdb_biz (default) or project"}
+    examples:
+      - "bk-cli sops analytics get_task_effective_time --task_id 101 --bk_biz_id 2"

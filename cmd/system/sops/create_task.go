@@ -28,21 +28,23 @@ import (
 	systemcmd "github.com/TencentBlueKing/bk-cli/internal/systemcmd"
 )
 
-func newCreateTaskCmd(deps systemcmd.BuildDeps) *cobra.Command {
+func newCreateTaskCmd(deps systemcmd.BuildDeps, grouped bool) *cobra.Command {
 	var (
-		bizID      int
-		templateID int
-		name       string
-		constants  string
-		stage      string
-		body       string
-		headers    []string
+		bizID           int
+		templateID      int
+		name            string
+		constants       string
+		source, schemes string
+		stage           string
+		body            string
+		headers         []string
 	)
 
 	cmd := &cobra.Command{
 		Use:   "create_task",
 		Short: "Create a task from a flow template",
 		Example: strings.Join([]string{
+			`  bk-cli sops create_task --bk_biz_id 2 --template_id 100 --name deploy --template_schemes_id '[12]'`,
 			"  bk-cli sops create_task --bk_biz_id 2 --template_id 100 --name \"deploy-v1\"",
 			`  bk-cli sops create_task --bk_biz_id 2 --template_id 100 --name "deploy" --constants '{"${key}":"value"}'`,
 		}, "\n"),
@@ -52,15 +54,22 @@ func newCreateTaskCmd(deps systemcmd.BuildDeps) *cobra.Command {
 				return err
 			}
 
-			bodyJSON, err := buildCreateTaskBody(body, name, constants)
-			if err != nil {
-				return err
-			}
-
 			if err := systemcmd.ValidatePositiveIntFlag("bk_biz_id", bizID); err != nil {
 				return err
 			}
 			if err := systemcmd.ValidatePositiveIntFlag("template_id", templateID); err != nil {
+				return err
+			}
+
+			// The flat command leaves explicit bodies to the shared JSON reader, as in v0.3.1.
+			bodyJSON := body
+			switch {
+			case body == "":
+				bodyJSON, err = buildCreateTaskBody(name, constants, source, schemes)
+			case grouped:
+				bodyJSON, err = validatedBody("create_task", body)
+			}
+			if err != nil {
 				return err
 			}
 
@@ -84,15 +93,14 @@ func newCreateTaskCmd(deps systemcmd.BuildDeps) *cobra.Command {
 	cmd.Flags().IntVar(&templateID, "template_id", 0, "Template ID (required)")
 	cmd.Flags().StringVar(&name, "name", "", "Task name (required)")
 	cmd.Flags().StringVar(&constants, "constants", "", "Template constants as JSON object")
+	cmd.Flags().StringVar(&source, "template_source", "", "Template source: business, project or common")
+	cmd.Flags().StringVar(&schemes, "template_schemes_id", "", "Execution scheme ID or JSON array of IDs")
 	systemcmd.AddCommonRequestFlags(cmd, &stage, &body, &headers)
 
 	return cmd
 }
 
-func buildCreateTaskBody(bodyOverride, name, constants string) (string, error) {
-	if bodyOverride != "" {
-		return bodyOverride, nil
-	}
+func buildCreateTaskBody(name, constants, source, schemes string) (string, error) {
 	if err := systemcmd.ValidateNonEmptyStringFlag("name", name); err != nil {
 		return "", err
 	}
@@ -101,11 +109,24 @@ func buildCreateTaskBody(bodyOverride, name, constants string) (string, error) {
 		"flow_type": "common",
 	}
 	if constants != "" {
-		decodedConstants, err := systemcmd.ParseJSONObjectFlag("constants", constants)
+		var decodedConstants map[string]any
+		if !decodeInput(constants, &decodedConstants) || decodedConstants == nil {
+			return "", invalid("constants must be a JSON object")
+		}
+		payload["constants"] = decodedConstants
+	}
+	if source != "" {
+		if err := validateSource(source); err != nil {
+			return "", err
+		}
+		payload["template_source"] = source
+	}
+	if schemes != "" {
+		ids, err := parseSchemeFlag(schemes)
 		if err != nil {
 			return "", err
 		}
-		payload["constants"] = decodedConstants
+		payload["template_schemes_id"] = ids
 	}
 	return systemcmd.MarshalJSON(payload)
 }

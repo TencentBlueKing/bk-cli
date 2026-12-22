@@ -1,0 +1,23 @@
+id: SOPS-008
+name: sops project get_user_project_list request
+tags: [coverage-system_yaml, suite-integration]
+steps:
+  - name: init mock context
+    command: [context, init, --bk_api_url_tmpl, "${MOCK_API_BASE_URL}/{gateway_name}"]
+    expect: {exit_code: 0}
+  - name: login
+    command: [auth, login, --access_token, integration-token]
+    expect: {exit_code: 0}
+  - name: get_user_project_list
+    command:
+      - sops
+      - project
+      - get_user_project_list
+      - --include_executor_proxy
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: true}
+        - {path: data.method, equals: "GET"}
+        - {path: data.path, equals: "/bk-sops/prod/get_user_project_list/"}
+        - {path: data.query.include_executor_proxy, equals: "true"}

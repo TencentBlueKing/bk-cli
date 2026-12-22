@@ -1,0 +1,228 @@
+name: periodic
+gateway_name: bk-sops
+actions:
+  - name: get_periodic_task_list
+    description: "List periodic tasks"
+    method: GET
+    path: /get_periodic_task_list/{bk_biz_id}/
+    authConfig:
+      appVerifiedRequired: true
+      userVerifiedRequired: true
+      resourcePermissionRequired: true
+    params:
+      - {name: bk_biz_id, in: path, type: int, required: true, description: "CMDB business ID (project ID with scope=project)"}
+      - {name: include_edit_info, in: query, type: bool, required: false, description: "Include edit info"}
+      - {name: expected_timezone, in: query, type: string, required: false, description: "IANA time zone"}
+      - {name: scope, in: query, type: string, required: false, description: "ID namespace: cmdb_biz (default) or project"}
+    examples:
+      - "bk-cli sops periodic get_periodic_task_list --bk_biz_id 2 --include_edit_info"
+
+  - name: get_periodic_task_info
+    description: "Get a periodic task"
+    method: GET
+    path: /get_periodic_task_info/{task_id}/{bk_biz_id}/
+    authConfig:
+      appVerifiedRequired: true
+      userVerifiedRequired: true
+      resourcePermissionRequired: true
+    params:
+      - {name: task_id, in: path, type: int, required: true, description: "Periodic task ID"}
+      - {name: bk_biz_id, in: path, type: int, required: true, description: "CMDB business ID (project ID with scope=project)"}
+      - {name: include_edit_info, in: query, type: bool, required: false, description: "Include edit info"}
+      - {name: scope, in: query, type: string, required: false, description: "ID namespace: cmdb_biz (default) or project"}
+    examples:
+      - "bk-cli sops periodic get_periodic_task_info --task_id 101 --bk_biz_id 2"
+
+  - name: create_periodic_task
+    description: "Create a periodic task"
+    method: POST
+    path: /create_periodic_task/{template_id}/{bk_biz_id}/
+    authConfig:
+      appVerifiedRequired: true
+      userVerifiedRequired: true
+      resourcePermissionRequired: true
+    params:
+      - {name: template_id, in: path, type: int, required: true, description: "Template ID"}
+      - {name: bk_biz_id, in: path, type: int, required: true, description: "CMDB business ID (project ID with scope=project)"}
+    body_required: true
+    body_schema: |-
+      {
+        "type": "object",
+        "required": [
+          "name",
+          "cron"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "cron": {
+            "type": "object",
+            "properties": {
+              "minute": {
+                "type": "string"
+              },
+              "hour": {
+                "type": "string"
+              },
+              "day_of_week": {
+                "type": "string"
+              },
+              "day_of_month": {
+                "type": "string"
+              },
+              "month_of_year": {
+                "type": "string"
+              }
+            }
+          },
+          "constants": {
+            "type": "object"
+          },
+          "include_edit_info": {
+            "type": "boolean"
+          },
+          "template_source": {
+            "type": "string",
+            "enum": [
+              "business",
+              "project",
+              "common"
+            ]
+          },
+          "exclude_task_nodes_id": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "cmdb_biz",
+              "project"
+            ]
+          }
+        }
+      }
+    examples:
+      - "bk-cli sops periodic create_periodic_task --template_id 100 --bk_biz_id 2 --body '{\"name\":\"daily\",\"cron\":{\"minute\":\"0\",\"hour\":\"9\",\"day_of_week\":\"*\",\"day_of_month\":\"*\",\"month_of_year\":\"*\"}}'"
+
+  - name: modify_cron_for_periodic_task
+    description: "Change a periodic schedule"
+    method: POST
+    path: /modify_cron_for_periodic_task/{task_id}/{bk_biz_id}/
+    authConfig:
+      appVerifiedRequired: true
+      userVerifiedRequired: true
+      resourcePermissionRequired: true
+    params:
+      - {name: task_id, in: path, type: int, required: true, description: "Periodic task ID"}
+      - {name: bk_biz_id, in: path, type: int, required: true, description: "CMDB business ID (project ID with scope=project)"}
+    body_required: true
+    body_schema: |-
+      {
+        "type": "object",
+        "required": [
+          "cron"
+        ],
+        "properties": {
+          "cron": {
+            "type": "object",
+            "properties": {
+              "minute": {
+                "type": "string"
+              },
+              "hour": {
+                "type": "string"
+              },
+              "day_of_week": {
+                "type": "string"
+              },
+              "day_of_month": {
+                "type": "string"
+              },
+              "month_of_year": {
+                "type": "string"
+              }
+            }
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "cmdb_biz",
+              "project"
+            ]
+          }
+        }
+      }
+    examples:
+      - "bk-cli sops periodic modify_cron_for_periodic_task --task_id 101 --bk_biz_id 2 --body '{\"cron\":{\"minute\":\"0\",\"hour\":\"9\",\"day_of_week\":\"*\",\"day_of_month\":\"*\",\"month_of_year\":\"*\"}}'"
+
+  - name: modify_constants_for_periodic_task
+    description: "Update periodic task constants"
+    method: POST
+    path: /modify_constants_for_periodic_task/{task_id}/{bk_biz_id}/
+    authConfig:
+      appVerifiedRequired: true
+      userVerifiedRequired: true
+      resourcePermissionRequired: true
+    params:
+      - {name: task_id, in: path, type: int, required: true, description: "Periodic task ID"}
+      - {name: bk_biz_id, in: path, type: int, required: true, description: "CMDB business ID (project ID with scope=project)"}
+    body_required: true
+    body_schema: |-
+      {
+        "type": "object",
+        "required": [
+          "constants"
+        ],
+        "properties": {
+          "constants": {
+            "type": "object"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "cmdb_biz",
+              "project"
+            ]
+          }
+        }
+      }
+    examples:
+      - "bk-cli sops periodic modify_constants_for_periodic_task --task_id 101 --bk_biz_id 2 --body '{\"constants\":{\"${version}\":\"v2\"}}'"
+
+  - name: set_periodic_task_enabled
+    description: "Enable or disable a periodic task"
+    method: POST
+    path: /set_periodic_task_enabled/{task_id}/{bk_biz_id}/
+    authConfig:
+      appVerifiedRequired: true
+      userVerifiedRequired: true
+      resourcePermissionRequired: true
+    params:
+      - {name: task_id, in: path, type: int, required: true, description: "Periodic task ID"}
+      - {name: bk_biz_id, in: path, type: int, required: true, description: "CMDB business ID (project ID with scope=project)"}
+    body_required: true
+    body_schema: |-
+      {
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "cmdb_biz",
+              "project"
+            ]
+          }
+        }
+      }
+    examples:
+      - "bk-cli sops periodic set_periodic_task_enabled --task_id 101 --bk_biz_id 2 --body '{\"enabled\":false}'"
