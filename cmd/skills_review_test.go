@@ -74,6 +74,7 @@ var _ = Describe("skill review regressions", func() {
 
 	It("accepts linked project and agent ancestors for save, extract, Hub and local copies", func() {
 		dir := GinkgoT().TempDir()
+		GinkgoT().Setenv("HOME", dir)
 		GinkgoT().Setenv("BK_CLI_CONFIG_DIR", filepath.Join(dir, "config"))
 		real := filepath.Join(dir, "real")
 		Expect(os.Mkdir(real, 0o755)).To(Succeed())
@@ -100,7 +101,6 @@ var _ = Describe("skill review regressions", func() {
 			filepath.Join(link, "extract"),
 		)
 		Expect(err).NotTo(HaveOccurred())
-		GinkgoT().Setenv("HOME", dir)
 		Expect(os.Symlink(real, filepath.Join(dir, ".claude"))).To(Succeed())
 		_, err = runMarketCommand(
 			newSkillsInstallCmd(testutil.BuildDeps(false)),
