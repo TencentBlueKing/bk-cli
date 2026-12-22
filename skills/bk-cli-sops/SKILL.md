@@ -12,7 +12,7 @@ description: 使用 bk-cli sops 查找项目与流程模板、选择执行方案
 - 先查项目和模板，核对名称、ID 和目标环境。重名时请用户选择。以下 ID 均为示例，执行时换成实际查询结果。
 - `--bk_biz_id` 默认填 CMDB 业务 ID。使用标准运维项目 ID 时，查询命令同时指定 `--scope project`，POST 则在完整请求体中传 `"scope":"project"`。公共模板列表和详情不需要业务 ID。
 - 写操作先用 `--dry-run` 展示目标和影响，确认后才移除该参数。预览只构造请求，不验证远端权限或流程有效性。注意遮盖业务参数中的敏感值。
-- `--body` 支持 JSON、`@文件` 和 `-`（标准输入）。完整请求体会覆盖用于合成请求体的命名参数。旧脚本传 `--body ""` 等同于未传，必填请求体仍需提供，空文件和空标准输入会报错。路径上的 ID 仍需传入。变量键如 `${version}` 应保留原样，在 shell 中用单引号。
+- `--body` 支持 JSON、`@文件` 和 `-`（标准输入）。完整请求体会覆盖用于合成请求体的命名参数。传入 `--body ""` 等同于未传，必填请求体仍需提供，空文件和空标准输入会报错。路径上的 ID 仍需传入。变量键如 `${version}` 应保留原样，在 shell 中用单引号。
 - 查看输出中的 HTTP 状态及服务端返回的 `result`、`code` 和 `message`。仅凭 CLI 正常退出不能判断任务成功。
 
 ## 从模板创建任务
@@ -36,6 +36,7 @@ bk-cli sops task create_task --bk_biz_id 2 --template_id 100 --name smoke \
 bk-cli sops task start_task --bk_biz_id 2 --task_id 101 --dry-run
 ```
 
+- 通过 `--body` 创建任务时，请传入包含任务名称 `name` 的 JSON 对象。
 - 执行方案 ID 来自 `get_template_schemes`。可用单个 ID 或 JSON 数组。不要重复选择同一方案，例如 `12`、`"012"` 和 `"１２"` 代表同一个 ID。有执行方案时，不要同时传 `pipeline_tree` 或非空的 `execute_task_nodes_id`、`exclude_task_nodes_id`。
 - 项目模板支持 `--template_source project` 和 `business`。查询任务时，CLI 会将 `business` 转为 `project` 发送。
 - **版本限制**：`sops task get_task_list` 的 `--template_source` 和 `--create_info` 已确认在内部版 V3.6.X API Server 支持，可用 `--template_source onetime` 查询一次性任务。公开版 bk-sops（`dev_multi_tenant_iamv4`，`cb0182a`）会忽略这两个参数，即使请求成功也可能返回其他来源的任务。执行操作前请核对任务 ID 和来源。
@@ -80,7 +81,5 @@ bk-cli sops node get_node_job_executed_log --bk_biz_id 2 --task_id 101 --node_id
 
 ## 版本与权限
 
-- 原有 `bk-cli sops get_template_list`、`get_task_list`、`get_task_detail`、`get_task_status`、`create_task`、`start_task`、`operate_task` 可继续使用。
-- 旧命令 `bk-cli sops create_task` 显式传入 `--body` 时只校验 JSON 语法，预览成功不代表服务端会接受该请求。推荐使用 `bk-cli sops task create_task`，它还会检查请求体是否为对象、是否有任务名称及执行方案是否冲突。
 - `create_template`、`create_template_scheme`、`modify_constants_for_task`、`get_node_job_executed_log`、`get_plugin_detail`、`get_plugin_base_info` 在部分版本缺少网关声明或实现。资源不存在时核对当前环境和网关发布版本。
 - CLI 包含命令并不保证当前网关允许使用个人令牌。接口未开放时联系网关负责人，令牌未授权时核对所选 API，应用缺权时申请对应资源。若标准运维返回 IAM 拒绝，按具体项目、模板或任务申请操作权限。不能从 MCP 授权推断 API 授权。
