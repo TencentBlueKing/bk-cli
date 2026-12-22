@@ -1,0 +1,196 @@
+id: MONITOR-020
+name: monitor discovery uses dedicated routes
+steps:
+  - name: initialize isolated context
+    command: [context, init, --bk_api_url_tmpl, "${MOCK_API_BASE_URL}/{gateway_name}"]
+    expect: {exit_code: 0}
+  - name: login
+    command: [auth, login, --access_token, integration-token]
+    expect: {exit_code: 0}
+  - name: llm_mcp_search_traces
+    command: [monitor, apm, llm_mcp_search_traces, --body, '{"bk_biz_id":"2","app_name":"demo","service_name":"demo","start_time":1800000000,"end_time":1800000600}']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.path, equals: /bk-monitor/prod/mcp/llm_search_traces/}
+  - name: llm_mcp_search_flows
+    command: [monitor, apm, llm_mcp_search_flows, --body, '{"bk_biz_id":"2","app_name":"demo","group_field":"trace_id","group_id":"demo"}']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.path, equals: /bk-monitor/prod/mcp/llm_search_flows/}
+  - name: llm_mcp_search_spans
+    command: [monitor, apm, llm_mcp_search_spans, --body, '{"bk_biz_id":"2","app_name":"demo","trace_id":"0123456789abcdef0123456789abcdef"}']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.path, equals: /bk-monitor/prod/mcp/llm_search_spans/}
+        - {path: data.tool_args.trace_id, equals: "0123456789abcdef0123456789abcdef"}
+  - name: llm_mcp_calculate_by_range
+    command: [monitor, apm, llm_mcp_calculate_by_range, --body, '{"bk_biz_id":"2","app_name":"demo","start_time":1800000000,"end_time":1800000600,"cal_type":"input_tokens"}']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.path, equals: /bk-monitor/prod/mcp/llm_calculate_by_range/}
+  - name: get_active_profiling_config
+    command: [monitor, apm, get_active_profiling_config, --bk_biz_id, '2']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.path, equals: /bk-monitor/prod/mcp/get_active_profiling_config/}
+  - name: list_active_profiling_plans
+    command: [monitor, apm, list_active_profiling_plans, --bk_biz_id, '2']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.path, equals: /bk-monitor/prod/mcp/list_active_profiling_plans/}
+  - name: search_active_profiling_executions
+    command: [monitor, apm, search_active_profiling_executions, --body, '{"bk_biz_id":"2","start_time":1800000000,"end_time":1800000600}']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.path, equals: /bk-monitor/prod/mcp/search_active_profiling_executions/}
+        - {path: data.tool_args.start_time, equals: 1800000000}
+        - {path: data.tool_args.end_time, equals: 1800000600}
+  - name: search_active_profiling_executions milliseconds
+    command: [monitor, apm, search_active_profiling_executions, --body, '{"bk_biz_id":"2","start_time":1800000000123,"end_time":1800000600123}']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.tool_args.start_time, equals: 1800000000123}
+        - {path: data.tool_args.end_time, equals: 1800000600123}
+  - name: search_active_profiling_host_executions
+    command: [monitor, apm, search_active_profiling_host_executions, --body, '{"bk_biz_id":"2","start_time":1800000000,"end_time":1800000600}']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.path, equals: /bk-monitor/prod/mcp/search_active_profiling_host_executions/}
+        - {path: data.tool_args.start_time, equals: 1800000000}
+        - {path: data.tool_args.end_time, equals: 1800000600}
+  - name: search_active_profiling_host_executions milliseconds
+    command: [monitor, apm, search_active_profiling_host_executions, --body, '{"bk_biz_id":"2","start_time":1800000000123,"end_time":1800000600123}']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.tool_args.start_time, equals: 1800000000123}
+        - {path: data.tool_args.end_time, equals: 1800000600123}
+  - name: get_active_profiling_execution
+    command: [monitor, apm, get_active_profiling_execution, --body, '{"bk_biz_id":"2","schedule_type":"immediate","scheduled_at":1800000000}']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.path, equals: /bk-monitor/prod/mcp/get_active_profiling_execution/}
+  - name: query_active_profiling_result
+    command: [monitor, apm, query_active_profiling_result, --body, '{"bk_biz_id":"2","schedule_type":"immediate","scheduled_at":1800000000}']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.path, equals: /bk-monitor/prod/mcp/query_active_profiling_result/}
+  - name: get_dashboard_variable_value
+    command: [monitor, dashboard, get_dashboard_variable_value, --body, '{"bk_biz_id":"2","type":"dimension","params":{}}']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.path, equals: /bk-monitor/prod/mcp/get_dashboard_variable_value/}
+  - name: list_log_storage_clusters
+    command: [monitor, collect, list_log_storage_clusters, --bk_biz_id, '2']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.path, equals: /bk-monitor/prod/mcp/list_log_storage_clusters/}
+  - name: preview_recording_rule
+    command: [monitor, recording, preview_recording_rule, --body, '{"bk_biz_id":"2","config":{"name":"demo","rules":[{"record":"demo_total","expr":"sum(sample_metric)"}]}}']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.path, equals: /bk-monitor/prod/mcp/preview_recording_rule/}
+  - name: preview recording rule with a YAML flow mapping
+    command: [monitor, recording, preview_recording_rule, --bk_biz_id, '2', --config, '{name: demo}']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.tool_args.config, equals: '{name: demo}'}
+  - name: get_recording_rule
+    command: [monitor, recording, get_recording_rule, --body, '{"bk_biz_id":"2","id":1}']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.path, equals: /bk-monitor/prod/mcp/get_recording_rule/}
+  - name: list_recording_rules
+    command: [monitor, recording, list_recording_rules, --bk_biz_id, '2']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.path, equals: /bk-monitor/prod/mcp/list_recording_rules/}
+  - name: list_uptime_check_nodes
+    command: [monitor, uptime, list_uptime_check_nodes, --bk_biz_id, '2']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.path, equals: /bk-monitor/prod/mcp/list_uptime_check_nodes/}
+  - name: list_uptime_check_tasks
+    command: [monitor, uptime, list_uptime_check_tasks, --bk_biz_id, '2']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.path, equals: /bk-monitor/prod/mcp/list_uptime_check_tasks/}
+  - name: get_uptime_check_task
+    command: [monitor, uptime, get_uptime_check_task, --body, '{"bk_biz_id":"2","task_id":1}']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.path, equals: /bk-monitor/prod/mcp/get_uptime_check_task/}
+  - name: get_uptime_check_task_metrics
+    command: [monitor, uptime, get_uptime_check_task_metrics, --body, '{"bk_biz_id":"2","task_ids":[1,2]}']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.path, equals: /bk-monitor/prod/mcp/get_uptime_check_task_metrics/}
+  - name: get_uptime_check_task_status
+    command: [monitor, uptime, get_uptime_check_task_status, --body, '{"bk_biz_id":"2","task_id":1}']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.path, equals: /bk-monitor/prod/mcp/get_uptime_check_task_status/}
+  - name: list_uptime_check_groups
+    command: [monitor, uptime, list_uptime_check_groups, --bk_biz_id, '2']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.path, equals: /bk-monitor/prod/mcp/list_uptime_check_groups/}
+  - name: list_metric_collector_plugins
+    command: [monitor, collector, list_metric_collector_plugins, --bk_biz_id, '2']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.path, equals: /bk-monitor/prod/mcp/list_metric_collector_plugins/}
+  - name: get_metric_collector_plugin
+    command: [monitor, collector, get_metric_collector_plugin, --body, '{"bk_biz_id":"2","plugin_id":"demo"}']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.path, equals: /bk-monitor/prod/mcp/get_metric_collector_plugin/}
+  - name: list_metric_collectors
+    command: [monitor, collector, list_metric_collectors, --bk_biz_id, '2']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.path, equals: /bk-monitor/prod/mcp/list_metric_collectors/}
+  - name: get_metric_collector
+    command: [monitor, collector, get_metric_collector, --body, '{"bk_biz_id":"2","id":1}']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.path, equals: /bk-monitor/prod/mcp/get_metric_collector/}
+  - name: get_metric_collector_status
+    command: [monitor, collector, get_metric_collector_status, --body, '{"bk_biz_id":"2","id":1}']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.path, equals: /bk-monitor/prod/mcp/get_metric_collector_status/}
+  - name: get_metric_collector_log
+    command: [monitor, collector, get_metric_collector_log, --body, '{"bk_biz_id":"2","id":1,"instance_id":"demo","task_id":1}']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.path, equals: /bk-monitor/prod/mcp/get_metric_collector_log/}

@@ -31,6 +31,9 @@ func permissionLines(item tool) []string {
 		return []string{"Permission: platform-visible metadata; no business permission is required."}
 	}
 	lines := []string{"Permission (any one is enough):"}
+	if spec.Native == nil {
+		lines = []string{"Required permission:"}
+	}
 	if spec.MCP != nil {
 		lines = append(lines, "  1. "+describeAction(*spec.MCP)+" on "+resourceLabel(spec.MCP.ResourceType))
 	}
@@ -103,8 +106,17 @@ func modulePermissionHelp(moduleName string) string {
 	if len(actions) == 0 {
 		return "Permission: platform-visible metadata; no business permission is required."
 	}
+	for _, item := range catalogData.Changes {
+		if item.Module == moduleName {
+			actions = append(
+				actions,
+				"Configuration changes require the management permission shown by each command and --confirm.",
+			)
+			break
+		}
+	}
 	return strings.Join([]string{
-		"Permission: MCP permission is checked first; native SaaS permission is checked only after explicit denial.",
+		"Read permissions: MCP is checked first. Native fallback depends on the server configuration.",
 		"Actions used by this module:",
 		"  " + strings.Join(actions, "\n  "),
 		"List:   bk-cli monitor permission list --bk_biz_id <bk_biz_id> --module " + moduleName,

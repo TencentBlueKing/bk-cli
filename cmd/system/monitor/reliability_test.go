@@ -68,7 +68,9 @@ var _ = Describe("monitor reliability boundaries", func() {
 				case "object":
 					value = "{}"
 				case "array":
-					if !isScalar(p.Items) {
+					if p.Items == "integer" || p.Items == "number" {
+						value = "1"
+					} else if !isScalar(p.Items) {
 						value = "[]"
 					}
 				}
@@ -148,6 +150,9 @@ var _ = Describe("monitor reliability boundaries", func() {
 		row := permissionRow("get_index_set_fields", "requires_resource", "100100", "default", p)
 		Expect(row["next"]).NotTo(ContainSubstring("<resource json>"))
 		Expect(row["next"]).To(ContainSubstring("--tool get_index_set_fields"))
+		change := permissionRow("create_dashboard", "missing", "2", "default", p)
+		Expect(change["next"]).To(ContainSubstring("--tool create_dashboard"))
+		Expect(change["next"]).NotTo(ContainSubstring("--profile"))
 		for _, code := range []string{"resource_blocked", "resource_not_found", "retry_later"} {
 			next := profileDiagnosticNext(map[string]any{"decision": code}, "list_time_series_metrics", p)
 			Expect(strings.Join(next, " ")).NotTo(ContainSubstring("permission apply"))

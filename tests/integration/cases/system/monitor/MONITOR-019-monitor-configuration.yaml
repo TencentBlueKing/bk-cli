@@ -1,0 +1,282 @@
+id: MONITOR-019
+name: monitor configuration uses original MCP resources with a personal token
+steps:
+  - name: initialize isolated context
+    command: [context, init, --bk_api_url_tmpl, "${MOCK_API_BASE_URL}/{gateway_name}", --tenant_id, personal-tenant]
+    expect: {exit_code: 0}
+  - name: login
+    command: [auth, login, --personal_token, integration-personal]
+    expect: {exit_code: 0}
+  - name: confirmation from JSON alone cannot authorize changes
+    command: [monitor, dashboard, create_dashboard, --body, '{"bk_biz_id":"2","confirm":true}']
+    expect:
+      exit_code: 1
+      checks:
+        - {path: error.code, equals: confirmation_required}
+  - name: preview only the destination and field names
+    command: [monitor, dashboard, create_dashboard, --bk_biz_id, '2', --configs, '{"grafana/sample.json":"{}"}', --dry-run]
+    expect:
+      exit_code: 0
+      checks:
+        - {path: request.body.dashboard_count, equals: 1}
+        - {path: request.body.dashboard_paths, equals: [grafana/sample.json]}
+        - {path: request.body.confirm, equals: false}
+  - name: create_active_profiling_plan
+    command: [monitor, apm, create_active_profiling_plan, --body, '{"bk_biz_id":"2","name":"demo","collection_type":"go_cpu","schedule":{"type":"once_at","execute_at":1900000000},"bk_host_ids":[1]}', --confirm, --header, 'X-Mock-Scenario:MONITOR-019']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.path, equals: /bk-monitor/prod/mcp/create_active_profiling_plan/}
+  - name: update_active_profiling_plan
+    command: [monitor, apm, update_active_profiling_plan, --body, '{"bk_biz_id":"2","task_id":1,"name":"demo"}', --confirm, --header, 'X-Mock-Scenario:MONITOR-019']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.path, equals: /bk-monitor/prod/mcp/update_active_profiling_plan/}
+  - name: switch_active_profiling_plan
+    command: [monitor, apm, switch_active_profiling_plan, --body, '{"bk_biz_id":"2","task_id":1,"enabled":false}', --confirm, --header, 'X-Mock-Scenario:MONITOR-019']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.path, equals: /bk-monitor/prod/mcp/switch_active_profiling_plan/}
+  - name: delete_active_profiling_plan
+    command: [monitor, apm, delete_active_profiling_plan, --body, '{"bk_biz_id":"2","task_id":1}', --confirm, --header, 'X-Mock-Scenario:MONITOR-019']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.path, equals: /bk-monitor/prod/mcp/delete_active_profiling_plan/}
+  - name: create_dashboard
+    command: [monitor, dashboard, create_dashboard, --body, '{"bk_biz_id":"2","configs":{"grafana/sample.json":"{\"title\":\"Sample\",\"panels\":[],\"__inputs\":[],\"__requires\":[]}"}}', --confirm, --header, 'X-Mock-Scenario:MONITOR-019']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.path, equals: /bk-monitor/prod/mcp/create_dashboard/}
+  - name: update_dashboard
+    command: [monitor, dashboard, update_dashboard, --body, '{"bk_biz_id":"2","configs":{"grafana/sample.json":"{\"title\":\"Sample\",\"panels\":[],\"__inputs\":[],\"__requires\":[]}"}}', --confirm, --header, 'X-Mock-Scenario:MONITOR-019']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.path, equals: /bk-monitor/prod/mcp/update_dashboard/}
+  - name: create_alarm_strategy
+    command: [monitor, alarm, create_alarm_strategy, --body, '{"bk_biz_id":"2","name":"demo","scenario":"os","metric":{"data_source_label":"bk_monitor","data_type_label":"time_series","result_table_id":"demo.table","metric_field":"value"},"detect":{"level":2,"algorithm_type":"Threshold","method":"gt","threshold":5,"trigger_count":1,"check_window":3},"notice_group_ids":["1"]}', --confirm, --header, 'X-Mock-Scenario:MONITOR-019']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.path, equals: /bk-monitor/prod/mcp/create_alarm_strategy/}
+  - name: update_alarm_strategy
+    command: [monitor, alarm, update_alarm_strategy, --body, '{"bk_biz_id":"2","id":1,"is_bcs_managed":false,"edit_allowed":true,"name":"demo","type":"demo","source":"demo","scenario":"os","is_enabled":false,"is_invalid":false,"invalid_type":"demo","items":[{"id":"1","name":"demo","query_configs":[{"id":"1","alias":"demo","data_source_label":"demo","data_type_label":"demo"}],"algorithms":[],"no_data_config":{},"target":[]}],"detects":[{"id":"1","level":1,"trigger_config":{},"recovery_config":{}}],"notice":{},"actions":[],"labels":[],"app":"demo","path":"demo","priority":null,"priority_group_key":"demo","metric_type":"demo","issue_config":null,"update_time":"2028-01-01 08:00:00","config_version":"demo"}', --confirm, --header, 'X-Mock-Scenario:MONITOR-019']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.path, equals: /bk-monitor/prod/mcp/update_alarm_strategy/}
+  - name: create_alarm_shield
+    command: [monitor, alarm, create_alarm_shield, --body, '{"bk_biz_id":"2","category":"scope","begin_time":"2028-01-01 08:00:00","end_time":"2028-01-01 09:00:00","shield_notice":false,"dimension_config":{}}', --confirm, --header, 'X-Mock-Scenario:MONITOR-019']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.path, equals: /bk-monitor/prod/mcp/create_alarm_shield/}
+  - name: update_alarm_shield
+    command: [monitor, alarm, update_alarm_shield, --body, '{"bk_biz_id":"2","id":"1","begin_time":"2028-01-01 08:00:00","end_time":"2028-01-01 09:00:00","cycle_config":{},"shield_notice":false}', --confirm, --header, 'X-Mock-Scenario:MONITOR-019']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.path, equals: /bk-monitor/prod/mcp/update_alarm_shield/}
+  - name: disable_alarm_shield
+    command: [monitor, alarm, disable_alarm_shield, --body, '{"bk_biz_id":"2","id":["1"]}', --confirm, --header, 'X-Mock-Scenario:MONITOR-019']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.path, equals: /bk-monitor/prod/mcp/disable_alarm_shield/}
+  - name: create_alarm_notice_group
+    command: [monitor, alarm, create_alarm_notice_group, --body, '{"bk_biz_id":"2","name":"demo"}', --confirm, --header, 'X-Mock-Scenario:MONITOR-019']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.path, equals: /bk-monitor/prod/mcp/create_alarm_notice_group/}
+  - name: update_alarm_notice_group
+    command: [monitor, alarm, update_alarm_notice_group, --body, '{"id":"1","bk_biz_id":"2","name":"demo"}', --confirm, --header, 'X-Mock-Scenario:MONITOR-019']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.path, equals: /bk-monitor/prod/mcp/update_alarm_notice_group/}
+  - name: update_alarm_action_config
+    command: [monitor, alarm, update_alarm_action_config, --body, '{"id":"1","bk_biz_id":"2","name":"demo","desc":"demo","execute_config":{"template_detail":{},"timeout":1},"is_enabled":false}', --confirm, --header, 'X-Mock-Scenario:MONITOR-019']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.path, equals: /bk-monitor/prod/mcp/update_alarm_action_config/}
+  - name: save_alarm_assign_group
+    command: [monitor, alarm, save_alarm_assign_group, --bk_biz_id, '2', --confirm, --header, 'X-Mock-Scenario:MONITOR-019']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.path, equals: /bk-monitor/prod/mcp/save_alarm_assign_group/}
+  - name: delete_alarm_assign_group
+    command: [monitor, alarm, delete_alarm_assign_group, --body, '{"bk_biz_id":"2","group_ids":["1"]}', --confirm, --header, 'X-Mock-Scenario:MONITOR-019']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.path, equals: /bk-monitor/prod/mcp/delete_alarm_assign_group/}
+  - name: update_log_collector_clean_config
+    command: [monitor, collect, update_log_collector_clean_config, --body, '{"bk_biz_id":"2","collector_config_id":1,"table_id":"demo","etl_config":"bk_log_text","etl_params":{},"fields":[{"is_delete":false}],"storage_cluster_id":1,"retention":1,"allocation_min_days":1,"storage_replies":1,"es_shards":1}', --confirm, --header, 'X-Mock-Scenario:MONITOR-019']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.path, equals: /bk-monitor/prod/mcp/update_log_collector_clean_config/}
+  - name: update_log_collector_storage
+    command: [monitor, collect, update_log_collector_storage, --body, '{"bk_biz_id":"2","collector_config_id":1}', --confirm, --header, 'X-Mock-Scenario:MONITOR-019']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.path, equals: /bk-monitor/prod/mcp/update_log_collector_storage/}
+  - name: fast_create_log_collector
+    command: [monitor, collect, fast_create_log_collector, --body, '{"bk_biz_id":"2","environment":"linux","collector_config_name":"demo","collector_config_name_en":"demo_logs","collector_scenario_id":"row"}', --confirm, --header, 'X-Mock-Scenario:MONITOR-019']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.path, equals: /bk-monitor/prod/mcp/fast_create_log_collector/}
+  - name: create_custom_report
+    command: [monitor, collect, create_custom_report, --body, '{"bk_biz_id":"2","collector_config_name":"demo","collector_config_name_en":"demo_logs","custom_type":"log"}', --confirm, --header, 'X-Mock-Scenario:MONITOR-019']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.path, equals: /bk-monitor/prod/mcp/create_custom_report/}
+  - name: create_bkdata_index_set
+    command: [monitor, collect, create_bkdata_index_set, --body, '{"bk_biz_id":"2","index_set_name":"demo","indexes":[{"result_table_id":"demo"}]}', --confirm, --header, 'X-Mock-Scenario:MONITOR-019']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.path, equals: /bk-monitor/prod/mcp/create_bkdata_index_set/}
+  - name: create_third_party_es
+    command: [monitor, collect, create_third_party_es, --body, '{"bk_biz_id":"2","index_set_name":"demo","storage_cluster_id":1,"indexes":[{"result_table_id":"demo"}],"time_field":"demo"}', --confirm, --header, 'X-Mock-Scenario:MONITOR-019']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.path, equals: /bk-monitor/prod/mcp/create_third_party_es/}
+  - name: update_custom_report
+    command: [monitor, collect, update_custom_report, --body, '{"bk_biz_id":"2","collector_config_id":1,"collector_config_name":"demo"}', --confirm, --header, 'X-Mock-Scenario:MONITOR-019']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.path, equals: /bk-monitor/prod/mcp/update_custom_report/}
+  - name: update_third_party_es
+    command: [monitor, collect, update_third_party_es, --body, '{"bk_biz_id":"2","index_set_id":1,"index_set_name":"demo","storage_cluster_id":1,"indexes":[{"result_table_id":"demo"}],"time_field":"demo","time_field_type":"date","time_field_unit":"second","category_id":"demo","is_trace_log":false,"target_fields":[],"sort_fields":[]}', --confirm, --header, 'X-Mock-Scenario:MONITOR-019']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.path, equals: /bk-monitor/prod/mcp/update_third_party_es/}
+  - name: update_bkdata_index_set
+    command: [monitor, collect, update_bkdata_index_set, --body, '{"bk_biz_id":"2","index_set_id":1,"index_set_name":"demo","indexes":[{"result_table_id":"demo"}],"time_field":"demo","time_field_type":"date","time_field_unit":"second","category_id":"demo","is_trace_log":false,"target_fields":[],"sort_fields":[]}', --confirm, --header, 'X-Mock-Scenario:MONITOR-019']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.path, equals: /bk-monitor/prod/mcp/update_bkdata_index_set/}
+  - name: fast_update_log_collector
+    command: [monitor, collect, fast_update_log_collector, --body, '{"bk_biz_id":"2","collector_config_id":1}', --confirm, --header, 'X-Mock-Scenario:MONITOR-019']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.path, equals: /bk-monitor/prod/mcp/fast_update_log_collector/}
+  - name: create_recording_rule
+    command: [monitor, recording, create_recording_rule, --body, '{"bk_biz_id":"2","config":{"name":"demo","rules":[{"record":"demo_total","expr":"sum(sample_metric)"}]}}', --confirm, --header, 'X-Mock-Scenario:MONITOR-019']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.path, equals: /bk-monitor/prod/mcp/create_recording_rule/}
+  - name: update_recording_rule
+    command: [monitor, recording, update_recording_rule, --body, '{"bk_biz_id":"2","id":1,"config":{"name":"demo","rules":[{"record":"demo_total","expr":"sum(sample_metric)"}]}}', --confirm, --header, 'X-Mock-Scenario:MONITOR-019']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.path, equals: /bk-monitor/prod/mcp/update_recording_rule/}
+  - name: delete_recording_rule
+    command: [monitor, recording, delete_recording_rule, --body, '{"bk_biz_id":"2","id":1}', --confirm, --header, 'X-Mock-Scenario:MONITOR-019']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.path, equals: /bk-monitor/prod/mcp/delete_recording_rule/}
+  - name: apply_recording_rule
+    command: [monitor, recording, apply_recording_rule, --body, '{"bk_biz_id":"2","id":1}', --confirm, --header, 'X-Mock-Scenario:MONITOR-019']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.path, equals: /bk-monitor/prod/mcp/apply_recording_rule/}
+  - name: add_uptime_check_task
+    command: [monitor, uptime, add_uptime_check_task, --body, '{"bk_biz_id":"2","name":"demo","protocol":"HTTP","config":{},"node_id_list":[1]}', --confirm, --header, 'X-Mock-Scenario:MONITOR-019']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.path, equals: /bk-monitor/prod/mcp/add_uptime_check_task/}
+  - name: update_uptime_check_task
+    command: [monitor, uptime, update_uptime_check_task, --body, '{"bk_biz_id":"2","task_id":1,"name":"demo"}', --confirm, --header, 'X-Mock-Scenario:MONITOR-019']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.path, equals: /bk-monitor/prod/mcp/update_uptime_check_task/}
+  - name: apply_uptime_check_task
+    command: [monitor, uptime, apply_uptime_check_task, --body, '{"bk_biz_id":"2","task_id":1}', --confirm, --header, 'X-Mock-Scenario:MONITOR-019']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.path, equals: /bk-monitor/prod/mcp/apply_uptime_check_task/}
+  - name: toggle_uptime_check_task
+    command: [monitor, uptime, toggle_uptime_check_task, --body, '{"bk_biz_id":"2","task_id":1,"status":"running"}', --confirm, --header, 'X-Mock-Scenario:MONITOR-019']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.path, equals: /bk-monitor/prod/mcp/toggle_uptime_check_task/}
+  - name: clone_uptime_check_task
+    command: [monitor, uptime, clone_uptime_check_task, --body, '{"bk_biz_id":"2","task_id":1}', --confirm, --header, 'X-Mock-Scenario:MONITOR-019']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.path, equals: /bk-monitor/prod/mcp/clone_uptime_check_task/}
+  - name: remove_uptime_check_task
+    command: [monitor, uptime, remove_uptime_check_task, --body, '{"bk_biz_id":"2","task_id":1}', --confirm, --header, 'X-Mock-Scenario:MONITOR-019']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.path, equals: /bk-monitor/prod/mcp/remove_uptime_check_task/}
+  - name: create_metric_collector
+    command: [monitor, collector, create_metric_collector, --body, '{"bk_biz_id":"2","name":"demo","collect_type":"Exporter","plugin_id":"demo","target_object_type":"HOST","target_node_type":"TOPO","target_nodes":[{}],"params":{},"label":"demo"}', --confirm, --header, 'X-Mock-Scenario:MONITOR-019']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.path, equals: /bk-monitor/prod/mcp/create_metric_collector/}
+  - name: update_metric_collector
+    command: [monitor, collector, update_metric_collector, --body, '{"bk_biz_id":"2","id":1,"name":"demo","collect_type":"Exporter","plugin_id":"demo","target_object_type":"HOST","target_node_type":"TOPO","target_nodes":[{}],"params":{},"label":"demo"}', --confirm, --header, 'X-Mock-Scenario:MONITOR-019']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.path, equals: /bk-monitor/prod/mcp/update_metric_collector/}
+  - name: toggle_metric_collector
+    command: [monitor, collector, toggle_metric_collector, --body, '{"bk_biz_id":"2","id":1,"action":"enable"}', --confirm, --header, 'X-Mock-Scenario:MONITOR-019']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.path, equals: /bk-monitor/prod/mcp/toggle_metric_collector/}
+  - name: retry_metric_collector
+    command: [monitor, collector, retry_metric_collector, --body, '{"bk_biz_id":"2","id":1}', --confirm, --header, 'X-Mock-Scenario:MONITOR-019']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.path, equals: /bk-monitor/prod/mcp/retry_metric_collector/}
+  - name: clone_metric_collector
+    command: [monitor, collector, clone_metric_collector, --body, '{"bk_biz_id":"2","id":1}', --confirm, --header, 'X-Mock-Scenario:MONITOR-019']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.path, equals: /bk-monitor/prod/mcp/clone_metric_collector/}
+  - name: delete_metric_collector
+    command: [monitor, collector, delete_metric_collector, --body, '{"bk_biz_id":"2","id":1}', --confirm, --header, 'X-Mock-Scenario:MONITOR-019']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.path, equals: /bk-monitor/prod/mcp/delete_metric_collector/}
+  - name: incomplete response returns one error and preserves the request ID
+    command: [monitor, dashboard, create_dashboard, --bk_biz_id, '2', --configs, '{"grafana/sample.json":"{}"}', --confirm, --header, 'X-Mock-Scenario:MONITOR-019', --header, 'X-Mock-Response:truncated']
+    expect:
+      exit_code: 2
+      checks:
+        - {path: error.code, equals: configuration_result_unknown}
+        - {path: data.request_id, equals: sample-request}

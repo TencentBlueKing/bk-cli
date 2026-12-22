@@ -1,0 +1,3359 @@
+[
+  {
+    "module": "apm",
+    "category": "apm",
+    "name": "create_active_profiling_plan",
+    "short": "创建主动采集计划",
+    "capabilities": [
+      "mutation"
+    ],
+    "prerequisites": [
+      "get_active_profiling_config",
+      "preview_active_profiling_processes"
+    ],
+    "params": [
+      {
+        "name": "bk_biz_id",
+        "type": "integer",
+        "required": true,
+        "description": "Business ID"
+      },
+      {
+        "name": "name",
+        "type": "string",
+        "required": true,
+        "description": "Plan name, unique in the business"
+      },
+      {
+        "name": "collection_type",
+        "type": "string",
+        "required": true,
+        "description": "native_cpu samples native process CPU with perf and requires process_selector",
+        "enum": [
+          "native_cpu",
+          "go_cpu",
+          "go_heap"
+        ]
+      },
+      {
+        "name": "ips",
+        "type": "array",
+        "required": false,
+        "description": "Target host inner IPs, resolved to hosts of the business by the service",
+        "items": "string"
+      },
+      {
+        "name": "bk_host_ids",
+        "type": "array",
+        "required": false,
+        "description": "Target CMDB host IDs in the business",
+        "items": "integer"
+      },
+      {
+        "name": "schedule",
+        "type": "object",
+        "required": true,
+        "description": "Plan schedule"
+      },
+      {
+        "name": "process_selector",
+        "type": "object",
+        "required": false,
+        "description": "Required for native_cpu, must be omitted for go_cpu / go_heap"
+      },
+      {
+        "name": "collector_config",
+        "type": "object",
+        "required": false,
+        "description": "Optional collector parameters"
+      },
+      {
+        "name": "resource_guard_config",
+        "type": "object",
+        "required": false,
+        "description": "Optional resource guard"
+      }
+    ],
+    "config_action": "using_profiling_collect_mcp",
+    "endpoint": {
+      "method": "POST",
+      "path": "/mcp/create_active_profiling_plan/",
+      "query_params": [],
+      "auth": {
+        "userVerifiedRequired": true,
+        "appVerifiedRequired": false,
+        "resourcePermissionRequired": true
+      }
+    }
+  },
+  {
+    "module": "apm",
+    "category": "apm",
+    "name": "update_active_profiling_plan",
+    "short": "修改主动采集计划",
+    "capabilities": [
+      "mutation"
+    ],
+    "prerequisites": [
+      "list_active_profiling_plans"
+    ],
+    "params": [
+      {
+        "name": "bk_biz_id",
+        "type": "integer",
+        "required": true,
+        "description": "Business ID"
+      },
+      {
+        "name": "task_id",
+        "type": "integer",
+        "required": true,
+        "description": "Plan ID from list_active_profiling_plans"
+      },
+      {
+        "name": "name",
+        "type": "string",
+        "required": false,
+        "description": "New plan name, unique in the business"
+      },
+      {
+        "name": "collection_type",
+        "type": "string",
+        "required": false,
+        "description": "New collection type",
+        "enum": [
+          "native_cpu",
+          "go_cpu",
+          "go_heap"
+        ]
+      },
+      {
+        "name": "ips",
+        "type": "array",
+        "required": false,
+        "description": "New target host inner IPs, replacing all current targets together with bk_host_ids",
+        "items": "string"
+      },
+      {
+        "name": "bk_host_ids",
+        "type": "array",
+        "required": false,
+        "description": "New target CMDB host IDs, replacing all current targets together with ips",
+        "items": "integer"
+      },
+      {
+        "name": "schedule",
+        "type": "object",
+        "required": false,
+        "description": "New schedule, replacing the current one"
+      },
+      {
+        "name": "process_selector",
+        "type": "object",
+        "required": false,
+        "description": "New process selector for native_cpu, replacing the current one"
+      },
+      {
+        "name": "collector_config",
+        "type": "object",
+        "required": false,
+        "description": "Collector parameters to change, merged into the current ones"
+      },
+      {
+        "name": "resource_guard_config",
+        "type": "object",
+        "required": false,
+        "description": "Resource guard fields to change, merged into the current ones"
+      }
+    ],
+    "config_action": "using_profiling_collect_mcp",
+    "endpoint": {
+      "method": "POST",
+      "path": "/mcp/update_active_profiling_plan/",
+      "query_params": [],
+      "auth": {
+        "userVerifiedRequired": true,
+        "appVerifiedRequired": false,
+        "resourcePermissionRequired": true
+      }
+    }
+  },
+  {
+    "module": "apm",
+    "category": "apm",
+    "name": "switch_active_profiling_plan",
+    "short": "启停主动采集计划",
+    "capabilities": [
+      "mutation"
+    ],
+    "prerequisites": [
+      "list_active_profiling_plans"
+    ],
+    "params": [
+      {
+        "name": "bk_biz_id",
+        "type": "integer",
+        "required": true,
+        "description": "Business ID"
+      },
+      {
+        "name": "task_id",
+        "type": "integer",
+        "required": true,
+        "description": "Plan ID from list_active_profiling_plans"
+      },
+      {
+        "name": "enabled",
+        "type": "boolean",
+        "required": true,
+        "description": "true to enable, false to disable"
+      }
+    ],
+    "config_action": "using_profiling_collect_mcp",
+    "endpoint": {
+      "method": "POST",
+      "path": "/mcp/switch_active_profiling_plan/",
+      "query_params": [],
+      "auth": {
+        "userVerifiedRequired": true,
+        "appVerifiedRequired": false,
+        "resourcePermissionRequired": true
+      }
+    }
+  },
+  {
+    "module": "apm",
+    "category": "apm",
+    "name": "delete_active_profiling_plan",
+    "short": "删除主动采集计划",
+    "capabilities": [
+      "mutation"
+    ],
+    "prerequisites": [
+      "list_active_profiling_plans"
+    ],
+    "params": [
+      {
+        "name": "bk_biz_id",
+        "type": "integer",
+        "required": true,
+        "description": "Business ID"
+      },
+      {
+        "name": "task_id",
+        "type": "integer",
+        "required": true,
+        "description": "Plan ID from list_active_profiling_plans"
+      }
+    ],
+    "config_action": "using_profiling_collect_mcp",
+    "endpoint": {
+      "method": "POST",
+      "path": "/mcp/delete_active_profiling_plan/",
+      "query_params": [],
+      "auth": {
+        "userVerifiedRequired": true,
+        "appVerifiedRequired": false,
+        "resourcePermissionRequired": true
+      }
+    }
+  },
+  {
+    "module": "dashboard",
+    "category": "dashboard",
+    "name": "create_dashboard",
+    "short": "创建仪表盘",
+    "capabilities": [
+      "mutation"
+    ],
+    "prerequisites": [],
+    "params": [
+      {
+        "name": "configs",
+        "type": "object",
+        "required": true,
+        "description": "Map grafana/<folder>/<file>.json to a JSON string for each dashboard"
+      },
+      {
+        "name": "bk_biz_id",
+        "type": "string",
+        "required": true,
+        "description": "Business ID"
+      }
+    ],
+    "config_action": "manage_dashboard_v2",
+    "endpoint": {
+      "method": "POST",
+      "path": "/mcp/create_dashboard/",
+      "query_params": [],
+      "auth": {
+        "userVerifiedRequired": true,
+        "appVerifiedRequired": false,
+        "resourcePermissionRequired": true
+      }
+    }
+  },
+  {
+    "module": "dashboard",
+    "category": "dashboard",
+    "name": "update_dashboard",
+    "short": "更新仪表盘",
+    "capabilities": [
+      "mutation"
+    ],
+    "prerequisites": [
+      "get_dashboard_detail_by_uid"
+    ],
+    "params": [
+      {
+        "name": "configs",
+        "type": "object",
+        "required": true,
+        "description": "Map grafana/<folder>/<file>.json to a JSON string for each dashboard"
+      },
+      {
+        "name": "bk_biz_id",
+        "type": "string",
+        "required": true,
+        "description": "Business ID"
+      }
+    ],
+    "config_action": "manage_dashboard_v2",
+    "endpoint": {
+      "method": "POST",
+      "path": "/mcp/update_dashboard/",
+      "query_params": [],
+      "auth": {
+        "userVerifiedRequired": true,
+        "appVerifiedRequired": false,
+        "resourcePermissionRequired": true
+      }
+    }
+  },
+  {
+    "module": "alarm",
+    "category": "alert_handling",
+    "name": "create_alarm_strategy",
+    "short": "创建告警策略",
+    "capabilities": [
+      "mutation"
+    ],
+    "prerequisites": [
+      "search_alarm_strategies",
+      "search_alarm_notice_groups",
+      "search_alarm_action_configs"
+    ],
+    "params": [
+      {
+        "name": "bk_biz_id",
+        "type": "string",
+        "required": true,
+        "description": "Business ID"
+      },
+      {
+        "name": "name",
+        "type": "string",
+        "required": true,
+        "description": "Strategy name"
+      },
+      {
+        "name": "scenario",
+        "type": "string",
+        "required": true,
+        "description": "Monitoring scenario, for example os, host_process, kubernetes, or uptimecheck"
+      },
+      {
+        "name": "metric",
+        "type": "object",
+        "required": false,
+        "description": "Simplified metric query for common time-series threshold strategies"
+      },
+      {
+        "name": "items",
+        "type": "array",
+        "required": false,
+        "description": "Complete monitoring items",
+        "items": "object"
+      },
+      {
+        "name": "detects",
+        "type": "array",
+        "required": false,
+        "description": "Complete detection rules used with the full items path",
+        "items": "object"
+      },
+      {
+        "name": "notice",
+        "type": "object",
+        "required": false,
+        "description": "For custom templates, submit items, detects and notice together"
+      },
+      {
+        "name": "detect",
+        "type": "object",
+        "required": false,
+        "description": "Detection rule"
+      },
+      {
+        "name": "notice_group_ids",
+        "type": "array",
+        "required": false,
+        "description": "Notice group IDs from search_alarm_notice_groups",
+        "items": "string"
+      },
+      {
+        "name": "action_config_ids",
+        "type": "array",
+        "required": false,
+        "description": "Optional action config IDs from search_alarm_action_configs",
+        "items": "string"
+      },
+      {
+        "name": "labels",
+        "type": "array",
+        "required": false,
+        "description": "Strategy labels",
+        "items": "string"
+      },
+      {
+        "name": "is_enabled",
+        "type": "boolean",
+        "required": false,
+        "description": "Whether the strategy is enabled after creation"
+      }
+    ],
+    "config_action": "manage_rule_v2",
+    "endpoint": {
+      "method": "POST",
+      "path": "/mcp/create_alarm_strategy/",
+      "query_params": [],
+      "auth": {
+        "userVerifiedRequired": true,
+        "appVerifiedRequired": false,
+        "resourcePermissionRequired": true
+      }
+    }
+  },
+  {
+    "module": "alarm",
+    "category": "alert_handling",
+    "name": "update_alarm_strategy",
+    "short": "更新告警策略",
+    "capabilities": [
+      "mutation"
+    ],
+    "prerequisites": [
+      "get_alarm_strategy"
+    ],
+    "params": [
+      {
+        "name": "bk_biz_id",
+        "type": "string",
+        "required": true,
+        "description": "Business ID"
+      },
+      {
+        "name": "id",
+        "type": "string",
+        "required": true,
+        "description": "Existing strategy ID from get_alarm_strategy"
+      },
+      {
+        "name": "name",
+        "type": "string",
+        "required": true,
+        "description": "Complete strategy name"
+      },
+      {
+        "name": "type",
+        "type": "string",
+        "required": true,
+        "description": "Strategy type"
+      },
+      {
+        "name": "source",
+        "type": "string",
+        "required": true,
+        "description": "Strategy source"
+      },
+      {
+        "name": "scenario",
+        "type": "string",
+        "required": true,
+        "description": "Monitoring scenario"
+      },
+      {
+        "name": "is_enabled",
+        "type": "boolean",
+        "required": true,
+        "description": "Whether the strategy is enabled"
+      },
+      {
+        "name": "is_invalid",
+        "type": "boolean",
+        "required": true,
+        "description": "Whether the strategy is invalid"
+      },
+      {
+        "name": "invalid_type",
+        "type": "string",
+        "required": true,
+        "description": "Invalid reason/type"
+      },
+      {
+        "name": "items",
+        "type": "array",
+        "required": true,
+        "description": "Complete monitoring items from get_alarm_strategy",
+        "items": "object"
+      },
+      {
+        "name": "detects",
+        "type": "array",
+        "required": true,
+        "description": "Complete trigger and recovery rules",
+        "items": "object"
+      },
+      {
+        "name": "notice",
+        "type": "object",
+        "required": true,
+        "description": "Complete notice configuration from get_alarm_strategy"
+      },
+      {
+        "name": "actions",
+        "type": "array",
+        "required": true,
+        "description": "Complete action configurations",
+        "items": "object"
+      },
+      {
+        "name": "labels",
+        "type": "array",
+        "required": true,
+        "description": "",
+        "items": "string"
+      },
+      {
+        "name": "app",
+        "type": "string",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "path",
+        "type": "string",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "priority",
+        "type": "integer",
+        "required": true,
+        "description": "",
+        "nullable": true
+      },
+      {
+        "name": "priority_group_key",
+        "type": "string",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "metric_type",
+        "type": "string",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "issue_config",
+        "type": "object",
+        "required": true,
+        "description": "",
+        "nullable": true
+      },
+      {
+        "name": "update_time",
+        "type": "string",
+        "required": true,
+        "description": "Display update time returned by get_alarm_strategy"
+      },
+      {
+        "name": "config_version",
+        "type": "string",
+        "required": true,
+        "description": "Microsecond-precision concurrency version from get_alarm_strategy"
+      }
+    ],
+    "config_action": "manage_rule_v2",
+    "endpoint": {
+      "method": "POST",
+      "path": "/mcp/update_alarm_strategy/",
+      "query_params": [],
+      "auth": {
+        "userVerifiedRequired": true,
+        "appVerifiedRequired": false,
+        "resourcePermissionRequired": true
+      }
+    }
+  },
+  {
+    "module": "alarm",
+    "category": "alert_handling",
+    "name": "create_alarm_shield",
+    "short": "创建告警屏蔽",
+    "capabilities": [
+      "mutation"
+    ],
+    "prerequisites": [
+      "search_alarm_shields"
+    ],
+    "params": [
+      {
+        "name": "bk_biz_id",
+        "type": "string",
+        "required": true,
+        "description": "Business ID"
+      },
+      {
+        "name": "category",
+        "type": "string",
+        "required": true,
+        "description": "Shield category",
+        "enum": [
+          "scope",
+          "strategy",
+          "alert",
+          "dimension"
+        ]
+      },
+      {
+        "name": "end_policy",
+        "type": "string",
+        "required": false,
+        "description": "How to handle alerts after the shield ends",
+        "enum": [
+          "notify_once",
+          "close"
+        ]
+      },
+      {
+        "name": "description",
+        "type": "string",
+        "required": false,
+        "description": "Shield reason"
+      },
+      {
+        "name": "begin_time",
+        "type": "string",
+        "required": true,
+        "description": "Start time in YYYY-MM-DD HH:mm:ss, interpreted in business timezone unless a timezone is included"
+      },
+      {
+        "name": "end_time",
+        "type": "string",
+        "required": true,
+        "description": "End time in YYYY-MM-DD HH:mm:ss, interpreted in business timezone unless a timezone is included"
+      },
+      {
+        "name": "cycle_config",
+        "type": "object",
+        "required": false,
+        "description": "Cycle configuration"
+      },
+      {
+        "name": "shield_notice",
+        "type": "boolean",
+        "required": true,
+        "description": "Whether to send shield notifications"
+      },
+      {
+        "name": "notice_config",
+        "type": "object",
+        "required": false,
+        "description": "Required when shield_notice=true"
+      },
+      {
+        "name": "dimension_config",
+        "type": "object",
+        "required": true,
+        "description": "Shield target"
+      },
+      {
+        "name": "is_quick",
+        "type": "boolean",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "label",
+        "type": "string",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "source",
+        "type": "string",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "dimension_keys",
+        "type": "array",
+        "required": false,
+        "description": "Dimension keys retained for alert shields",
+        "items": "string"
+      }
+    ],
+    "config_action": "manage_downtime_v2",
+    "endpoint": {
+      "method": "POST",
+      "path": "/mcp/create_alarm_shield/",
+      "query_params": [],
+      "auth": {
+        "userVerifiedRequired": true,
+        "appVerifiedRequired": false,
+        "resourcePermissionRequired": true
+      }
+    }
+  },
+  {
+    "module": "alarm",
+    "category": "alert_handling",
+    "name": "update_alarm_shield",
+    "short": "更新告警屏蔽",
+    "capabilities": [
+      "mutation"
+    ],
+    "prerequisites": [
+      "get_alarm_shield"
+    ],
+    "params": [
+      {
+        "name": "bk_biz_id",
+        "type": "string",
+        "required": true,
+        "description": "Business ID"
+      },
+      {
+        "name": "id",
+        "type": "string",
+        "required": true,
+        "description": "Shield ID from get_alarm_shield"
+      },
+      {
+        "name": "end_policy",
+        "type": "string",
+        "required": false,
+        "description": "Shield end policy",
+        "enum": [
+          "notify_once",
+          "close"
+        ]
+      },
+      {
+        "name": "begin_time",
+        "type": "string",
+        "required": true,
+        "description": "Complete start time"
+      },
+      {
+        "name": "end_time",
+        "type": "string",
+        "required": true,
+        "description": "Complete end time"
+      },
+      {
+        "name": "cycle_config",
+        "type": "object",
+        "required": true,
+        "description": "Cycle configuration patch merged with the current shield detail"
+      },
+      {
+        "name": "shield_notice",
+        "type": "boolean",
+        "required": true,
+        "description": "Whether shield notifications are enabled"
+      },
+      {
+        "name": "notice_config",
+        "type": "object",
+        "required": false,
+        "description": "Complete notice configuration when shield_notice=true"
+      },
+      {
+        "name": "description",
+        "type": "string",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "level",
+        "type": "array",
+        "required": false,
+        "description": "Alert levels for strategy shields",
+        "items": "integer"
+      },
+      {
+        "name": "label",
+        "type": "string",
+        "required": false,
+        "description": ""
+      }
+    ],
+    "config_action": "manage_downtime_v2",
+    "endpoint": {
+      "method": "POST",
+      "path": "/mcp/update_alarm_shield/",
+      "query_params": [],
+      "auth": {
+        "userVerifiedRequired": true,
+        "appVerifiedRequired": false,
+        "resourcePermissionRequired": true
+      }
+    }
+  },
+  {
+    "module": "alarm",
+    "category": "alert_handling",
+    "name": "disable_alarm_shield",
+    "short": "解除告警屏蔽",
+    "capabilities": [
+      "mutation"
+    ],
+    "prerequisites": [
+      "get_alarm_shield"
+    ],
+    "params": [
+      {
+        "name": "bk_biz_id",
+        "type": "string",
+        "required": true,
+        "description": "Business ID"
+      },
+      {
+        "name": "id",
+        "type": "array",
+        "required": true,
+        "description": "Shield ID list",
+        "items": "string"
+      }
+    ],
+    "config_action": "manage_downtime_v2",
+    "endpoint": {
+      "method": "POST",
+      "path": "/mcp/disable_alarm_shield/",
+      "query_params": [],
+      "auth": {
+        "userVerifiedRequired": true,
+        "appVerifiedRequired": false,
+        "resourcePermissionRequired": true
+      }
+    }
+  },
+  {
+    "module": "alarm",
+    "category": "alert_handling",
+    "name": "create_alarm_notice_group",
+    "short": "创建告警组",
+    "capabilities": [
+      "mutation"
+    ],
+    "prerequisites": [
+      "search_alarm_notice_groups"
+    ],
+    "params": [
+      {
+        "name": "bk_biz_id",
+        "type": "string",
+        "required": true,
+        "description": "Business ID"
+      },
+      {
+        "name": "name",
+        "type": "string",
+        "required": true,
+        "description": "Notice group name"
+      },
+      {
+        "name": "receivers",
+        "type": "array",
+        "required": false,
+        "description": "Simplified receivers",
+        "items": "object"
+      },
+      {
+        "name": "desc",
+        "type": "string",
+        "required": false,
+        "description": "Notice group description"
+      },
+      {
+        "name": "timezone",
+        "type": "string",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "need_duty",
+        "type": "boolean",
+        "required": false,
+        "description": "Whether to enable duty rotation"
+      },
+      {
+        "name": "channels",
+        "type": "array",
+        "required": false,
+        "description": "Notice channels",
+        "items": "string"
+      },
+      {
+        "name": "alert_notice",
+        "type": "array",
+        "required": false,
+        "description": "Alert notice configuration",
+        "items": "object"
+      },
+      {
+        "name": "action_notice",
+        "type": "array",
+        "required": false,
+        "description": "Action notice configuration",
+        "items": "object"
+      },
+      {
+        "name": "duty_arranges",
+        "type": "array",
+        "required": false,
+        "description": "Explicit duty schedules",
+        "items": "object"
+      },
+      {
+        "name": "duty_rules",
+        "type": "array",
+        "required": false,
+        "description": "Duty rule IDs from the current or public business",
+        "items": "string"
+      },
+      {
+        "name": "duty_notice",
+        "type": "object",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "path",
+        "type": "string",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "mention_list",
+        "type": "array",
+        "required": false,
+        "description": "",
+        "items": "object"
+      }
+    ],
+    "config_action": "manage_notify_team_v2",
+    "endpoint": {
+      "method": "POST",
+      "path": "/mcp/create_alarm_notice_group/",
+      "query_params": [],
+      "auth": {
+        "userVerifiedRequired": true,
+        "appVerifiedRequired": false,
+        "resourcePermissionRequired": true
+      }
+    }
+  },
+  {
+    "module": "alarm",
+    "category": "alert_handling",
+    "name": "update_alarm_notice_group",
+    "short": "更新告警组",
+    "capabilities": [
+      "mutation"
+    ],
+    "prerequisites": [
+      "search_alarm_notice_groups"
+    ],
+    "params": [
+      {
+        "name": "id",
+        "type": "string",
+        "required": true,
+        "description": "Existing notice group ID"
+      },
+      {
+        "name": "bk_biz_id",
+        "type": "string",
+        "required": true,
+        "description": "Business ID"
+      },
+      {
+        "name": "name",
+        "type": "string",
+        "required": false,
+        "description": "Notice group name"
+      },
+      {
+        "name": "timezone",
+        "type": "string",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "need_duty",
+        "type": "boolean",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "channels",
+        "type": "array",
+        "required": false,
+        "description": "Notice channels",
+        "items": "string"
+      },
+      {
+        "name": "desc",
+        "type": "string",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "alert_notice",
+        "type": "array",
+        "required": false,
+        "description": "Complete replacement of alert notice configuration",
+        "items": "object"
+      },
+      {
+        "name": "action_notice",
+        "type": "array",
+        "required": false,
+        "description": "Complete replacement of action notice configuration",
+        "items": "object"
+      },
+      {
+        "name": "duty_arranges",
+        "type": "array",
+        "required": false,
+        "description": "Complete replacement of schedules",
+        "items": "object"
+      },
+      {
+        "name": "duty_rules",
+        "type": "array",
+        "required": false,
+        "description": "Duty rule IDs from the current or public business",
+        "items": "string"
+      },
+      {
+        "name": "duty_notice",
+        "type": "object",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "path",
+        "type": "string",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "mention_list",
+        "type": "array",
+        "required": false,
+        "description": "",
+        "items": "object"
+      }
+    ],
+    "config_action": "manage_notify_team_v2",
+    "endpoint": {
+      "method": "POST",
+      "path": "/mcp/update_alarm_notice_group/",
+      "query_params": [],
+      "auth": {
+        "userVerifiedRequired": true,
+        "appVerifiedRequired": false,
+        "resourcePermissionRequired": true
+      }
+    }
+  },
+  {
+    "module": "alarm",
+    "category": "alert_handling",
+    "name": "update_alarm_action_config",
+    "short": "更新处理套餐",
+    "capabilities": [
+      "mutation"
+    ],
+    "prerequisites": [
+      "get_alarm_action_config"
+    ],
+    "params": [
+      {
+        "name": "id",
+        "type": "string",
+        "required": true,
+        "description": "Existing action config ID"
+      },
+      {
+        "name": "bk_biz_id",
+        "type": "string",
+        "required": true,
+        "description": "Business ID"
+      },
+      {
+        "name": "name",
+        "type": "string",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "desc",
+        "type": "string",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "execute_config",
+        "type": "object",
+        "required": true,
+        "description": "Execution configuration merged with current detail"
+      },
+      {
+        "name": "is_enabled",
+        "type": "boolean",
+        "required": true,
+        "description": "Whether the action config is enabled"
+      }
+    ],
+    "config_action": "manage_rule_v2",
+    "endpoint": {
+      "method": "POST",
+      "path": "/mcp/update_alarm_action_config/",
+      "query_params": [],
+      "auth": {
+        "userVerifiedRequired": true,
+        "appVerifiedRequired": false,
+        "resourcePermissionRequired": true
+      }
+    }
+  },
+  {
+    "module": "alarm",
+    "category": "alert_handling",
+    "name": "save_alarm_assign_group",
+    "short": "保存告警分派组",
+    "capabilities": [
+      "mutation"
+    ],
+    "prerequisites": [
+      "search_alarm_assign_groups"
+    ],
+    "params": [
+      {
+        "name": "bk_biz_id",
+        "type": "string",
+        "required": true,
+        "description": "Business ID"
+      },
+      {
+        "name": "assign_group_id",
+        "type": "string",
+        "required": false,
+        "description": "Existing assign group ID from search_alarm_assign_groups"
+      },
+      {
+        "name": "name",
+        "type": "string",
+        "required": false,
+        "description": "Assign group name"
+      },
+      {
+        "name": "priority",
+        "type": "integer",
+        "required": false,
+        "description": "Assign priority"
+      },
+      {
+        "name": "rules",
+        "type": "array",
+        "required": false,
+        "description": "Complete rule list",
+        "items": "object"
+      }
+    ],
+    "config_action": "manage_rule_v2",
+    "endpoint": {
+      "method": "POST",
+      "path": "/mcp/save_alarm_assign_group/",
+      "query_params": [],
+      "auth": {
+        "userVerifiedRequired": true,
+        "appVerifiedRequired": false,
+        "resourcePermissionRequired": true
+      }
+    }
+  },
+  {
+    "module": "alarm",
+    "category": "alert_handling",
+    "name": "delete_alarm_assign_group",
+    "short": "删除告警分派组",
+    "capabilities": [
+      "mutation"
+    ],
+    "prerequisites": [
+      "search_alarm_assign_groups"
+    ],
+    "params": [
+      {
+        "name": "bk_biz_id",
+        "type": "string",
+        "required": true,
+        "description": "Business ID"
+      },
+      {
+        "name": "group_ids",
+        "type": "array",
+        "required": true,
+        "description": "Assign group ID list",
+        "items": "string"
+      }
+    ],
+    "config_action": "manage_rule_v2",
+    "endpoint": {
+      "method": "POST",
+      "path": "/mcp/delete_alarm_assign_group/",
+      "query_params": [],
+      "auth": {
+        "userVerifiedRequired": true,
+        "appVerifiedRequired": false,
+        "resourcePermissionRequired": true
+      }
+    }
+  },
+  {
+    "module": "collect",
+    "category": "log_collection",
+    "name": "update_log_collector_clean_config",
+    "short": "更新日志清洗配置",
+    "capabilities": [
+      "mutation"
+    ],
+    "prerequisites": [
+      "get_log_collector"
+    ],
+    "params": [
+      {
+        "name": "bk_biz_id",
+        "type": "integer",
+        "required": true,
+        "description": "Business ID"
+      },
+      {
+        "name": "collector_config_id",
+        "type": "integer",
+        "required": true,
+        "description": "Collector configuration ID"
+      },
+      {
+        "name": "table_id",
+        "type": "string",
+        "required": true,
+        "description": "Existing result-table English name from get_log_collector.index_set.table_id, without the business prefix"
+      },
+      {
+        "name": "etl_config",
+        "type": "string",
+        "required": true,
+        "description": "Cleaning type",
+        "enum": [
+          "bk_log_text",
+          "bk_log_json",
+          "bk_log_delimiter",
+          "bk_log_regexp"
+        ]
+      },
+      {
+        "name": "etl_params",
+        "type": "object",
+        "required": true,
+        "description": "Complete cleaning parameters (full replacement)"
+      },
+      {
+        "name": "fields",
+        "type": "array",
+        "required": true,
+        "description": "Complete cleaning field list (full replacement)",
+        "items": "object"
+      },
+      {
+        "name": "storage_cluster_id",
+        "type": "integer",
+        "required": true,
+        "description": "Storage cluster ID"
+      },
+      {
+        "name": "retention",
+        "type": "integer",
+        "required": true,
+        "description": "Retention days (过期时间)"
+      },
+      {
+        "name": "allocation_min_days",
+        "type": "integer",
+        "required": true,
+        "description": "Hot-data days before warm allocation"
+      },
+      {
+        "name": "storage_replies",
+        "type": "integer",
+        "required": true,
+        "description": "Elasticsearch replica count"
+      },
+      {
+        "name": "es_shards",
+        "type": "integer",
+        "required": true,
+        "description": "Elasticsearch primary shard count"
+      }
+    ],
+    "config_action": "manage_collection_v2",
+    "endpoint": {
+      "method": "POST",
+      "path": "/mcp/update_log_collector_clean_config/",
+      "query_params": [],
+      "auth": {
+        "userVerifiedRequired": true,
+        "appVerifiedRequired": false,
+        "resourcePermissionRequired": true
+      }
+    }
+  },
+  {
+    "module": "collect",
+    "category": "log_collection",
+    "name": "update_log_collector_storage",
+    "short": "修改日志采集存储配置",
+    "capabilities": [
+      "mutation"
+    ],
+    "prerequisites": [
+      "get_log_collector"
+    ],
+    "params": [
+      {
+        "name": "bk_biz_id",
+        "type": "integer",
+        "required": true,
+        "description": "Business ID"
+      },
+      {
+        "name": "collector_config_id",
+        "type": "integer",
+        "required": true,
+        "description": "Collector ID"
+      },
+      {
+        "name": "storage_cluster_id",
+        "type": "integer",
+        "required": false,
+        "description": "Target from list_log_storage_clusters"
+      },
+      {
+        "name": "retention",
+        "type": "integer",
+        "required": false,
+        "description": "Retention in days"
+      },
+      {
+        "name": "allocation_min_days",
+        "type": "integer",
+        "required": false,
+        "description": "Hot-data days before warm allocation"
+      },
+      {
+        "name": "storage_replies",
+        "type": "integer",
+        "required": false,
+        "description": "ES replica count"
+      },
+      {
+        "name": "es_shards",
+        "type": "integer",
+        "required": false,
+        "description": "ES primary shard count"
+      }
+    ],
+    "config_action": "manage_collection_v2",
+    "endpoint": {
+      "method": "POST",
+      "path": "/mcp/update_log_collector_storage/",
+      "query_params": [],
+      "auth": {
+        "userVerifiedRequired": true,
+        "appVerifiedRequired": false,
+        "resourcePermissionRequired": true
+      }
+    }
+  },
+  {
+    "module": "collect",
+    "category": "log_collection",
+    "name": "fast_create_log_collector",
+    "short": "快速创建日志采集项",
+    "capabilities": [
+      "mutation"
+    ],
+    "prerequisites": [
+      "list_log_storage_clusters"
+    ],
+    "params": [
+      {
+        "name": "bk_biz_id",
+        "type": "integer",
+        "required": true,
+        "description": "Business ID"
+      },
+      {
+        "name": "environment",
+        "type": "string",
+        "required": true,
+        "description": "Collector environment",
+        "enum": [
+          "linux",
+          "windows",
+          "container"
+        ]
+      },
+      {
+        "name": "collector_config_name",
+        "type": "string",
+        "required": true,
+        "description": "Collector display name shown in the console"
+      },
+      {
+        "name": "collector_config_name_en",
+        "type": "string",
+        "required": true,
+        "description": "Stable English identifier used as the result-table name without the business prefix"
+      },
+      {
+        "name": "collector_scenario_id",
+        "type": "string",
+        "required": true,
+        "description": "Log type / collection scenario",
+        "enum": [
+          "row",
+          "section",
+          "wineventlog"
+        ]
+      },
+      {
+        "name": "category_id",
+        "type": "string",
+        "required": false,
+        "description": "Data category"
+      },
+      {
+        "name": "description",
+        "type": "string",
+        "required": false,
+        "description": "Collector remark",
+        "nullable": true
+      },
+      {
+        "name": "parent_index_set_ids",
+        "type": "array",
+        "required": false,
+        "description": "Existing index group IDs",
+        "nullable": true
+      },
+      {
+        "name": "storage_cluster_id",
+        "type": "integer",
+        "required": false,
+        "description": "Optional storage cluster ID for Linux, Windows and container collectors"
+      },
+      {
+        "name": "retention",
+        "type": "integer",
+        "required": false,
+        "description": "Optional log retention in days, at least 1"
+      },
+      {
+        "name": "es_shards",
+        "type": "integer",
+        "required": false,
+        "description": "Optional ES primary shard count, at least 1"
+      },
+      {
+        "name": "storage_replies",
+        "type": "integer",
+        "required": false,
+        "description": "Optional ES replica count, at least 0"
+      },
+      {
+        "name": "target_object_type",
+        "type": "string",
+        "required": false,
+        "description": "CMDB object type for host collectors"
+      },
+      {
+        "name": "target_node_type",
+        "type": "string",
+        "required": false,
+        "description": "Target node type"
+      },
+      {
+        "name": "target_nodes",
+        "type": "array",
+        "required": false,
+        "description": "Complete host target list (full replacement on update, not a merge)",
+        "items": "object"
+      },
+      {
+        "name": "params",
+        "type": "object",
+        "required": false,
+        "description": "Host collection plugin parameters"
+      },
+      {
+        "name": "data_encoding",
+        "type": "string",
+        "required": false,
+        "description": "Log character encoding"
+      },
+      {
+        "name": "bcs_cluster_id",
+        "type": "string",
+        "required": false,
+        "description": "BCS / Kubernetes cluster ID, required for container collectors"
+      },
+      {
+        "name": "configs",
+        "type": "array",
+        "required": false,
+        "description": "Container log-config list",
+        "items": "object"
+      },
+      {
+        "name": "add_pod_label",
+        "type": "boolean",
+        "required": false,
+        "description": "When true, attach the Pod labels onto each collected log"
+      },
+      {
+        "name": "add_pod_annotation",
+        "type": "boolean",
+        "required": false,
+        "description": "When true, attach the Pod annotations onto each collected log"
+      },
+      {
+        "name": "extra_labels",
+        "type": "array",
+        "required": false,
+        "description": "Extra key/value labels attached to logs",
+        "items": "object"
+      },
+      {
+        "name": "yaml_config_enabled",
+        "type": "boolean",
+        "required": false,
+        "description": "Enable container YAML mode"
+      },
+      {
+        "name": "yaml_config",
+        "type": "string",
+        "required": false,
+        "description": "Base64-encoded UTF-8 YAML of one or more BkLogConfig documents (logConfigType, path, namespaceSelector, labelSelector,…"
+      }
+    ],
+    "config_action": "manage_collection_v2",
+    "endpoint": {
+      "method": "POST",
+      "path": "/mcp/fast_create_log_collector/",
+      "query_params": [],
+      "auth": {
+        "userVerifiedRequired": true,
+        "appVerifiedRequired": false,
+        "resourcePermissionRequired": true
+      }
+    }
+  },
+  {
+    "module": "collect",
+    "category": "log_collection",
+    "name": "create_custom_report",
+    "short": "创建自定义上报",
+    "capabilities": [
+      "mutation"
+    ],
+    "prerequisites": [],
+    "params": [
+      {
+        "name": "bk_biz_id",
+        "type": "integer",
+        "required": true,
+        "description": "Business ID"
+      },
+      {
+        "name": "collector_config_name",
+        "type": "string",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "collector_config_name_en",
+        "type": "string",
+        "required": true,
+        "description": "English identifier, 5-50 letters, digits or underscores only"
+      },
+      {
+        "name": "custom_type",
+        "type": "string",
+        "required": true,
+        "description": "",
+        "enum": [
+          "log",
+          "otlp_trace",
+          "otlp_log"
+        ]
+      },
+      {
+        "name": "data_link_id",
+        "type": "string",
+        "required": false,
+        "description": "",
+        "nullable": true
+      },
+      {
+        "name": "category_id",
+        "type": "string",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "description",
+        "type": "string",
+        "required": false,
+        "description": "Optional collector description, at most 64 characters",
+        "nullable": true
+      },
+      {
+        "name": "etl_config",
+        "type": "string",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "etl_params",
+        "type": "object",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "fields",
+        "type": "array",
+        "required": false,
+        "description": "",
+        "items": "object"
+      },
+      {
+        "name": "is_display",
+        "type": "boolean",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "owners",
+        "type": "array",
+        "required": false,
+        "description": "",
+        "items": "string"
+      },
+      {
+        "name": "sort_fields",
+        "type": "array",
+        "required": false,
+        "description": "Field names that control log sorting",
+        "items": "string"
+      },
+      {
+        "name": "target_fields",
+        "type": "array",
+        "required": false,
+        "description": "Field names that identify the log source file and ensure uniqueness, e.g",
+        "items": "string"
+      },
+      {
+        "name": "ignore_exists",
+        "type": "boolean",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "parent_index_set_ids",
+        "type": "array",
+        "required": false,
+        "description": "IDs of the index groups (LogIndexSet with is_group=true) to attach this collector / index set to",
+        "nullable": true
+      }
+    ],
+    "config_action": "manage_collection_v2",
+    "endpoint": {
+      "method": "POST",
+      "path": "/mcp/create_custom_report/",
+      "query_params": [],
+      "auth": {
+        "userVerifiedRequired": true,
+        "appVerifiedRequired": false,
+        "resourcePermissionRequired": true
+      }
+    }
+  },
+  {
+    "module": "collect",
+    "category": "log_collection",
+    "name": "create_bkdata_index_set",
+    "short": "创建计算平台索引集",
+    "capabilities": [
+      "mutation"
+    ],
+    "prerequisites": [
+      "list_result_tables"
+    ],
+    "params": [
+      {
+        "name": "bk_biz_id",
+        "type": "integer",
+        "required": true,
+        "description": "Business ID"
+      },
+      {
+        "name": "index_set_name",
+        "type": "string",
+        "required": true,
+        "description": "Index set name"
+      },
+      {
+        "name": "indexes",
+        "type": "array",
+        "required": true,
+        "description": "BkBase result tables",
+        "items": "object"
+      },
+      {
+        "name": "category_id",
+        "type": "string",
+        "required": false,
+        "description": "Data category"
+      },
+      {
+        "name": "target_fields",
+        "type": "array",
+        "required": false,
+        "description": "Field names that identify the log source file and ensure uniqueness, e.g",
+        "items": "string"
+      },
+      {
+        "name": "sort_fields",
+        "type": "array",
+        "required": false,
+        "description": "Field names that control log sorting",
+        "items": "string"
+      },
+      {
+        "name": "parent_index_set_ids",
+        "type": "array",
+        "required": false,
+        "description": "IDs of the index groups (LogIndexSet with is_group=true) to attach this collector / index set to",
+        "nullable": true
+      }
+    ],
+    "config_action": "manage_collection_v2",
+    "endpoint": {
+      "method": "POST",
+      "path": "/mcp/create_bkdata_index_set/",
+      "query_params": [],
+      "auth": {
+        "userVerifiedRequired": true,
+        "appVerifiedRequired": false,
+        "resourcePermissionRequired": true
+      }
+    }
+  },
+  {
+    "module": "collect",
+    "category": "log_collection",
+    "name": "create_third_party_es",
+    "short": "创建第三方 ES 索引集",
+    "capabilities": [
+      "mutation"
+    ],
+    "prerequisites": [
+      "list_third_party_es_clusters",
+      "list_result_tables"
+    ],
+    "params": [
+      {
+        "name": "bk_biz_id",
+        "type": "integer",
+        "required": true,
+        "description": "Business ID"
+      },
+      {
+        "name": "index_set_name",
+        "type": "string",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "storage_cluster_id",
+        "type": "integer",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "indexes",
+        "type": "array",
+        "required": true,
+        "description": "",
+        "items": "object"
+      },
+      {
+        "name": "time_field",
+        "type": "string",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "time_field_type",
+        "type": "string",
+        "required": false,
+        "description": "",
+        "enum": [
+          "date",
+          "long"
+        ]
+      },
+      {
+        "name": "time_field_unit",
+        "type": "string",
+        "required": false,
+        "description": "",
+        "nullable": true,
+        "enum": [
+          "second",
+          "millisecond",
+          "microsecond"
+        ]
+      },
+      {
+        "name": "category_id",
+        "type": "string",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "is_trace_log",
+        "type": "boolean",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "is_editable",
+        "type": "boolean",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "target_fields",
+        "type": "array",
+        "required": false,
+        "description": "Field names that identify the log source file and ensure uniqueness, e.g",
+        "items": "string"
+      },
+      {
+        "name": "sort_fields",
+        "type": "array",
+        "required": false,
+        "description": "Field names that control log sorting",
+        "items": "string"
+      },
+      {
+        "name": "parent_index_set_ids",
+        "type": "array",
+        "required": false,
+        "description": "IDs of the index groups (LogIndexSet with is_group=true) to attach this collector / index set to",
+        "nullable": true
+      }
+    ],
+    "config_action": "manage_collection_v2",
+    "endpoint": {
+      "method": "POST",
+      "path": "/mcp/create_third_party_es/",
+      "query_params": [],
+      "auth": {
+        "userVerifiedRequired": true,
+        "appVerifiedRequired": false,
+        "resourcePermissionRequired": true
+      }
+    }
+  },
+  {
+    "module": "collect",
+    "category": "log_collection",
+    "name": "update_custom_report",
+    "short": "更新自定义上报",
+    "capabilities": [
+      "mutation"
+    ],
+    "prerequisites": [
+      "get_log_collector"
+    ],
+    "params": [
+      {
+        "name": "bk_biz_id",
+        "type": "integer",
+        "required": true,
+        "description": "Business ID"
+      },
+      {
+        "name": "collector_config_id",
+        "type": "integer",
+        "required": true,
+        "description": "Custom-report collector ID"
+      },
+      {
+        "name": "collector_config_name",
+        "type": "string",
+        "required": true,
+        "description": "Collector display name"
+      },
+      {
+        "name": "category_id",
+        "type": "string",
+        "required": false,
+        "description": "Data category"
+      },
+      {
+        "name": "description",
+        "type": "string",
+        "required": false,
+        "description": "Collector description",
+        "nullable": true
+      },
+      {
+        "name": "etl_config",
+        "type": "string",
+        "required": false,
+        "description": "ETL configuration type"
+      },
+      {
+        "name": "etl_params",
+        "type": "object",
+        "required": false,
+        "description": "ETL parameters"
+      },
+      {
+        "name": "fields",
+        "type": "array",
+        "required": false,
+        "description": "Cleaned field definitions",
+        "items": "object"
+      },
+      {
+        "name": "storage_cluster_id",
+        "type": "integer",
+        "required": false,
+        "description": "Storage cluster ID"
+      },
+      {
+        "name": "storage_cluster_type",
+        "type": "string",
+        "required": false,
+        "description": "Storage cluster type"
+      },
+      {
+        "name": "retention",
+        "type": "integer",
+        "required": false,
+        "description": "Retention days"
+      },
+      {
+        "name": "allocation_min_days",
+        "type": "integer",
+        "required": false,
+        "description": "Hot-to-cold transition days"
+      },
+      {
+        "name": "storage_replies",
+        "type": "integer",
+        "required": false,
+        "description": "ES replica count"
+      },
+      {
+        "name": "es_shards",
+        "type": "integer",
+        "required": false,
+        "description": "ES shard count"
+      },
+      {
+        "name": "is_display",
+        "type": "boolean",
+        "required": false,
+        "description": "Whether the collector is displayed"
+      },
+      {
+        "name": "owners",
+        "type": "array",
+        "required": false,
+        "description": "Additional authorized users",
+        "items": "string"
+      },
+      {
+        "name": "sort_fields",
+        "type": "array",
+        "required": false,
+        "description": "Sort fields"
+      },
+      {
+        "name": "target_fields",
+        "type": "array",
+        "required": false,
+        "description": "Target fields"
+      },
+      {
+        "name": "parent_index_set_ids",
+        "type": "array",
+        "required": false,
+        "description": "Parent index group IDs",
+        "nullable": true
+      }
+    ],
+    "config_action": "manage_collection_v2",
+    "endpoint": {
+      "method": "POST",
+      "path": "/mcp/update_custom_report/",
+      "query_params": [],
+      "auth": {
+        "userVerifiedRequired": true,
+        "appVerifiedRequired": false,
+        "resourcePermissionRequired": true
+      }
+    }
+  },
+  {
+    "module": "collect",
+    "category": "log_collection",
+    "name": "update_third_party_es",
+    "short": "更新第三方 ES 索引集",
+    "capabilities": [
+      "mutation"
+    ],
+    "prerequisites": [
+      "get_log_index_set"
+    ],
+    "params": [
+      {
+        "name": "bk_biz_id",
+        "type": "integer",
+        "required": true,
+        "description": "Business ID"
+      },
+      {
+        "name": "index_set_id",
+        "type": "integer",
+        "required": true,
+        "description": "Third-party ES index set ID"
+      },
+      {
+        "name": "index_set_name",
+        "type": "string",
+        "required": true,
+        "description": "Index set name"
+      },
+      {
+        "name": "storage_cluster_id",
+        "type": "integer",
+        "required": true,
+        "description": "Storage cluster ID"
+      },
+      {
+        "name": "indexes",
+        "type": "array",
+        "required": true,
+        "description": "Third-party index patterns",
+        "items": "object"
+      },
+      {
+        "name": "time_field",
+        "type": "string",
+        "required": true,
+        "description": "Time field"
+      },
+      {
+        "name": "time_field_type",
+        "type": "string",
+        "required": true,
+        "description": "",
+        "enum": [
+          "date",
+          "long"
+        ]
+      },
+      {
+        "name": "time_field_unit",
+        "type": "string",
+        "required": true,
+        "description": "",
+        "nullable": true,
+        "enum": [
+          "second",
+          "millisecond",
+          "microsecond"
+        ]
+      },
+      {
+        "name": "category_id",
+        "type": "string",
+        "required": true,
+        "description": "Data category"
+      },
+      {
+        "name": "is_trace_log",
+        "type": "boolean",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "target_fields",
+        "type": "array",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "sort_fields",
+        "type": "array",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "parent_index_set_ids",
+        "type": "array",
+        "required": false,
+        "description": "Parent index group IDs",
+        "nullable": true
+      }
+    ],
+    "config_action": "manage_collection_v2",
+    "endpoint": {
+      "method": "POST",
+      "path": "/mcp/update_third_party_es/",
+      "query_params": [],
+      "auth": {
+        "userVerifiedRequired": true,
+        "appVerifiedRequired": false,
+        "resourcePermissionRequired": true
+      }
+    }
+  },
+  {
+    "module": "collect",
+    "category": "log_collection",
+    "name": "update_bkdata_index_set",
+    "short": "更新计算平台索引集",
+    "capabilities": [
+      "mutation"
+    ],
+    "prerequisites": [
+      "get_log_index_set"
+    ],
+    "params": [
+      {
+        "name": "bk_biz_id",
+        "type": "integer",
+        "required": true,
+        "description": "Business ID"
+      },
+      {
+        "name": "index_set_id",
+        "type": "integer",
+        "required": true,
+        "description": "BkBase result-table index set ID"
+      },
+      {
+        "name": "index_set_name",
+        "type": "string",
+        "required": true,
+        "description": "Index set name"
+      },
+      {
+        "name": "indexes",
+        "type": "array",
+        "required": true,
+        "description": "BkBase result-table list",
+        "items": "object"
+      },
+      {
+        "name": "time_field",
+        "type": "string",
+        "required": true,
+        "description": "Time field"
+      },
+      {
+        "name": "time_field_type",
+        "type": "string",
+        "required": true,
+        "description": "",
+        "enum": [
+          "date",
+          "long"
+        ]
+      },
+      {
+        "name": "time_field_unit",
+        "type": "string",
+        "required": true,
+        "description": "",
+        "nullable": true,
+        "enum": [
+          "second",
+          "millisecond",
+          "microsecond"
+        ]
+      },
+      {
+        "name": "category_id",
+        "type": "string",
+        "required": true,
+        "description": "Data category"
+      },
+      {
+        "name": "is_trace_log",
+        "type": "boolean",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "target_fields",
+        "type": "array",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "sort_fields",
+        "type": "array",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "parent_index_set_ids",
+        "type": "array",
+        "required": false,
+        "description": "Parent index group IDs",
+        "nullable": true
+      }
+    ],
+    "config_action": "manage_collection_v2",
+    "endpoint": {
+      "method": "POST",
+      "path": "/mcp/update_bkdata_index_set/",
+      "query_params": [],
+      "auth": {
+        "userVerifiedRequired": true,
+        "appVerifiedRequired": false,
+        "resourcePermissionRequired": true
+      }
+    }
+  },
+  {
+    "module": "collect",
+    "category": "log_collection",
+    "name": "fast_update_log_collector",
+    "short": "快速更新日志采集项",
+    "capabilities": [
+      "mutation"
+    ],
+    "prerequisites": [
+      "get_log_collector"
+    ],
+    "params": [
+      {
+        "name": "bk_biz_id",
+        "type": "integer",
+        "required": true,
+        "description": "Business ID"
+      },
+      {
+        "name": "collector_config_id",
+        "type": "integer",
+        "required": true,
+        "description": "Collector configuration ID"
+      },
+      {
+        "name": "collector_config_name",
+        "type": "string",
+        "required": false,
+        "description": "Collector display name shown in the console"
+      },
+      {
+        "name": "description",
+        "type": "string",
+        "required": false,
+        "description": "Collector remark",
+        "nullable": true
+      },
+      {
+        "name": "parent_index_set_ids",
+        "type": "array",
+        "required": false,
+        "description": "Parent index group IDs",
+        "nullable": true
+      },
+      {
+        "name": "target_object_type",
+        "type": "string",
+        "required": false,
+        "description": "CMDB object type for host collectors"
+      },
+      {
+        "name": "target_node_type",
+        "type": "string",
+        "required": false,
+        "description": "Target node type"
+      },
+      {
+        "name": "target_nodes",
+        "type": "array",
+        "required": false,
+        "description": "Complete host target list (full replacement on update, not a merge)",
+        "items": "object"
+      },
+      {
+        "name": "params",
+        "type": "object",
+        "required": false,
+        "description": "Host collection plugin parameters"
+      },
+      {
+        "name": "data_encoding",
+        "type": "string",
+        "required": false,
+        "description": "Log character encoding"
+      },
+      {
+        "name": "collector_scenario_id",
+        "type": "string",
+        "required": false,
+        "description": "Log type / collection scenario"
+      },
+      {
+        "name": "configs",
+        "type": "array",
+        "required": false,
+        "description": "Container log-config list",
+        "items": "object"
+      },
+      {
+        "name": "add_pod_label",
+        "type": "boolean",
+        "required": false,
+        "description": "When true, attach the Pod labels onto each collected log"
+      },
+      {
+        "name": "add_pod_annotation",
+        "type": "boolean",
+        "required": false,
+        "description": "When true, attach the Pod annotations onto each collected log"
+      },
+      {
+        "name": "extra_labels",
+        "type": "array",
+        "required": false,
+        "description": "Extra key/value labels attached to logs",
+        "items": "object"
+      },
+      {
+        "name": "yaml_config_enabled",
+        "type": "boolean",
+        "required": false,
+        "description": "Enable container YAML mode"
+      },
+      {
+        "name": "yaml_config",
+        "type": "string",
+        "required": false,
+        "description": "Base64-encoded UTF-8 YAML of one or more BkLogConfig documents (logConfigType, path, namespaceSelector, labelSelector,…"
+      }
+    ],
+    "config_action": "manage_collection_v2",
+    "endpoint": {
+      "method": "POST",
+      "path": "/mcp/fast_update_log_collector/",
+      "query_params": [],
+      "auth": {
+        "userVerifiedRequired": true,
+        "appVerifiedRequired": false,
+        "resourcePermissionRequired": true
+      }
+    }
+  },
+  {
+    "module": "recording",
+    "category": "recording_rule",
+    "name": "create_recording_rule",
+    "short": "新建预计算规则",
+    "capabilities": [
+      "mutation"
+    ],
+    "prerequisites": [],
+    "params": [
+      {
+        "name": "bk_biz_id",
+        "type": "string",
+        "required": true,
+        "description": "Business ID"
+      },
+      {
+        "name": "space_uid",
+        "type": "string",
+        "required": false,
+        "description": "Optional space UID"
+      },
+      {
+        "name": "config",
+        "type": "object_or_string",
+        "required": true,
+        "description": "One AsCode group object or YAML string, without the outer groups field"
+      },
+      {
+        "name": "apply",
+        "type": "boolean",
+        "required": false,
+        "description": "Resolve and apply immediately"
+      }
+    ],
+    "config_action": "manage_recording_rule_v2",
+    "endpoint": {
+      "method": "POST",
+      "path": "/mcp/create_recording_rule/",
+      "query_params": [],
+      "auth": {
+        "appVerifiedRequired": false,
+        "userVerifiedRequired": true,
+        "resourcePermissionRequired": true
+      }
+    }
+  },
+  {
+    "module": "recording",
+    "category": "recording_rule",
+    "name": "update_recording_rule",
+    "short": "修改预计算规则",
+    "capabilities": [
+      "mutation"
+    ],
+    "prerequisites": [
+      "list_recording_rules"
+    ],
+    "params": [
+      {
+        "name": "bk_biz_id",
+        "type": "string",
+        "required": true,
+        "description": "Business ID"
+      },
+      {
+        "name": "space_uid",
+        "type": "string",
+        "required": false,
+        "description": "Optional space UID"
+      },
+      {
+        "name": "id",
+        "type": "integer",
+        "required": true,
+        "description": "Active rule ID from list_recording_rules in this business"
+      },
+      {
+        "name": "config",
+        "type": "object_or_string",
+        "required": true,
+        "description": "One AsCode group object or YAML string, without the outer groups field"
+      },
+      {
+        "name": "apply",
+        "type": "boolean",
+        "required": false,
+        "description": "Resolve and apply immediately"
+      }
+    ],
+    "config_action": "manage_recording_rule_v2",
+    "endpoint": {
+      "method": "POST",
+      "path": "/mcp/update_recording_rule/",
+      "query_params": [],
+      "auth": {
+        "appVerifiedRequired": false,
+        "userVerifiedRequired": true,
+        "resourcePermissionRequired": true
+      }
+    }
+  },
+  {
+    "module": "recording",
+    "category": "recording_rule",
+    "name": "delete_recording_rule",
+    "short": "删除预计算规则",
+    "capabilities": [
+      "mutation"
+    ],
+    "prerequisites": [
+      "list_recording_rules"
+    ],
+    "params": [
+      {
+        "name": "bk_biz_id",
+        "type": "string",
+        "required": true,
+        "description": "Business ID"
+      },
+      {
+        "name": "space_uid",
+        "type": "string",
+        "required": false,
+        "description": "Optional space UID"
+      },
+      {
+        "name": "id",
+        "type": "integer",
+        "required": true,
+        "description": "Active rule ID from list_recording_rules in this business"
+      }
+    ],
+    "config_action": "manage_recording_rule_v2",
+    "endpoint": {
+      "method": "POST",
+      "path": "/mcp/delete_recording_rule/",
+      "query_params": [],
+      "auth": {
+        "appVerifiedRequired": false,
+        "userVerifiedRequired": true,
+        "resourcePermissionRequired": true
+      }
+    }
+  },
+  {
+    "module": "recording",
+    "category": "recording_rule",
+    "name": "apply_recording_rule",
+    "short": "下发预计算规则",
+    "capabilities": [
+      "mutation"
+    ],
+    "prerequisites": [
+      "list_recording_rules"
+    ],
+    "params": [
+      {
+        "name": "bk_biz_id",
+        "type": "string",
+        "required": true,
+        "description": "Business ID"
+      },
+      {
+        "name": "space_uid",
+        "type": "string",
+        "required": false,
+        "description": "Optional space UID"
+      },
+      {
+        "name": "id",
+        "type": "integer",
+        "required": true,
+        "description": "Active rule ID from list_recording_rules in this business"
+      }
+    ],
+    "config_action": "manage_recording_rule_v2",
+    "endpoint": {
+      "method": "POST",
+      "path": "/mcp/apply_recording_rule/",
+      "query_params": [],
+      "auth": {
+        "appVerifiedRequired": false,
+        "userVerifiedRequired": true,
+        "resourcePermissionRequired": true
+      }
+    }
+  },
+  {
+    "module": "uptime",
+    "category": "uptime_check",
+    "name": "add_uptime_check_task",
+    "short": "新建拨测任务",
+    "capabilities": [
+      "mutation"
+    ],
+    "prerequisites": [
+      "list_uptime_check_nodes",
+      "run_uptime_check_test"
+    ],
+    "params": [
+      {
+        "name": "bk_biz_id",
+        "type": "string",
+        "required": true,
+        "description": "Business ID"
+      },
+      {
+        "name": "name",
+        "type": "string",
+        "required": true,
+        "description": "Unique task name within the business"
+      },
+      {
+        "name": "protocol",
+        "type": "string",
+        "required": true,
+        "description": "Probe protocol",
+        "enum": [
+          "HTTP",
+          "TCP",
+          "UDP",
+          "ICMP"
+        ]
+      },
+      {
+        "name": "config",
+        "type": "object",
+        "required": true,
+        "description": "Protocol configuration (period, timeout, url_list/ip_list/node_list, method, port, request, etc.)"
+      },
+      {
+        "name": "node_id_list",
+        "type": "array",
+        "required": true,
+        "description": "Visible uptime check node IDs from list_uptime_check_nodes",
+        "items": "integer"
+      },
+      {
+        "name": "group_id_list",
+        "type": "array",
+        "required": false,
+        "description": "Optional uptime check group IDs in this business",
+        "items": "integer"
+      },
+      {
+        "name": "location",
+        "type": "object",
+        "required": false,
+        "description": "Optional target location metadata"
+      },
+      {
+        "name": "labels",
+        "type": "object",
+        "required": false,
+        "description": "Optional custom key-value labels"
+      },
+      {
+        "name": "independent_dataid",
+        "type": "boolean",
+        "required": false,
+        "description": "Whether to use an independent data ID (forced true in multi-tenant mode)"
+      }
+    ],
+    "config_action": "manage_synthetic_v2",
+    "endpoint": {
+      "method": "POST",
+      "path": "/mcp/add_uptime_check_task/",
+      "query_params": [],
+      "auth": {
+        "appVerifiedRequired": false,
+        "userVerifiedRequired": true,
+        "resourcePermissionRequired": true
+      }
+    }
+  },
+  {
+    "module": "uptime",
+    "category": "uptime_check",
+    "name": "update_uptime_check_task",
+    "short": "更新拨测任务",
+    "capabilities": [
+      "mutation"
+    ],
+    "prerequisites": [
+      "get_uptime_check_task",
+      "list_uptime_check_nodes"
+    ],
+    "params": [
+      {
+        "name": "bk_biz_id",
+        "type": "string",
+        "required": true,
+        "description": "Business ID"
+      },
+      {
+        "name": "task_id",
+        "type": "integer",
+        "required": true,
+        "description": "Task ID from list_uptime_check_tasks"
+      },
+      {
+        "name": "name",
+        "type": "string",
+        "required": false,
+        "description": "Optional new task name"
+      },
+      {
+        "name": "protocol",
+        "type": "string",
+        "required": false,
+        "description": "Optional new protocol",
+        "enum": [
+          "HTTP",
+          "TCP",
+          "UDP",
+          "ICMP"
+        ]
+      },
+      {
+        "name": "config",
+        "type": "object",
+        "required": false,
+        "description": "Optional full replacement for the protocol config"
+      },
+      {
+        "name": "node_id_list",
+        "type": "array",
+        "required": false,
+        "description": "Optional replacement node IDs",
+        "items": "integer"
+      },
+      {
+        "name": "group_id_list",
+        "type": "array",
+        "required": false,
+        "description": "Optional replacement group IDs",
+        "items": "integer"
+      },
+      {
+        "name": "location",
+        "type": "object",
+        "required": false,
+        "description": "Optional replacement location object"
+      },
+      {
+        "name": "labels",
+        "type": "object",
+        "required": false,
+        "description": "Optional replacement labels object"
+      }
+    ],
+    "config_action": "manage_synthetic_v2",
+    "endpoint": {
+      "method": "POST",
+      "path": "/mcp/update_uptime_check_task/",
+      "query_params": [],
+      "auth": {
+        "appVerifiedRequired": false,
+        "userVerifiedRequired": true,
+        "resourcePermissionRequired": true
+      }
+    }
+  },
+  {
+    "module": "uptime",
+    "category": "uptime_check",
+    "name": "apply_uptime_check_task",
+    "short": "下发拨测任务",
+    "capabilities": [
+      "mutation"
+    ],
+    "prerequisites": [
+      "list_uptime_check_tasks"
+    ],
+    "params": [
+      {
+        "name": "bk_biz_id",
+        "type": "string",
+        "required": true,
+        "description": "Business ID"
+      },
+      {
+        "name": "task_id",
+        "type": "integer",
+        "required": true,
+        "description": "Task ID to deploy"
+      }
+    ],
+    "config_action": "manage_synthetic_v2",
+    "endpoint": {
+      "method": "POST",
+      "path": "/mcp/apply_uptime_check_task/",
+      "query_params": [],
+      "auth": {
+        "appVerifiedRequired": false,
+        "userVerifiedRequired": true,
+        "resourcePermissionRequired": true
+      }
+    }
+  },
+  {
+    "module": "uptime",
+    "category": "uptime_check",
+    "name": "toggle_uptime_check_task",
+    "short": "启停拨测任务",
+    "capabilities": [
+      "mutation"
+    ],
+    "prerequisites": [
+      "list_uptime_check_tasks"
+    ],
+    "params": [
+      {
+        "name": "bk_biz_id",
+        "type": "string",
+        "required": true,
+        "description": "Business ID"
+      },
+      {
+        "name": "task_id",
+        "type": "integer",
+        "required": true,
+        "description": "Task ID to start or stop"
+      },
+      {
+        "name": "status",
+        "type": "string",
+        "required": true,
+        "description": "Target task status (\"running\" to start, \"stoped\" to stop)",
+        "enum": [
+          "running",
+          "stoped"
+        ]
+      }
+    ],
+    "config_action": "manage_synthetic_v2",
+    "endpoint": {
+      "method": "POST",
+      "path": "/mcp/toggle_uptime_check_task/",
+      "query_params": [],
+      "auth": {
+        "appVerifiedRequired": false,
+        "userVerifiedRequired": true,
+        "resourcePermissionRequired": true
+      }
+    }
+  },
+  {
+    "module": "uptime",
+    "category": "uptime_check",
+    "name": "clone_uptime_check_task",
+    "short": "克隆拨测任务",
+    "capabilities": [
+      "mutation"
+    ],
+    "prerequisites": [
+      "get_uptime_check_task"
+    ],
+    "params": [
+      {
+        "name": "bk_biz_id",
+        "type": "string",
+        "required": true,
+        "description": "Business ID"
+      },
+      {
+        "name": "task_id",
+        "type": "integer",
+        "required": true,
+        "description": "Source task ID to clone"
+      },
+      {
+        "name": "name",
+        "type": "string",
+        "required": false,
+        "description": "Optional unique name for the cloned task"
+      }
+    ],
+    "config_action": "manage_synthetic_v2",
+    "endpoint": {
+      "method": "POST",
+      "path": "/mcp/clone_uptime_check_task/",
+      "query_params": [],
+      "auth": {
+        "appVerifiedRequired": false,
+        "userVerifiedRequired": true,
+        "resourcePermissionRequired": true
+      }
+    }
+  },
+  {
+    "module": "uptime",
+    "category": "uptime_check",
+    "name": "remove_uptime_check_task",
+    "short": "删除拨测任务",
+    "capabilities": [
+      "mutation"
+    ],
+    "prerequisites": [
+      "get_uptime_check_task"
+    ],
+    "params": [
+      {
+        "name": "bk_biz_id",
+        "type": "string",
+        "required": true,
+        "description": "Business ID"
+      },
+      {
+        "name": "task_id",
+        "type": "integer",
+        "required": true,
+        "description": "Task ID to delete"
+      }
+    ],
+    "config_action": "manage_synthetic_v2",
+    "endpoint": {
+      "method": "POST",
+      "path": "/mcp/remove_uptime_check_task/",
+      "query_params": [],
+      "auth": {
+        "appVerifiedRequired": false,
+        "userVerifiedRequired": true,
+        "resourcePermissionRequired": true
+      }
+    }
+  },
+  {
+    "module": "collector",
+    "category": "metric_collection",
+    "name": "create_metric_collector",
+    "short": "新建指标采集配置",
+    "capabilities": [
+      "mutation"
+    ],
+    "prerequisites": [
+      "list_metric_collector_plugins",
+      "get_metric_collector_plugin"
+    ],
+    "params": [
+      {
+        "name": "bk_biz_id",
+        "type": "string",
+        "required": true,
+        "description": "Business ID"
+      },
+      {
+        "name": "name",
+        "type": "string",
+        "required": true,
+        "description": "Collection configuration display name"
+      },
+      {
+        "name": "collect_type",
+        "type": "string",
+        "required": true,
+        "description": "Collection type matching the selected plugin",
+        "enum": [
+          "Exporter",
+          "Script",
+          "JMX",
+          "DataDog",
+          "Pushgateway",
+          "Built-In",
+          "Process",
+          "SNMP",
+          "K8S"
+        ]
+      },
+      {
+        "name": "plugin_id",
+        "type": "string",
+        "required": true,
+        "description": "Plugin ID from list_metric_collector_plugins"
+      },
+      {
+        "name": "target_object_type",
+        "type": "string",
+        "required": true,
+        "description": "Target object type (must be CLUSTER for Tencent Cloud ConfigMap collection)",
+        "enum": [
+          "HOST",
+          "SERVICE",
+          "CLUSTER"
+        ]
+      },
+      {
+        "name": "target_node_type",
+        "type": "string",
+        "required": true,
+        "description": "Target selector node type (must be CLUSTER for Tencent Cloud ConfigMap collection)",
+        "enum": [
+          "TOPO",
+          "INSTANCE",
+          "SERVICE_TEMPLATE",
+          "SET_TEMPLATE",
+          "CLUSTER",
+          "DYNAMIC_GROUP"
+        ]
+      },
+      {
+        "name": "target_nodes",
+        "type": "array",
+        "required": true,
+        "description": "Target nodes matching target_object_type and target_node_type (e.g",
+        "items": "object"
+      },
+      {
+        "name": "params",
+        "type": "object",
+        "required": true,
+        "description": "Collector and plugin parameters matching get_metric_collector_plugin config_json"
+      },
+      {
+        "name": "label",
+        "type": "string",
+        "required": true,
+        "description": "Secondary category label from get_metric_collector_plugin (e.g"
+      },
+      {
+        "name": "remote_collecting_host",
+        "type": "object",
+        "required": false,
+        "description": "Optional remote collecting host config when plugin supports remote collection",
+        "nullable": true
+      },
+      {
+        "name": "metric_relabel_configs",
+        "type": "array",
+        "required": false,
+        "description": "Optional Prometheus metric_relabel_configs rules",
+        "items": "object"
+      }
+    ],
+    "config_action": "manage_collection_v2",
+    "endpoint": {
+      "method": "POST",
+      "path": "/mcp/create_metric_collector/",
+      "query_params": [],
+      "auth": {
+        "appVerifiedRequired": false,
+        "userVerifiedRequired": true,
+        "resourcePermissionRequired": true
+      }
+    }
+  },
+  {
+    "module": "collector",
+    "category": "metric_collection",
+    "name": "update_metric_collector",
+    "short": "更新指标采集配置",
+    "capabilities": [
+      "mutation"
+    ],
+    "prerequisites": [
+      "get_metric_collector"
+    ],
+    "params": [
+      {
+        "name": "bk_biz_id",
+        "type": "string",
+        "required": true,
+        "description": "Business ID"
+      },
+      {
+        "name": "id",
+        "type": "integer",
+        "required": true,
+        "description": "Existing collection configuration ID from list_metric_collectors"
+      },
+      {
+        "name": "name",
+        "type": "string",
+        "required": true,
+        "description": "Collection configuration display name"
+      },
+      {
+        "name": "collect_type",
+        "type": "string",
+        "required": true,
+        "description": "Existing collection type (cannot be changed)",
+        "enum": [
+          "Exporter",
+          "Script",
+          "JMX",
+          "DataDog",
+          "Pushgateway",
+          "Built-In",
+          "Process",
+          "SNMP",
+          "K8S"
+        ]
+      },
+      {
+        "name": "plugin_id",
+        "type": "string",
+        "required": true,
+        "description": "Existing plugin ID (cannot be changed)"
+      },
+      {
+        "name": "target_object_type",
+        "type": "string",
+        "required": true,
+        "description": "Target object type",
+        "enum": [
+          "HOST",
+          "SERVICE",
+          "CLUSTER"
+        ]
+      },
+      {
+        "name": "target_node_type",
+        "type": "string",
+        "required": true,
+        "description": "Target selector node type",
+        "enum": [
+          "TOPO",
+          "INSTANCE",
+          "SERVICE_TEMPLATE",
+          "SET_TEMPLATE",
+          "CLUSTER",
+          "DYNAMIC_GROUP"
+        ]
+      },
+      {
+        "name": "target_nodes",
+        "type": "array",
+        "required": true,
+        "description": "Target nodes list (must be [] for Tencent Cloud ConfigMap collection",
+        "items": "object"
+      },
+      {
+        "name": "params",
+        "type": "object",
+        "required": true,
+        "description": "Full collector and plugin params object"
+      },
+      {
+        "name": "label",
+        "type": "string",
+        "required": true,
+        "description": "Secondary category label"
+      },
+      {
+        "name": "operation",
+        "type": "string",
+        "required": false,
+        "description": "Operation type (EDIT for config edit, ADD_DEL for target add/remove)",
+        "enum": [
+          "EDIT",
+          "ADD_DEL"
+        ]
+      },
+      {
+        "name": "deployment_id",
+        "type": "integer",
+        "required": false,
+        "description": "Optional current deployment_id for concurrency/version reference"
+      },
+      {
+        "name": "remote_collecting_host",
+        "type": "object",
+        "required": false,
+        "description": "Optional remote collecting host config",
+        "nullable": true
+      },
+      {
+        "name": "metric_relabel_configs",
+        "type": "array",
+        "required": false,
+        "description": "Optional Prometheus metric_relabel_configs rules",
+        "items": "object"
+      }
+    ],
+    "config_action": "manage_collection_v2",
+    "endpoint": {
+      "method": "POST",
+      "path": "/mcp/update_metric_collector/",
+      "query_params": [],
+      "auth": {
+        "appVerifiedRequired": false,
+        "userVerifiedRequired": true,
+        "resourcePermissionRequired": true
+      }
+    }
+  },
+  {
+    "module": "collector",
+    "category": "metric_collection",
+    "name": "toggle_metric_collector",
+    "short": "启停指标采集配置",
+    "capabilities": [
+      "mutation"
+    ],
+    "prerequisites": [
+      "list_metric_collectors"
+    ],
+    "params": [
+      {
+        "name": "bk_biz_id",
+        "type": "string",
+        "required": true,
+        "description": "Business ID"
+      },
+      {
+        "name": "id",
+        "type": "integer",
+        "required": true,
+        "description": "Collection configuration ID"
+      },
+      {
+        "name": "action",
+        "type": "string",
+        "required": true,
+        "description": "Action to perform (\"enable\" or \"disable\")",
+        "enum": [
+          "enable",
+          "disable"
+        ]
+      }
+    ],
+    "config_action": "manage_collection_v2",
+    "endpoint": {
+      "method": "POST",
+      "path": "/mcp/toggle_metric_collector/",
+      "query_params": [],
+      "auth": {
+        "appVerifiedRequired": false,
+        "userVerifiedRequired": true,
+        "resourcePermissionRequired": true
+      }
+    }
+  },
+  {
+    "module": "collector",
+    "category": "metric_collection",
+    "name": "retry_metric_collector",
+    "short": "重试指标采集失败实例",
+    "capabilities": [
+      "mutation"
+    ],
+    "prerequisites": [
+      "get_metric_collector_status"
+    ],
+    "params": [
+      {
+        "name": "bk_biz_id",
+        "type": "string",
+        "required": true,
+        "description": "Business ID"
+      },
+      {
+        "name": "id",
+        "type": "integer",
+        "required": true,
+        "description": "Collection configuration ID"
+      },
+      {
+        "name": "instance_id",
+        "type": "string",
+        "required": false,
+        "description": "Optional failed instance ID from get_metric_collector_status"
+      }
+    ],
+    "config_action": "manage_collection_v2",
+    "endpoint": {
+      "method": "POST",
+      "path": "/mcp/retry_metric_collector/",
+      "query_params": [],
+      "auth": {
+        "appVerifiedRequired": false,
+        "userVerifiedRequired": true,
+        "resourcePermissionRequired": true
+      }
+    }
+  },
+  {
+    "module": "collector",
+    "category": "metric_collection",
+    "name": "clone_metric_collector",
+    "short": "克隆指标采集配置",
+    "capabilities": [
+      "mutation"
+    ],
+    "prerequisites": [
+      "get_metric_collector"
+    ],
+    "params": [
+      {
+        "name": "bk_biz_id",
+        "type": "string",
+        "required": true,
+        "description": "Business ID"
+      },
+      {
+        "name": "id",
+        "type": "integer",
+        "required": true,
+        "description": "Source collection configuration ID to clone"
+      }
+    ],
+    "config_action": "manage_collection_v2",
+    "endpoint": {
+      "method": "POST",
+      "path": "/mcp/clone_metric_collector/",
+      "query_params": [],
+      "auth": {
+        "appVerifiedRequired": false,
+        "userVerifiedRequired": true,
+        "resourcePermissionRequired": true
+      }
+    }
+  },
+  {
+    "module": "collector",
+    "category": "metric_collection",
+    "name": "delete_metric_collector",
+    "short": "删除指标采集配置",
+    "capabilities": [
+      "mutation"
+    ],
+    "prerequisites": [
+      "get_metric_collector"
+    ],
+    "params": [
+      {
+        "name": "bk_biz_id",
+        "type": "string",
+        "required": true,
+        "description": "Business ID"
+      },
+      {
+        "name": "id",
+        "type": "integer",
+        "required": true,
+        "description": "Collection configuration ID to delete"
+      }
+    ],
+    "config_action": "manage_collection_v2",
+    "endpoint": {
+      "method": "POST",
+      "path": "/mcp/delete_metric_collector/",
+      "query_params": [],
+      "auth": {
+        "appVerifiedRequired": false,
+        "userVerifiedRequired": true,
+        "resourcePermissionRequired": true
+      }
+    }
+  }
+]

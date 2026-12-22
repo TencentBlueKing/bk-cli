@@ -43,6 +43,7 @@ func newToolsSpec(byName map[string]tool) systemcmd.SystemSpec {
 func newSearchToolsCmd(deps systemcmd.BuildDeps) *cobra.Command {
 	var biz, category, capability string
 	var availableOnly bool
+	var page int
 	cmd := &cobra.Command{
 		Use:   "search",
 		Short: "Search Monitor API tools for one business",
@@ -57,7 +58,16 @@ It is neither denial nor grant. Use monitor permission check after choosing the 
 			if err := monitorapi.RequireBiz(biz); err != nil {
 				return err
 			}
-			body := map[string]any{"bk_biz_id": biz, "available_only": availableOnly, "page_size": 100}
+			body := map[string]any{
+				"bk_biz_id":      biz,
+				"available_only": availableOnly,
+				"page_size":      100,
+				"page":           page,
+				"for_cli":        true,
+			}
+			if page < 1 {
+				return monitorapi.InputError("invalid_page", "--page 必须大于 0。")
+			}
 			if category != "" {
 				body["category"] = categoryFor(category)
 			}
@@ -69,17 +79,24 @@ It is neither denial nor grant. Use monitor permission check after choosing the 
 				return printReply(cmd, reply, err)
 			}
 			data := monitorapi.Map(reply.Data)
+			if data == nil || monitorapi.List(data["tools"]) == nil {
+				return monitorapi.InputError("invalid_catalog", "服务端未返回有效工具目录。")
+			}
+			reviewed := []any{}
 			for _, item := range monitorapi.List(data["tools"]) {
 				card := monitorapi.Map(item)
 				if command := commandForTool(card); command != "" {
 					card["command"] = command
+					reviewed = append(reviewed, card)
 				}
 			}
+			data["tools"] = reviewed
 			return writeMonitorEnvelope(cmd, reply.Envelope(data))
 		}),
 	}
 	addProfileFlags(cmd)
 	cmd.Flags().StringVar(&biz, "bk_biz_id", "", "Business ID")
+	cmd.Flags().IntVar(&page, "page", 1, "Catalog page, starting at 1 (100 entries per page)")
 	cmd.Flags().StringVar(&category, "category", "", "CLI module or API category, such as log or alert")
 	cmd.Flags().StringVar(
 		&capability,
@@ -104,13 +121,30 @@ func newSchemaCmd(deps systemcmd.BuildDeps, byName map[string]tool) *cobra.Comma
 		Example: "  bk-cli monitor tools schema --tool search_logs",
 		Args:    cobra.NoArgs,
 		RunE: runMonitor(deps, func(cmd *cobra.Command, rt *monitorapi.Runtime) error {
-			if _, ok := byName[name]; !ok {
+			change, write := catalogData.ByChange[name]
+			if _, ok := byName[name]; !ok && !write {
 				return monitorapi.InputError(
 					"invalid_tool",
-					"未知的只读工具；先运行 bk-cli monitor tools search --bk_biz_id <bk_biz_id>。",
+					"未知的监控工具；先运行 bk-cli monitor tools search --bk_biz_id <bk_biz_id>。",
 				)
 			}
-			reply, err := monitorapi.Call(rt, "lookup_tool_schema", map[string]any{"tool_name": name})
+			request := map[string]any{"tool_name": name}
+			if write {
+				request["for_config"] = true
+			}
+			reply, err := monitorapi.Call(rt, "lookup_tool_schema", request)
+			if err == nil && !reply.IsDryRun() && write {
+				contract := monitorapi.Map(reply.Data)
+				permission := monitorapi.Map(contract["permission"])
+				if contract["tool_name"] != name || permission["mode"] != "management" ||
+					permission["action_id"] != change.ConfigAction ||
+					monitorapi.Map(contract["execution"])["requires_confirmation"] != true {
+					return monitorapi.InputError("config_contract_changed", "服务端未返回匹配的配置契约。")
+				}
+				contract["command"] = commandName(name)
+				contract["confirmation_flag"] = "--confirm"
+				contract["gateway_resource"] = name
+			}
 			return printReply(cmd, reply, err)
 		}),
 	}
@@ -121,6 +155,33 @@ func newSchemaCmd(deps systemcmd.BuildDeps, byName map[string]tool) *cobra.Comma
 
 // check runs the Unified Tool Search decision chain without executing the data tool.
 func check(rt *monitorapi.Runtime, biz, name string, values map[string]any) (map[string]any, error) {
+	if item, ok := catalogData.ByChange[name]; ok {
+		if rt.DryRun {
+			return nil, monitorapi.InputError("dry_run_not_supported", "权限检查需要服务端判定。")
+		}
+		params := map[string]any{
+			"tool_name":           name,
+			"bk_biz_id":           biz,
+			"for_config":          true,
+			"include_apply_guide": true,
+		}
+		decision, step, err := permissionDecision(rt, name, params, nil, nil)
+		if err != nil {
+			return nil, err
+		}
+		if decision != nil {
+			return nil, preservePermissionTarget(decision, rt.ContextName, name, biz, nil)
+		}
+		return map[string]any{
+			"decision":      "ready",
+			"tool":          name,
+			"bk_biz_id":     biz,
+			"config_action": item.ConfigAction,
+			"steps":         []any{step},
+			"next":          commandName(name) + " --help",
+			"meaning":       "管理权限预检通过。写入时仍需确认并校验资源归属。",
+		}, nil
+	}
 	var steps []map[string]any
 	catalog, err := monitorapi.Call(
 		rt,
@@ -204,11 +265,28 @@ func permissionDecision(
 	name string,
 	body, context, permission map[string]any,
 ) (*monitorapi.Decision, map[string]any, error) {
+	config := body["for_config"] == true
+	var target monitorapi.ConfigScope
+	if config {
+		biz, _ := body["bk_biz_id"].(string)
+		target = monitorapi.ConfigScope{
+			Tool:     name,
+			Action:   catalogData.ByChange[name].ConfigAction,
+			Business: biz,
+		}
+		if target.Action == "" || biz == "" {
+			return nil, nil, invalidPermissionResponse("")
+		}
+	}
 	reply, err := monitorapi.Call(rt, "lookup_permissions", body)
 	if err != nil {
 		judgment, ok := monitorapi.IsJudgment(err)
 		if !ok {
 			return nil, nil, err
+		}
+		// Only a denial for this exact write can produce an IAM application.
+		if config && judgment.Code == "permission_missing" && judgment.DeniedScope != target {
+			return nil, nil, invalidPermissionResponse(judgment.RequestID)
 		}
 		return judgment, map[string]any{
 			"step":             "permission",
@@ -218,20 +296,21 @@ func permissionDecision(
 		}, nil
 	}
 	data := monitorapi.Map(reply.Data)
-	var state map[string]any
-	matches := 0
-	for _, item := range monitorapi.List(data["scopes"]) {
-		if scope := monitorapi.Map(item); scope["tool_name"] == name {
-			state = scope
-			matches++
-		}
+	scopes := monitorapi.List(data["scopes"])
+	if len(scopes) != 1 || monitorapi.Map(scopes[0])["tool_name"] != name {
+		return nil, nil, invalidPermissionResponse(reply.RequestID)
+	}
+	state := monitorapi.Map(scopes[0])
+	if config && (data["config_action"] != target.Action || monitorapi.ManagementScope(state) != target ||
+		(state["state"] != "granted" && state["state"] != "missing")) {
+		return nil, nil, invalidPermissionResponse(reply.RequestID)
 	}
 	_, hasState := state["state"]
 	state = normalizeLegacyPermissionState(state, permission, body["bk_biz_id"])
 	missing := monitorapi.List(data["missing_permissions"])
 	authorized, hasAuthorization := data["authorized"].(bool)
 	granted := state["state"] == "granted" || state["state"] == "exempt"
-	if matches != 1 || len(monitorapi.List(data["scopes"])) != 1 || state["state"] == nil ||
+	if state["state"] == nil ||
 		!hasAuthorization || authorized != granted ||
 		(authorized && len(missing) > 0) ||
 		(state["authorized"] != nil && state["authorized"] != authorized) {
@@ -359,7 +438,12 @@ func categoryFor(value string) string {
 
 func commandForTool(card map[string]any) string {
 	name, _ := card["name"].(string)
-	if card["risk"] != "query" || card["requires_confirmation"] != false {
+	if change, ok := catalogData.ByChange[name]; ok {
+		if card["risk"] != "mutation" || card["requires_confirmation"] != true ||
+			card["config_action"] != change.ConfigAction {
+			return ""
+		}
+	} else if card["risk"] != "query" || card["requires_confirmation"] != false {
 		return ""
 	}
 	return commandName(name)

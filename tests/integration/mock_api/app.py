@@ -136,7 +136,7 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
     @app.before_request
     def verify_personal_auth():
         # Exercise the shared auth path without echoing credentials into reports.
-        if active_scenario() == "PERSONAL-TOKEN":
+        if active_scenario() in {"PERSONAL-TOKEN", "MONITOR-019"}:
             if (
                 request.headers.get("Authorization") != "Bearer integration-personal"
                 or request.headers.get("X-Bkapi-Authorization")
@@ -336,6 +336,23 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
         if gateway == "bk-monitor" and active_scenario() == "MONITOR-012":
             if stage != "testing" or request.headers.get("X-Example") != "preflight":
                 return jsonify({"result": False, "message": "preflight request options missing"}), 403
+
+        if gateway == "bk-monitor" and active_scenario() == "MONITOR-019":
+            payload = request_body() or {}
+            if (
+                request.method != "POST"
+                or not tail.startswith("mcp/")
+                or tail == "mcp/execute_tool/"
+                or payload.get("confirm") is not True
+                or str(payload.get("bk_biz_id")) != "2"
+            ):
+                return jsonify({"result": False, "message": "unconfirmed configuration request"}), 400
+            if request.headers.get("X-Mock-Response") == "truncated":
+                response = Response('{"result":', mimetype="application/json")
+                response.headers["X-Bkapi-Request-Id"] = "sample-request"
+                response.content_length = 100
+                return response
+            return jsonify({"result": True, "data": {"path": request.path}})
 
         if gateway == "bk-monitor" and tail == "mcp/lookup_tool/":
             payload = request_body() or {}

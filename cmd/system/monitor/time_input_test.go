@@ -58,6 +58,24 @@ var _ = Describe("explicit monitor time inputs", func() {
 		Entry("Chinese yesterday clock", "昨天 14:00:00"),
 	)
 
+	It("preserves subsecond history boundaries for both profiling queries", func() {
+		for _, name := range []string{"search_active_profiling_executions", "search_active_profiling_host_executions"} {
+			cmd := toolCommand(name, true)
+			setFlags(cmd, "bk_biz_id", "2", "start_time", "1800000000123ms", "end_time", "1800000000456")
+			args := dryRunArgs(cmd)
+			Expect(args["start_time"]).To(BeNumerically("==", 1800000000123))
+			Expect(args["end_time"]).To(BeNumerically("==", 1800000000456))
+		}
+	})
+
+	It("rejects fractional profiling boundaries the server would reinterpret as seconds", func() {
+		cmd := toolCommand("search_active_profiling_executions", true)
+		setFlags(cmd, "bk_biz_id", "2", "start_time", "999999999999ms", "end_time", "1000000000000")
+		_, err := runProfileCommand(cmd)
+		Expect(err).To(HaveOccurred())
+		Expect(err.(*output.CLIError).Code).To(Equal("invalid_time_precision"))
+	})
+
 	It("uses the specified zone for local times, but not for offset times or epochs", func() {
 		local, err := parseTimeValue("2026-10-13 14:00:00", "s", time.UTC, reference)
 		Expect(err).NotTo(HaveOccurred())

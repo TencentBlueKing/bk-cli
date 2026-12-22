@@ -101,6 +101,38 @@ var _ = Describe("heterogeneous profiles v2", func() {
 		Expect(os.WriteFile(file, []byte(testProfilesV2), 0o600)).To(Succeed())
 	})
 
+	DescribeTable("validates recording rule preview presets", func(value string, expected any) {
+		const preset = `version: 2
+sources:
+  local: {context: default, bk_biz_id: "2"}
+profiles:
+  sample:
+    components:
+      api:
+        bindings:
+          rules:
+            module: recording
+            source: local
+            tools:
+              preview_recording_rule:
+                config: `
+		Expect(os.WriteFile(file, []byte(preset+value), 0o600)).To(Succeed())
+		if expected == nil {
+			_, _, err := loadProfiles(file)
+			Expect(err).To(MatchError(ContainSubstring("invalid_profile_args")))
+			return
+		}
+		Expect(systemtest.SetupTestContext("https://api.example.com")).To(Succeed())
+		cmd := newToolCmd(toolsByName["preview_recording_rule"], v2Deps(true))
+		setFlags(cmd, "profile", "sample", "profile_file", file, "component", "api", "binding", "rules")
+		Expect(dryRunArgs(cmd)["config"]).To(Equal(expected))
+	},
+		Entry("group object", "{name: demo}", map[string]any{"name": "demo"}),
+		Entry("YAML string", `"name: demo"`, "name: demo"),
+		Entry("array", "[]", nil),
+		Entry("number", "1", nil),
+	)
+
 	It("shows environment/components/bindings without credentials or a selected route", func() {
 		cmd := newProfileListCmd()
 		setFlags(cmd, "profile_file", file)

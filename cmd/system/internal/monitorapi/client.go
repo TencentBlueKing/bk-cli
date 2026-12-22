@@ -21,6 +21,7 @@
 package monitorapi
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"maps"
@@ -99,12 +100,13 @@ var judgments = map[string]bool{
 	"permission_missing": true, "permission_denied": true, "resource_blocked": true, "retry_later": true,
 }
 
-// Endpoint is the reviewed HTTP operation for one read-only command.
+// Endpoint describes one reviewed HTTP operation.
 type Endpoint struct {
-	Method      string            `json:"method"`
-	Path        string            `json:"path"`
-	QueryParams []string          `json:"query_params"`
-	Auth        syslib.AuthConfig `json:"auth"`
+	configuration bool
+	Method        string            `json:"method"`
+	Path          string            `json:"path"`
+	QueryParams   []string          `json:"query_params"`
+	Auth          syslib.AuthConfig `json:"auth"`
 }
 
 var endpoints = map[string]Endpoint{}
@@ -139,14 +141,15 @@ func (r *Reply) IsDryRun() bool { return r != nil && r.dryRun != nil }
 
 // Decision is a stable, user-facing translation of a local or server judgment.
 type Decision struct {
-	Code      string
-	Message   string
-	ExitCode  int
-	RequestID string
-	Next      []string
-	AnyOf     []map[string]string
-	AllOf     []map[string]string
-	Steps     []map[string]any
+	Code        string
+	Message     string
+	ExitCode    int
+	RequestID   string
+	Next        []string
+	AnyOf       []map[string]string
+	AllOf       []map[string]string
+	DeniedScope ConfigScope
+	Steps       []map[string]any
 }
 
 func (d *Decision) Error() string { return d.Code + ": " + d.Message }
@@ -188,6 +191,10 @@ func Call(rt *Runtime, name string, body map[string]any) (*Reply, error) {
 	}
 }
 
+func responseRequestID(headers map[string]string) string {
+	return cmp.Or(headers[requestIDHeader], headers["X-Request-Id"])
+}
+
 func request(rt *Runtime, endpoint Endpoint, args map[string]any) (*Reply, error) {
 	query, body := map[string]any{}, map[string]any{}
 	var repeatedKeys []string
@@ -206,7 +213,12 @@ func request(rt *Runtime, endpoint Endpoint, args map[string]any) (*Reply, error
 	spec := syslib.RequestSpec{
 		GatewayName: gatewayName, Method: endpoint.Method,
 		Path: endpoint.Path, Stage: rt.Stage, Headers: rt.Headers, AuthConfig: &endpoint.Auth,
-		RepeatedQueryKeys: repeatedKeys,
+		RepeatedQueryKeys: repeatedKeys, NoRedirect: endpoint.configuration,
+	}
+	if endpoint.configuration {
+		spec.HandleTransportError = func(headers map[string]string, _ error) error {
+			return unknownChange(responseRequestID(headers))
+		}
 	}
 	var err error
 	if len(query) > 0 {
@@ -232,8 +244,13 @@ func request(rt *Runtime, endpoint Endpoint, args map[string]any) (*Reply, error
 	if env.DryRun {
 		return &Reply{dryRun: env}, nil
 	}
-	rid := env.Headers[requestIDHeader]
+	rid := responseRequestID(env.Headers)
 	wrapped, _ := env.Data.(map[string]any)
+	if endpoint.configuration {
+		if err := checkChangeResult(env, wrapped, rid); err != nil {
+			return nil, err
+		}
+	}
 	if !env.OK || wrapped == nil || wrapped["result"] != true {
 		return nil, classify(env.Status, wrapped, rid)
 	}
@@ -356,6 +373,13 @@ func StateDecision(state map[string]any) *Decision {
 			ExitCode: output.ExitCodeUserError,
 		}
 	case "missing":
+		if state["mode"] == "management" {
+			return &Decision{
+				Code: "permission_missing", Message: "缺少目标业务的配置管理权限。",
+				ExitCode: output.ExitCodeUserError,
+				AllOf:    permissionTargets(map[string]any{"fallback_permission": state}),
+			}
+		}
 		return &Decision{
 			Code:     "permission_missing",
 			Message:  "服务端明确判定无权：下列权限满足其一即可。CLI 不会自动申请。",
@@ -540,6 +564,10 @@ func classifyPermissionState(body map[string]any, rid string) *Decision {
 		if container != nil && container["state"] != nil {
 			if decision := StateDecision(container); decision != nil {
 				decision.RequestID = rid
+				if decision.Code == "permission_missing" &&
+					(container["authorized"] == nil || container["authorized"] == false) {
+					decision.DeniedScope = ManagementScope(container)
+				}
 				return decision
 			}
 		}

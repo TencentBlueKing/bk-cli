@@ -1,6 +1,6 @@
 {
   "source": "bk-monitor reviewed read-only HTTP APIs and diagnostic metadata",
-  "catalog_version": "7891fc8fb223",
+  "catalog_version": "59fedaa6a873",
   "tools": [
     {
       "module": "metric",
@@ -4841,6 +4841,1988 @@
           "resourcePermissionRequired": true
         }
       }
+    },
+    {
+      "module": "apm",
+      "category": "apm",
+      "name": "llm_mcp_search_traces",
+      "short": "查询 LLM 会话",
+      "capabilities": [
+        "query"
+      ],
+      "prerequisites": [
+        "list_apm_services"
+      ],
+      "params": [
+        {
+          "name": "bk_biz_id",
+          "type": "string",
+          "required": true,
+          "description": "Business ID"
+        },
+        {
+          "name": "app_name",
+          "type": "string",
+          "required": true,
+          "description": "APM application name"
+        },
+        {
+          "name": "service_name",
+          "type": "string",
+          "required": true,
+          "description": "LLM service name"
+        },
+        {
+          "name": "start_time",
+          "type": "integer",
+          "required": true,
+          "description": "Start timestamp in seconds (Unix)",
+          "time_unit": "s"
+        },
+        {
+          "name": "end_time",
+          "type": "integer",
+          "required": true,
+          "description": "End timestamp in seconds (Unix), not earlier than start_time",
+          "time_unit": "s"
+        },
+        {
+          "name": "group_field",
+          "type": "string",
+          "required": false,
+          "description": "Grouping field",
+          "enum": [
+            "trace_id",
+            "attributes.gen_ai.conversation.id"
+          ]
+        },
+        {
+          "name": "keyword",
+          "type": "string",
+          "required": false,
+          "description": "Trace search keyword"
+        },
+        {
+          "name": "offset",
+          "type": "integer",
+          "required": false,
+          "description": "Pagination offset"
+        },
+        {
+          "name": "limit",
+          "type": "integer",
+          "required": false,
+          "description": "Number of groups per page, 1-100"
+        }
+      ],
+      "permission": {
+        "mode": "mcp_then_native",
+        "mcp": {
+          "system_id": "bk_monitorv3",
+          "action_id": "using_apm_mcp",
+          "resource_type": "space"
+        },
+        "native": {
+          "system_id": "bk_monitorv3",
+          "action_id": "view_apm_application_v2",
+          "resource_type": "apm_application",
+          "resource_arg": "app_name"
+        }
+      },
+      "endpoint": {
+        "method": "POST",
+        "path": "/mcp/llm_search_traces/",
+        "query_params": [],
+        "auth": {
+          "userVerifiedRequired": true,
+          "appVerifiedRequired": false,
+          "resourcePermissionRequired": true
+        }
+      }
+    },
+    {
+      "module": "apm",
+      "category": "apm",
+      "name": "llm_mcp_search_flows",
+      "short": "获取 LLM 执行线",
+      "capabilities": [
+        "detail"
+      ],
+      "prerequisites": [
+        "llm_mcp_search_traces"
+      ],
+      "params": [
+        {
+          "name": "bk_biz_id",
+          "type": "string",
+          "required": true,
+          "description": "Business ID"
+        },
+        {
+          "name": "app_name",
+          "type": "string",
+          "required": true,
+          "description": "APM application name"
+        },
+        {
+          "name": "group_field",
+          "type": "string",
+          "required": true,
+          "description": "\"trace_id\" returns one trace with its execution flow",
+          "enum": [
+            "trace_id",
+            "attributes.gen_ai.conversation.id"
+          ]
+        },
+        {
+          "name": "group_id",
+          "type": "string",
+          "required": true,
+          "description": "Exact trace ID or conversation ID, taken from llm_mcp_search_traces"
+        },
+        {
+          "name": "include_input_output",
+          "type": "boolean",
+          "required": false,
+          "description": "Whether to include input/output text"
+        },
+        {
+          "name": "input_output_preview",
+          "type": "boolean",
+          "required": false,
+          "description": "Only effective when include_input_output=true"
+        }
+      ],
+      "permission": {
+        "mode": "mcp_then_native",
+        "mcp": {
+          "system_id": "bk_monitorv3",
+          "action_id": "using_apm_mcp",
+          "resource_type": "space"
+        },
+        "native": {
+          "system_id": "bk_monitorv3",
+          "action_id": "view_apm_application_v2",
+          "resource_type": "apm_application",
+          "resource_arg": "app_name"
+        }
+      },
+      "endpoint": {
+        "method": "POST",
+        "path": "/mcp/llm_search_flows/",
+        "query_params": [],
+        "auth": {
+          "userVerifiedRequired": true,
+          "appVerifiedRequired": false,
+          "resourcePermissionRequired": true
+        }
+      }
+    },
+    {
+      "module": "apm",
+      "category": "apm",
+      "name": "llm_mcp_search_spans",
+      "short": "查询 LLM Span 详情",
+      "capabilities": [
+        "detail"
+      ],
+      "prerequisites": [
+        "llm_mcp_search_flows"
+      ],
+      "params": [
+        {
+          "name": "bk_biz_id",
+          "type": "string",
+          "required": true,
+          "description": "Business ID"
+        },
+        {
+          "name": "app_name",
+          "type": "string",
+          "required": true,
+          "description": "APM application name"
+        },
+        {
+          "name": "trace_id",
+          "type": "string",
+          "required": false,
+          "description": "Optional trace ID to filter spans"
+        },
+        {
+          "name": "span_ids",
+          "type": "array",
+          "required": false,
+          "description": "Optional list of span IDs to query in one request (at least one of trace_id or span_ids must be provided)",
+          "items": "string"
+        }
+      ],
+      "permission": {
+        "mode": "mcp_then_native",
+        "mcp": {
+          "system_id": "bk_monitorv3",
+          "action_id": "using_apm_mcp",
+          "resource_type": "space"
+        },
+        "native": {
+          "system_id": "bk_monitorv3",
+          "action_id": "view_apm_application_v2",
+          "resource_type": "apm_application",
+          "resource_arg": "app_name"
+        }
+      },
+      "endpoint": {
+        "method": "POST",
+        "path": "/mcp/llm_search_spans/",
+        "query_params": [],
+        "auth": {
+          "userVerifiedRequired": true,
+          "appVerifiedRequired": false,
+          "resourcePermissionRequired": true
+        }
+      }
+    },
+    {
+      "module": "apm",
+      "category": "apm",
+      "name": "llm_mcp_calculate_by_range",
+      "short": "分析 LLM 指标",
+      "capabilities": [
+        "analysis"
+      ],
+      "prerequisites": [
+        "list_apm_services"
+      ],
+      "params": [
+        {
+          "name": "bk_biz_id",
+          "type": "string",
+          "required": true,
+          "description": "Business ID"
+        },
+        {
+          "name": "app_name",
+          "type": "string",
+          "required": true,
+          "description": "APM application name"
+        },
+        {
+          "name": "service_name",
+          "type": "string",
+          "required": false,
+          "description": "Optional LLM service name from list_apm_services"
+        },
+        {
+          "name": "start_time",
+          "type": "integer",
+          "required": true,
+          "description": "Start timestamp in seconds (Unix)",
+          "time_unit": "s"
+        },
+        {
+          "name": "end_time",
+          "type": "integer",
+          "required": true,
+          "description": "End timestamp in seconds (Unix)",
+          "time_unit": "s"
+        },
+        {
+          "name": "cal_type",
+          "type": "string",
+          "required": true,
+          "description": "Metric type: token counts (input/output/total/cache/cache_read_input/cache_write_input), model_call_count (model calls…",
+          "enum": [
+            "input_tokens",
+            "output_tokens",
+            "total_tokens",
+            "cache_tokens",
+            "cache_read_input_tokens",
+            "cache_write_input_tokens",
+            "model_call_count",
+            "operation_count",
+            "duration",
+            "request_count"
+          ]
+        },
+        {
+          "name": "group_by",
+          "type": "array",
+          "required": false,
+          "description": "Standard GenAI group-by fields, e.g",
+          "items": "string"
+        },
+        {
+          "name": "time_shifts",
+          "type": "array",
+          "required": false,
+          "description": "Time shifts for comparison, e.g",
+          "items": "string"
+        },
+        {
+          "name": "baseline",
+          "type": "string",
+          "required": false,
+          "description": "Baseline time shift for growth rates"
+        },
+        {
+          "name": "interval",
+          "type": "integer",
+          "required": false,
+          "description": "Optional bucket interval in seconds (e.g"
+        }
+      ],
+      "permission": {
+        "mode": "mcp_then_native",
+        "mcp": {
+          "system_id": "bk_monitorv3",
+          "action_id": "using_apm_mcp",
+          "resource_type": "space"
+        },
+        "native": {
+          "system_id": "bk_monitorv3",
+          "action_id": "view_apm_application_v2",
+          "resource_type": "apm_application",
+          "resource_arg": "app_name"
+        }
+      },
+      "endpoint": {
+        "method": "POST",
+        "path": "/mcp/llm_calculate_by_range/",
+        "query_params": [],
+        "auth": {
+          "userVerifiedRequired": true,
+          "appVerifiedRequired": false,
+          "resourcePermissionRequired": true
+        }
+      }
+    },
+    {
+      "module": "apm",
+      "category": "apm",
+      "name": "get_active_profiling_config",
+      "short": "获取主动采集配置",
+      "capabilities": [
+        "discovery"
+      ],
+      "prerequisites": [],
+      "params": [
+        {
+          "name": "bk_biz_id",
+          "type": "string",
+          "required": true,
+          "description": "Business ID"
+        }
+      ],
+      "permission": {
+        "mode": "mcp_then_native",
+        "mcp": {
+          "system_id": "bk_monitorv3",
+          "action_id": "using_apm_mcp",
+          "resource_type": "space"
+        },
+        "native": {
+          "system_id": "bk_monitorv3",
+          "action_id": "view_business_v2",
+          "resource_type": "space",
+          "resource_arg": "bk_biz_id"
+        }
+      },
+      "endpoint": {
+        "method": "POST",
+        "path": "/mcp/get_active_profiling_config/",
+        "query_params": [],
+        "auth": {
+          "userVerifiedRequired": true,
+          "appVerifiedRequired": false,
+          "resourcePermissionRequired": true
+        }
+      }
+    },
+    {
+      "module": "apm",
+      "category": "apm",
+      "name": "list_active_profiling_plans",
+      "short": "列出主动采集计划",
+      "capabilities": [
+        "discovery"
+      ],
+      "prerequisites": [],
+      "params": [
+        {
+          "name": "bk_biz_id",
+          "type": "string",
+          "required": true,
+          "description": "Business ID"
+        },
+        {
+          "name": "page",
+          "type": "integer",
+          "required": false,
+          "description": "Page number, starting from 1"
+        },
+        {
+          "name": "page_size",
+          "type": "integer",
+          "required": false,
+          "description": "Page size, max 100"
+        }
+      ],
+      "permission": {
+        "mode": "mcp_then_native",
+        "mcp": {
+          "system_id": "bk_monitorv3",
+          "action_id": "using_apm_mcp",
+          "resource_type": "space"
+        },
+        "native": {
+          "system_id": "bk_monitorv3",
+          "action_id": "view_business_v2",
+          "resource_type": "space",
+          "resource_arg": "bk_biz_id"
+        }
+      },
+      "endpoint": {
+        "method": "POST",
+        "path": "/mcp/list_active_profiling_plans/",
+        "query_params": [],
+        "auth": {
+          "userVerifiedRequired": true,
+          "appVerifiedRequired": false,
+          "resourcePermissionRequired": true
+        }
+      }
+    },
+    {
+      "module": "apm",
+      "category": "apm",
+      "name": "search_active_profiling_executions",
+      "short": "查询主动采集任务历史",
+      "capabilities": [
+        "query"
+      ],
+      "prerequisites": [],
+      "params": [
+        {
+          "name": "bk_biz_id",
+          "type": "string",
+          "required": true,
+          "description": "Business ID"
+        },
+        {
+          "name": "start_time",
+          "type": "integer",
+          "required": true,
+          "description": "Range start on the scheduled time, Unix timestamp in seconds or milliseconds",
+          "time_unit": "s_or_ms"
+        },
+        {
+          "name": "end_time",
+          "type": "integer",
+          "required": true,
+          "description": "Range end on the scheduled time, Unix timestamp in seconds or milliseconds",
+          "time_unit": "s_or_ms"
+        },
+        {
+          "name": "filters",
+          "type": "object",
+          "required": false,
+          "description": "Optional filters, all combined with AND"
+        },
+        {
+          "name": "offset",
+          "type": "integer",
+          "required": false,
+          "description": "Row offset for paging"
+        },
+        {
+          "name": "limit",
+          "type": "integer",
+          "required": false,
+          "description": "Rows per page, max 100"
+        }
+      ],
+      "permission": {
+        "mode": "mcp_then_native",
+        "mcp": {
+          "system_id": "bk_monitorv3",
+          "action_id": "using_apm_mcp",
+          "resource_type": "space"
+        },
+        "native": {
+          "system_id": "bk_monitorv3",
+          "action_id": "view_business_v2",
+          "resource_type": "space",
+          "resource_arg": "bk_biz_id"
+        }
+      },
+      "endpoint": {
+        "method": "POST",
+        "path": "/mcp/search_active_profiling_executions/",
+        "query_params": [],
+        "auth": {
+          "userVerifiedRequired": true,
+          "appVerifiedRequired": false,
+          "resourcePermissionRequired": true
+        }
+      }
+    },
+    {
+      "module": "apm",
+      "category": "apm",
+      "name": "search_active_profiling_host_executions",
+      "short": "查询主动采集已采数据",
+      "capabilities": [
+        "query"
+      ],
+      "prerequisites": [],
+      "params": [
+        {
+          "name": "bk_biz_id",
+          "type": "string",
+          "required": true,
+          "description": "Business ID"
+        },
+        {
+          "name": "start_time",
+          "type": "integer",
+          "required": true,
+          "description": "Range start on the scheduled time, Unix timestamp in seconds or milliseconds",
+          "time_unit": "s_or_ms"
+        },
+        {
+          "name": "end_time",
+          "type": "integer",
+          "required": true,
+          "description": "Range end on the scheduled time, Unix timestamp in seconds or milliseconds",
+          "time_unit": "s_or_ms"
+        },
+        {
+          "name": "filters",
+          "type": "object",
+          "required": false,
+          "description": "Optional filters, all combined with AND"
+        },
+        {
+          "name": "offset",
+          "type": "integer",
+          "required": false,
+          "description": "Row offset for paging"
+        },
+        {
+          "name": "limit",
+          "type": "integer",
+          "required": false,
+          "description": "Rows per page, max 100"
+        }
+      ],
+      "permission": {
+        "mode": "mcp_then_native",
+        "mcp": {
+          "system_id": "bk_monitorv3",
+          "action_id": "using_apm_mcp",
+          "resource_type": "space"
+        },
+        "native": {
+          "system_id": "bk_monitorv3",
+          "action_id": "view_business_v2",
+          "resource_type": "space",
+          "resource_arg": "bk_biz_id"
+        }
+      },
+      "endpoint": {
+        "method": "POST",
+        "path": "/mcp/search_active_profiling_host_executions/",
+        "query_params": [],
+        "auth": {
+          "userVerifiedRequired": true,
+          "appVerifiedRequired": false,
+          "resourcePermissionRequired": true
+        }
+      }
+    },
+    {
+      "module": "apm",
+      "category": "apm",
+      "name": "get_active_profiling_execution",
+      "short": "获取主动采集执行详情",
+      "capabilities": [
+        "detail"
+      ],
+      "prerequisites": [
+        "search_active_profiling_executions"
+      ],
+      "params": [
+        {
+          "name": "bk_biz_id",
+          "type": "string",
+          "required": true,
+          "description": "Business ID"
+        },
+        {
+          "name": "schedule_type",
+          "type": "string",
+          "required": true,
+          "description": "Schedule type of the execution, copied from a preceding tool",
+          "enum": [
+            "immediate",
+            "once_at",
+            "cron"
+          ]
+        },
+        {
+          "name": "scheduled_at",
+          "type": "integer",
+          "required": true,
+          "description": "Execution key, the scheduled time in milliseconds copied verbatim from a preceding tool"
+        },
+        {
+          "name": "task_id",
+          "type": "integer",
+          "required": false,
+          "description": "Plan ID, required for once_at/cron executions and ignored for immediate ones"
+        }
+      ],
+      "permission": {
+        "mode": "mcp_then_native",
+        "mcp": {
+          "system_id": "bk_monitorv3",
+          "action_id": "using_apm_mcp",
+          "resource_type": "space"
+        },
+        "native": {
+          "system_id": "bk_monitorv3",
+          "action_id": "view_business_v2",
+          "resource_type": "space",
+          "resource_arg": "bk_biz_id"
+        }
+      },
+      "endpoint": {
+        "method": "POST",
+        "path": "/mcp/get_active_profiling_execution/",
+        "query_params": [],
+        "auth": {
+          "userVerifiedRequired": true,
+          "appVerifiedRequired": false,
+          "resourcePermissionRequired": true
+        }
+      }
+    },
+    {
+      "module": "apm",
+      "category": "apm",
+      "name": "query_active_profiling_result",
+      "short": "查询主动采集结果 TopN",
+      "capabilities": [
+        "query",
+        "analysis"
+      ],
+      "prerequisites": [
+        "search_active_profiling_host_executions",
+        "get_active_profiling_execution"
+      ],
+      "params": [
+        {
+          "name": "bk_biz_id",
+          "type": "string",
+          "required": true,
+          "description": "Business ID"
+        },
+        {
+          "name": "schedule_type",
+          "type": "string",
+          "required": true,
+          "description": "Schedule type of the execution, copied from a preceding tool",
+          "enum": [
+            "immediate",
+            "once_at",
+            "cron"
+          ]
+        },
+        {
+          "name": "scheduled_at",
+          "type": "integer",
+          "required": true,
+          "description": "Execution key, the scheduled time in milliseconds copied verbatim from a preceding tool"
+        },
+        {
+          "name": "task_id",
+          "type": "integer",
+          "required": false,
+          "description": "Plan ID, required for once_at/cron executions and ignored for immediate ones"
+        },
+        {
+          "name": "bk_host_id",
+          "type": "integer",
+          "required": false,
+          "description": "Host ID in the execution"
+        },
+        {
+          "name": "ip",
+          "type": "string",
+          "required": false,
+          "description": "Host IP in the execution"
+        },
+        {
+          "name": "data_type",
+          "type": "string",
+          "required": false,
+          "description": "Sample type such as cpu/nanoseconds or inuse_space/bytes"
+        },
+        {
+          "name": "pid",
+          "type": "integer",
+          "required": false,
+          "description": "Process PID from host.processes (or hosts[].processes of get_active_profiling_execution) to view one process only"
+        },
+        {
+          "name": "sort_by",
+          "type": "string",
+          "required": false,
+          "description": "Sort by self (time spent in the function itself) or total (including callees)",
+          "enum": [
+            "self",
+            "total"
+          ]
+        },
+        {
+          "name": "limit",
+          "type": "integer",
+          "required": false,
+          "description": "Number of top functions to return, max 500"
+        }
+      ],
+      "permission": {
+        "mode": "mcp_then_native",
+        "mcp": {
+          "system_id": "bk_monitorv3",
+          "action_id": "using_apm_mcp",
+          "resource_type": "space"
+        },
+        "native": {
+          "system_id": "bk_monitorv3",
+          "action_id": "view_business_v2",
+          "resource_type": "space",
+          "resource_arg": "bk_biz_id"
+        }
+      },
+      "endpoint": {
+        "method": "POST",
+        "path": "/mcp/query_active_profiling_result/",
+        "query_params": [],
+        "auth": {
+          "userVerifiedRequired": true,
+          "appVerifiedRequired": false,
+          "resourcePermissionRequired": true
+        }
+      }
+    },
+    {
+      "module": "dashboard",
+      "category": "dashboard",
+      "name": "get_dashboard_variable_value",
+      "short": "获取仪表盘变量可选值",
+      "capabilities": [
+        "query"
+      ],
+      "prerequisites": [
+        "get_dashboard_detail_by_uid"
+      ],
+      "params": [
+        {
+          "name": "bk_biz_id",
+          "type": "string",
+          "required": true,
+          "description": "Business ID"
+        },
+        {
+          "name": "type",
+          "type": "string",
+          "required": true,
+          "description": "Variable query type",
+          "enum": [
+            "dimension",
+            "host",
+            "module",
+            "set",
+            "service_instance",
+            "collect",
+            "prometheus",
+            "cluster",
+            "namespace",
+            "pod",
+            "container",
+            "node",
+            "service"
+          ]
+        },
+        {
+          "name": "scenario",
+          "type": "string",
+          "required": false,
+          "description": "Variable query scenario, defaults to os",
+          "enum": [
+            "os",
+            "kubernetes"
+          ]
+        },
+        {
+          "name": "params",
+          "type": "object",
+          "required": true,
+          "description": "Type-specific variable query parameters"
+        }
+      ],
+      "permission": {
+        "mode": "mcp_then_native",
+        "mcp": {
+          "system_id": "bk_monitorv3",
+          "action_id": "using_dashboard_mcp",
+          "resource_type": "space"
+        },
+        "native": {
+          "system_id": "bk_monitorv3",
+          "action_id": "view_dashboard_v2",
+          "resource_type": "space",
+          "resource_arg": "bk_biz_id"
+        }
+      },
+      "endpoint": {
+        "method": "POST",
+        "path": "/mcp/get_dashboard_variable_value/",
+        "query_params": [],
+        "auth": {
+          "userVerifiedRequired": true,
+          "appVerifiedRequired": false,
+          "resourcePermissionRequired": true
+        }
+      }
+    },
+    {
+      "module": "collect",
+      "category": "log_collection",
+      "name": "list_log_storage_clusters",
+      "short": "列出日志存储集群",
+      "capabilities": [
+        "discovery"
+      ],
+      "prerequisites": [],
+      "params": [
+        {
+          "name": "bk_biz_id",
+          "type": "string",
+          "required": true,
+          "description": "Business ID"
+        },
+        {
+          "name": "cluster_type",
+          "type": "string",
+          "required": false,
+          "description": "Storage engine filter",
+          "enum": [
+            "all",
+            "elasticsearch",
+            "doris"
+          ]
+        }
+      ],
+      "permission": {
+        "mode": "mcp_then_native",
+        "mcp": {
+          "system_id": "bk_monitorv3",
+          "action_id": "using_log_collection_mcp",
+          "resource_type": "space"
+        },
+        "native": {
+          "system_id": "bk_monitorv3",
+          "action_id": "view_business_v2",
+          "resource_type": "space",
+          "resource_arg": "bk_biz_id"
+        }
+      },
+      "endpoint": {
+        "method": "GET",
+        "path": "/mcp/list_log_storage_clusters/",
+        "query_params": [
+          "bk_biz_id",
+          "cluster_type"
+        ],
+        "auth": {
+          "userVerifiedRequired": true,
+          "appVerifiedRequired": false,
+          "resourcePermissionRequired": true
+        }
+      }
+    },
+    {
+      "module": "recording",
+      "category": "recording_rule",
+      "name": "preview_recording_rule",
+      "short": "预解析预计算规则",
+      "capabilities": [
+        "analysis"
+      ],
+      "prerequisites": [
+        "list_recording_rules"
+      ],
+      "params": [
+        {
+          "name": "bk_biz_id",
+          "type": "string",
+          "required": true,
+          "description": "Business ID"
+        },
+        {
+          "name": "space_uid",
+          "type": "string",
+          "required": false,
+          "description": "Optional space UID"
+        },
+        {
+          "name": "config",
+          "type": "object_or_string",
+          "required": true,
+          "description": "One AsCode group object or YAML string, without the outer groups field"
+        },
+        {
+          "name": "id",
+          "type": "integer",
+          "required": false,
+          "description": "Active rule ID from list_recording_rules in this business"
+        }
+      ],
+      "permission": {
+        "mode": "mcp",
+        "mcp": {
+          "system_id": "bk_monitorv3",
+          "action_id": "view_recording_rule_v2",
+          "resource_type": "space"
+        }
+      },
+      "endpoint": {
+        "method": "POST",
+        "path": "/mcp/preview_recording_rule/",
+        "query_params": [],
+        "auth": {
+          "userVerifiedRequired": true,
+          "appVerifiedRequired": false,
+          "resourcePermissionRequired": true
+        }
+      }
+    },
+    {
+      "module": "recording",
+      "category": "recording_rule",
+      "name": "get_recording_rule",
+      "short": "查询预计算规则",
+      "capabilities": [
+        "detail"
+      ],
+      "prerequisites": [
+        "list_recording_rules"
+      ],
+      "params": [
+        {
+          "name": "bk_biz_id",
+          "type": "string",
+          "required": true,
+          "description": "Business ID"
+        },
+        {
+          "name": "space_uid",
+          "type": "string",
+          "required": false,
+          "description": "Optional space UID"
+        },
+        {
+          "name": "id",
+          "type": "integer",
+          "required": true,
+          "description": "Active rule ID from list_recording_rules in this business"
+        },
+        {
+          "name": "with_status",
+          "type": "boolean",
+          "required": false,
+          "description": "Observe Flow status"
+        }
+      ],
+      "permission": {
+        "mode": "mcp",
+        "mcp": {
+          "system_id": "bk_monitorv3",
+          "action_id": "view_recording_rule_v2",
+          "resource_type": "space"
+        }
+      },
+      "endpoint": {
+        "method": "POST",
+        "path": "/mcp/get_recording_rule/",
+        "query_params": [],
+        "auth": {
+          "userVerifiedRequired": true,
+          "appVerifiedRequired": false,
+          "resourcePermissionRequired": true
+        }
+      }
+    },
+    {
+      "module": "recording",
+      "category": "recording_rule",
+      "name": "list_recording_rules",
+      "short": "列出预计算规则",
+      "capabilities": [
+        "discovery"
+      ],
+      "prerequisites": [],
+      "params": [
+        {
+          "name": "bk_biz_id",
+          "type": "string",
+          "required": true,
+          "description": "Business ID"
+        },
+        {
+          "name": "space_uid",
+          "type": "string",
+          "required": false,
+          "description": "Optional space UID"
+        },
+        {
+          "name": "name",
+          "type": "string",
+          "required": false,
+          "description": "Filter by part of the group name"
+        },
+        {
+          "name": "app",
+          "type": "string",
+          "required": false,
+          "description": "Filter by the owning AsCode app"
+        },
+        {
+          "name": "status",
+          "type": "string",
+          "required": false,
+          "description": "Filter by local rule status"
+        },
+        {
+          "name": "page",
+          "type": "integer",
+          "required": false,
+          "description": "Page number, starting at 1"
+        },
+        {
+          "name": "page_size",
+          "type": "integer",
+          "required": false,
+          "description": "Page size, up to 100"
+        }
+      ],
+      "permission": {
+        "mode": "mcp",
+        "mcp": {
+          "system_id": "bk_monitorv3",
+          "action_id": "view_recording_rule_v2",
+          "resource_type": "space"
+        }
+      },
+      "endpoint": {
+        "method": "POST",
+        "path": "/mcp/list_recording_rules/",
+        "query_params": [],
+        "auth": {
+          "userVerifiedRequired": true,
+          "appVerifiedRequired": false,
+          "resourcePermissionRequired": true
+        }
+      }
+    },
+    {
+      "module": "uptime",
+      "category": "uptime_check",
+      "name": "list_uptime_check_nodes",
+      "short": "列出拨测节点",
+      "capabilities": [
+        "discovery"
+      ],
+      "prerequisites": [],
+      "params": [
+        {
+          "name": "bk_biz_id",
+          "type": "string",
+          "required": true,
+          "description": "Business ID"
+        },
+        {
+          "name": "name",
+          "type": "string",
+          "required": false,
+          "description": "Filter by node name substring"
+        },
+        {
+          "name": "country",
+          "type": "string",
+          "required": false,
+          "description": "Filter by node country substring"
+        },
+        {
+          "name": "city",
+          "type": "string",
+          "required": false,
+          "description": "Filter by node city/province substring"
+        },
+        {
+          "name": "carrieroperator",
+          "type": "string",
+          "required": false,
+          "description": "Filter by ISP/carrieroperator substring"
+        },
+        {
+          "name": "is_common",
+          "type": "boolean",
+          "required": false,
+          "description": "Filter by whether the node is a public node"
+        },
+        {
+          "name": "include_runtime",
+          "type": "boolean",
+          "required": false,
+          "description": "Include runtime bkmonitorbeat status and version"
+        },
+        {
+          "name": "page",
+          "type": "integer",
+          "required": false,
+          "description": "Page number, starting at 1"
+        },
+        {
+          "name": "page_size",
+          "type": "integer",
+          "required": false,
+          "description": "Page size, up to 100"
+        }
+      ],
+      "permission": {
+        "mode": "mcp_then_native",
+        "mcp": {
+          "system_id": "bk_monitorv3",
+          "action_id": "using_uptime_check_mcp",
+          "resource_type": "space"
+        },
+        "native": {
+          "system_id": "bk_monitorv3",
+          "action_id": "view_synthetic_v2",
+          "resource_type": "space",
+          "resource_arg": "bk_biz_id"
+        }
+      },
+      "endpoint": {
+        "method": "GET",
+        "path": "/mcp/list_uptime_check_nodes/",
+        "query_params": [
+          "bk_biz_id",
+          "name",
+          "country",
+          "city",
+          "carrieroperator",
+          "is_common",
+          "include_runtime",
+          "page",
+          "page_size"
+        ],
+        "auth": {
+          "userVerifiedRequired": true,
+          "appVerifiedRequired": false,
+          "resourcePermissionRequired": true
+        }
+      }
+    },
+    {
+      "module": "uptime",
+      "category": "uptime_check",
+      "name": "list_uptime_check_tasks",
+      "short": "列出拨测任务",
+      "capabilities": [
+        "discovery"
+      ],
+      "prerequisites": [],
+      "params": [
+        {
+          "name": "bk_biz_id",
+          "type": "string",
+          "required": true,
+          "description": "Business ID"
+        },
+        {
+          "name": "name",
+          "type": "string",
+          "required": false,
+          "description": "Filter by task name substring"
+        },
+        {
+          "name": "protocol",
+          "type": "string",
+          "required": false,
+          "description": "Filter by protocol",
+          "enum": [
+            "HTTP",
+            "TCP",
+            "UDP",
+            "ICMP"
+          ]
+        },
+        {
+          "name": "status",
+          "type": "string",
+          "required": false,
+          "description": "Filter by task status",
+          "enum": [
+            "new_draft",
+            "running",
+            "stoped",
+            "starting",
+            "stoping",
+            "start_failed",
+            "stop_failed"
+          ]
+        },
+        {
+          "name": "node_id",
+          "type": "integer",
+          "required": false,
+          "description": "Filter by bound uptime check node ID"
+        },
+        {
+          "name": "group_id",
+          "type": "integer",
+          "required": false,
+          "description": "Filter by bound uptime check group ID"
+        },
+        {
+          "name": "ordering",
+          "type": "string",
+          "required": false,
+          "description": "Sort expression, defaults to -id"
+        },
+        {
+          "name": "with_target",
+          "type": "boolean",
+          "required": false,
+          "description": "Include summarized target endpoints"
+        },
+        {
+          "name": "with_config",
+          "type": "boolean",
+          "required": false,
+          "description": "Include redacted task configuration"
+        },
+        {
+          "name": "page",
+          "type": "integer",
+          "required": false,
+          "description": "Page number, starting at 1"
+        },
+        {
+          "name": "page_size",
+          "type": "integer",
+          "required": false,
+          "description": "Page size, up to 100"
+        }
+      ],
+      "permission": {
+        "mode": "mcp_then_native",
+        "mcp": {
+          "system_id": "bk_monitorv3",
+          "action_id": "using_uptime_check_mcp",
+          "resource_type": "space"
+        },
+        "native": {
+          "system_id": "bk_monitorv3",
+          "action_id": "view_synthetic_v2",
+          "resource_type": "space",
+          "resource_arg": "bk_biz_id"
+        }
+      },
+      "endpoint": {
+        "method": "POST",
+        "path": "/mcp/list_uptime_check_tasks/",
+        "query_params": [],
+        "auth": {
+          "userVerifiedRequired": true,
+          "appVerifiedRequired": false,
+          "resourcePermissionRequired": true
+        }
+      }
+    },
+    {
+      "module": "uptime",
+      "category": "uptime_check",
+      "name": "get_uptime_check_task",
+      "short": "获取拨测任务详情",
+      "capabilities": [
+        "detail"
+      ],
+      "prerequisites": [
+        "list_uptime_check_tasks"
+      ],
+      "params": [
+        {
+          "name": "bk_biz_id",
+          "type": "string",
+          "required": true,
+          "description": "Business ID"
+        },
+        {
+          "name": "task_id",
+          "type": "integer",
+          "required": true,
+          "description": "Uptime check task ID from list_uptime_check_tasks"
+        }
+      ],
+      "permission": {
+        "mode": "mcp_then_native",
+        "mcp": {
+          "system_id": "bk_monitorv3",
+          "action_id": "using_uptime_check_mcp",
+          "resource_type": "space"
+        },
+        "native": {
+          "system_id": "bk_monitorv3",
+          "action_id": "view_synthetic_v2",
+          "resource_type": "space",
+          "resource_arg": "bk_biz_id"
+        }
+      },
+      "endpoint": {
+        "method": "GET",
+        "path": "/mcp/get_uptime_check_task/",
+        "query_params": [
+          "bk_biz_id",
+          "task_id"
+        ],
+        "auth": {
+          "userVerifiedRequired": true,
+          "appVerifiedRequired": false,
+          "resourcePermissionRequired": true
+        }
+      }
+    },
+    {
+      "module": "uptime",
+      "category": "uptime_check",
+      "name": "get_uptime_check_task_metrics",
+      "short": "查询拨测任务指标",
+      "capabilities": [
+        "query"
+      ],
+      "prerequisites": [
+        "list_uptime_check_tasks"
+      ],
+      "params": [
+        {
+          "name": "bk_biz_id",
+          "type": "string",
+          "required": true,
+          "description": "Business ID"
+        },
+        {
+          "name": "task_ids",
+          "type": "array",
+          "required": true,
+          "description": "Task IDs from list_uptime_check_tasks",
+          "items": "integer"
+        }
+      ],
+      "permission": {
+        "mode": "mcp_then_native",
+        "mcp": {
+          "system_id": "bk_monitorv3",
+          "action_id": "using_uptime_check_mcp",
+          "resource_type": "space"
+        },
+        "native": {
+          "system_id": "bk_monitorv3",
+          "action_id": "view_synthetic_v2",
+          "resource_type": "space",
+          "resource_arg": "bk_biz_id"
+        }
+      },
+      "endpoint": {
+        "method": "POST",
+        "path": "/mcp/get_uptime_check_task_metrics/",
+        "query_params": [],
+        "auth": {
+          "userVerifiedRequired": true,
+          "appVerifiedRequired": false,
+          "resourcePermissionRequired": true
+        }
+      }
+    },
+    {
+      "module": "uptime",
+      "category": "uptime_check",
+      "name": "get_uptime_check_task_status",
+      "short": "查询拨测任务下发状态",
+      "capabilities": [
+        "detail"
+      ],
+      "prerequisites": [
+        "list_uptime_check_tasks"
+      ],
+      "params": [
+        {
+          "name": "bk_biz_id",
+          "type": "string",
+          "required": true,
+          "description": "Business ID"
+        },
+        {
+          "name": "task_id",
+          "type": "integer",
+          "required": true,
+          "description": "Uptime check task ID"
+        }
+      ],
+      "permission": {
+        "mode": "mcp_then_native",
+        "mcp": {
+          "system_id": "bk_monitorv3",
+          "action_id": "using_uptime_check_mcp",
+          "resource_type": "space"
+        },
+        "native": {
+          "system_id": "bk_monitorv3",
+          "action_id": "view_synthetic_v2",
+          "resource_type": "space",
+          "resource_arg": "bk_biz_id"
+        }
+      },
+      "endpoint": {
+        "method": "GET",
+        "path": "/mcp/get_uptime_check_task_status/",
+        "query_params": [
+          "bk_biz_id",
+          "task_id"
+        ],
+        "auth": {
+          "userVerifiedRequired": true,
+          "appVerifiedRequired": false,
+          "resourcePermissionRequired": true
+        }
+      }
+    },
+    {
+      "module": "uptime",
+      "category": "uptime_check",
+      "name": "list_uptime_check_groups",
+      "short": "列出拨测任务组",
+      "capabilities": [
+        "discovery"
+      ],
+      "prerequisites": [],
+      "params": [
+        {
+          "name": "bk_biz_id",
+          "type": "string",
+          "required": true,
+          "description": "Business ID"
+        },
+        {
+          "name": "name",
+          "type": "string",
+          "required": false,
+          "description": "Filter by group name substring"
+        },
+        {
+          "name": "page",
+          "type": "integer",
+          "required": false,
+          "description": "Page number, starting at 1"
+        },
+        {
+          "name": "page_size",
+          "type": "integer",
+          "required": false,
+          "description": "Page size, up to 100"
+        }
+      ],
+      "permission": {
+        "mode": "mcp_then_native",
+        "mcp": {
+          "system_id": "bk_monitorv3",
+          "action_id": "using_uptime_check_mcp",
+          "resource_type": "space"
+        },
+        "native": {
+          "system_id": "bk_monitorv3",
+          "action_id": "view_synthetic_v2",
+          "resource_type": "space",
+          "resource_arg": "bk_biz_id"
+        }
+      },
+      "endpoint": {
+        "method": "GET",
+        "path": "/mcp/list_uptime_check_groups/",
+        "query_params": [
+          "bk_biz_id",
+          "name",
+          "page",
+          "page_size"
+        ],
+        "auth": {
+          "userVerifiedRequired": true,
+          "appVerifiedRequired": false,
+          "resourcePermissionRequired": true
+        }
+      }
+    },
+    {
+      "module": "collector",
+      "category": "metric_collection",
+      "name": "list_metric_collector_plugins",
+      "short": "列出指标采集插件",
+      "capabilities": [
+        "discovery"
+      ],
+      "prerequisites": [],
+      "params": [
+        {
+          "name": "bk_biz_id",
+          "type": "string",
+          "required": true,
+          "description": "Business ID"
+        },
+        {
+          "name": "search_key",
+          "type": "string",
+          "required": false,
+          "description": "Filter by plugin_id, display name, or user substring"
+        },
+        {
+          "name": "plugin_type",
+          "type": "string",
+          "required": false,
+          "description": "Filter by plugin type",
+          "enum": [
+            "Exporter",
+            "Script",
+            "JMX",
+            "DataDog",
+            "Pushgateway",
+            "Built-In",
+            "Process",
+            "SNMP",
+            "K8S"
+          ]
+        },
+        {
+          "name": "labels",
+          "type": "string",
+          "required": false,
+          "description": "Comma-separated secondary category labels"
+        },
+        {
+          "name": "status",
+          "type": "string",
+          "required": false,
+          "description": "Plugin stage filter, defaults to release",
+          "enum": [
+            "release",
+            "debug"
+          ]
+        },
+        {
+          "name": "page",
+          "type": "integer",
+          "required": false,
+          "description": "Page number, starting at 1"
+        },
+        {
+          "name": "page_size",
+          "type": "integer",
+          "required": false,
+          "description": "Page size, up to 100"
+        }
+      ],
+      "permission": {
+        "mode": "mcp_then_native",
+        "mcp": {
+          "system_id": "bk_monitorv3",
+          "action_id": "using_metric_collection_mcp",
+          "resource_type": "space"
+        },
+        "native": {
+          "system_id": "bk_monitorv3",
+          "action_id": "view_plugin_v2",
+          "resource_type": "space",
+          "resource_arg": "bk_biz_id"
+        }
+      },
+      "endpoint": {
+        "method": "GET",
+        "path": "/mcp/list_metric_collector_plugins/",
+        "query_params": [
+          "bk_biz_id",
+          "search_key",
+          "plugin_type",
+          "labels",
+          "status",
+          "page",
+          "page_size"
+        ],
+        "auth": {
+          "userVerifiedRequired": true,
+          "appVerifiedRequired": false,
+          "resourcePermissionRequired": true
+        }
+      }
+    },
+    {
+      "module": "collector",
+      "category": "metric_collection",
+      "name": "get_metric_collector_plugin",
+      "short": "获取指标采集插件详情",
+      "capabilities": [
+        "detail"
+      ],
+      "prerequisites": [
+        "list_metric_collector_plugins"
+      ],
+      "params": [
+        {
+          "name": "bk_biz_id",
+          "type": "string",
+          "required": true,
+          "description": "Business ID"
+        },
+        {
+          "name": "plugin_id",
+          "type": "string",
+          "required": true,
+          "description": "Plugin ID from list_metric_collector_plugins"
+        }
+      ],
+      "permission": {
+        "mode": "mcp_then_native",
+        "mcp": {
+          "system_id": "bk_monitorv3",
+          "action_id": "using_metric_collection_mcp",
+          "resource_type": "space"
+        },
+        "native": {
+          "system_id": "bk_monitorv3",
+          "action_id": "view_plugin_v2",
+          "resource_type": "space",
+          "resource_arg": "bk_biz_id"
+        }
+      },
+      "endpoint": {
+        "method": "GET",
+        "path": "/mcp/get_metric_collector_plugin/",
+        "query_params": [
+          "bk_biz_id",
+          "plugin_id"
+        ],
+        "auth": {
+          "userVerifiedRequired": true,
+          "appVerifiedRequired": false,
+          "resourcePermissionRequired": true
+        }
+      }
+    },
+    {
+      "module": "collector",
+      "category": "metric_collection",
+      "name": "list_metric_collectors",
+      "short": "列出指标采集配置",
+      "capabilities": [
+        "discovery"
+      ],
+      "prerequisites": [],
+      "params": [
+        {
+          "name": "bk_biz_id",
+          "type": "string",
+          "required": true,
+          "description": "Business ID"
+        },
+        {
+          "name": "search",
+          "type": "string",
+          "required": false,
+          "description": "Fuzzy filter matching config ID, name, or plugin_id"
+        },
+        {
+          "name": "collect_type",
+          "type": "string",
+          "required": false,
+          "description": "Filter by collection type",
+          "enum": [
+            "Exporter",
+            "Script",
+            "JMX",
+            "DataDog",
+            "Pushgateway",
+            "Built-In",
+            "Process",
+            "SNMP",
+            "K8S"
+          ]
+        },
+        {
+          "name": "plugin_id",
+          "type": "string",
+          "required": false,
+          "description": "Filter by plugin_id substring"
+        },
+        {
+          "name": "status",
+          "type": "string",
+          "required": false,
+          "description": "Filter by operation result/status"
+        },
+        {
+          "name": "order",
+          "type": "string",
+          "required": false,
+          "description": "Sort field (id, name, collect_type, plugin_id, create_time, update_time"
+        },
+        {
+          "name": "refresh_status",
+          "type": "boolean",
+          "required": false,
+          "description": "Refresh live NodeMan statistics"
+        },
+        {
+          "name": "page",
+          "type": "integer",
+          "required": false,
+          "description": "Page number, starting at 1"
+        },
+        {
+          "name": "page_size",
+          "type": "integer",
+          "required": false,
+          "description": "Page size, up to 100"
+        }
+      ],
+      "permission": {
+        "mode": "mcp_then_native",
+        "mcp": {
+          "system_id": "bk_monitorv3",
+          "action_id": "using_metric_collection_mcp",
+          "resource_type": "space"
+        },
+        "native": {
+          "system_id": "bk_monitorv3",
+          "action_id": "view_collection_v2",
+          "resource_type": "space",
+          "resource_arg": "bk_biz_id"
+        }
+      },
+      "endpoint": {
+        "method": "POST",
+        "path": "/mcp/list_metric_collectors/",
+        "query_params": [],
+        "auth": {
+          "userVerifiedRequired": true,
+          "appVerifiedRequired": false,
+          "resourcePermissionRequired": true
+        }
+      }
+    },
+    {
+      "module": "collector",
+      "category": "metric_collection",
+      "name": "get_metric_collector",
+      "short": "获取指标采集配置详情",
+      "capabilities": [
+        "detail"
+      ],
+      "prerequisites": [
+        "list_metric_collectors"
+      ],
+      "params": [
+        {
+          "name": "bk_biz_id",
+          "type": "string",
+          "required": true,
+          "description": "Business ID"
+        },
+        {
+          "name": "id",
+          "type": "integer",
+          "required": true,
+          "description": "Collection configuration ID from list_metric_collectors"
+        },
+        {
+          "name": "resolve_target",
+          "type": "boolean",
+          "required": false,
+          "description": "Resolve target node details via CMDB"
+        },
+        {
+          "name": "with_agent_status",
+          "type": "boolean",
+          "required": false,
+          "description": "Query agent status when resolve_target=true"
+        }
+      ],
+      "permission": {
+        "mode": "mcp_then_native",
+        "mcp": {
+          "system_id": "bk_monitorv3",
+          "action_id": "using_metric_collection_mcp",
+          "resource_type": "space"
+        },
+        "native": {
+          "system_id": "bk_monitorv3",
+          "action_id": "view_collection_v2",
+          "resource_type": "space",
+          "resource_arg": "bk_biz_id"
+        }
+      },
+      "endpoint": {
+        "method": "GET",
+        "path": "/mcp/get_metric_collector/",
+        "query_params": [
+          "bk_biz_id",
+          "id",
+          "resolve_target",
+          "with_agent_status"
+        ],
+        "auth": {
+          "userVerifiedRequired": true,
+          "appVerifiedRequired": false,
+          "resourcePermissionRequired": true
+        }
+      }
+    },
+    {
+      "module": "collector",
+      "category": "metric_collection",
+      "name": "get_metric_collector_status",
+      "short": "查询指标采集下发状态",
+      "capabilities": [
+        "detail"
+      ],
+      "prerequisites": [
+        "list_metric_collectors"
+      ],
+      "params": [
+        {
+          "name": "bk_biz_id",
+          "type": "string",
+          "required": true,
+          "description": "Business ID"
+        },
+        {
+          "name": "id",
+          "type": "integer",
+          "required": true,
+          "description": "Collection configuration ID"
+        },
+        {
+          "name": "diff",
+          "type": "boolean",
+          "required": false,
+          "description": "Return only changed targets when true"
+        }
+      ],
+      "permission": {
+        "mode": "mcp_then_native",
+        "mcp": {
+          "system_id": "bk_monitorv3",
+          "action_id": "using_metric_collection_mcp",
+          "resource_type": "space"
+        },
+        "native": {
+          "system_id": "bk_monitorv3",
+          "action_id": "view_collection_v2",
+          "resource_type": "space",
+          "resource_arg": "bk_biz_id"
+        }
+      },
+      "endpoint": {
+        "method": "GET",
+        "path": "/mcp/get_metric_collector_status/",
+        "query_params": [
+          "bk_biz_id",
+          "id",
+          "diff"
+        ],
+        "auth": {
+          "userVerifiedRequired": true,
+          "appVerifiedRequired": false,
+          "resourcePermissionRequired": true
+        }
+      }
+    },
+    {
+      "module": "collector",
+      "category": "metric_collection",
+      "name": "get_metric_collector_log",
+      "short": "查询指标采集下发日志",
+      "capabilities": [
+        "detail"
+      ],
+      "prerequisites": [
+        "get_metric_collector_status"
+      ],
+      "params": [
+        {
+          "name": "bk_biz_id",
+          "type": "string",
+          "required": true,
+          "description": "Business ID"
+        },
+        {
+          "name": "id",
+          "type": "integer",
+          "required": true,
+          "description": "Collection configuration ID"
+        },
+        {
+          "name": "instance_id",
+          "type": "string",
+          "required": true,
+          "description": "Target instance ID from get_metric_collector_status"
+        },
+        {
+          "name": "task_id",
+          "type": "integer",
+          "required": true,
+          "description": "NodeMan task ID from get_metric_collector_status"
+        }
+      ],
+      "permission": {
+        "mode": "mcp_then_native",
+        "mcp": {
+          "system_id": "bk_monitorv3",
+          "action_id": "using_metric_collection_mcp",
+          "resource_type": "space"
+        },
+        "native": {
+          "system_id": "bk_monitorv3",
+          "action_id": "view_collection_v2",
+          "resource_type": "space",
+          "resource_arg": "bk_biz_id"
+        }
+      },
+      "endpoint": {
+        "method": "GET",
+        "path": "/mcp/get_metric_collector_log/",
+        "query_params": [
+          "bk_biz_id",
+          "id",
+          "instance_id",
+          "task_id"
+        ],
+        "auth": {
+          "userVerifiedRequired": true,
+          "appVerifiedRequired": false,
+          "resourcePermissionRequired": true
+        }
+      }
     }
   ],
   "actions": {
@@ -4864,7 +6846,12 @@
     "bk_monitorv3:view_apm_application_v2": "APM应用查看",
     "bk_monitorv3:view_collection_v2": "采集查看",
     "bk_log_search:view_business_v2": "业务访问",
-    "bk_log_search:search_log_v2": "日志检索"
+    "bk_log_search:search_log_v2": "日志检索",
+    "bk_monitorv3:using_uptime_check_mcp": "使用拨测 MCP",
+    "bk_monitorv3:using_metric_collection_mcp": "使用指标采集 MCP",
+    "bk_monitorv3:view_synthetic_v2": "拨测查看",
+    "bk_monitorv3:view_plugin_v2": "插件查看",
+    "bk_monitorv3:view_recording_rule_v2": "预计算规则查看"
   },
   "resource_types": {
     "space": "业务",
