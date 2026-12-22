@@ -19,6 +19,7 @@ steps:
       exit_code: 0
       checks:
         - {path: request.body.dashboard_count, equals: 1}
+        - {path: request.body.dashboard_paths, equals: [grafana/sample.json]}
         - {path: request.body.confirm, equals: false}
   - name: create_active_profiling_plan
     command: [monitor, apm, create_active_profiling_plan, --body, '{"bk_biz_id":"2","name":"demo","collection_type":"go_cpu","schedule":{"type":"once_at","execute_at":1900000000},"bk_host_ids":[1]}', --confirm, --header, 'X-Mock-Scenario:MONITOR-019']

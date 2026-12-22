@@ -237,10 +237,11 @@ func convertFlag(cmd *cobra.Command, p param) (any, error) {
 	raw, _ := cmd.Flags().GetString(p.Name)
 	if p.Type == "object_or_string" && strings.HasPrefix(strings.TrimSpace(raw), "{") {
 		var object map[string]any
-		if err := jsonObject([]byte(raw), &object); err != nil {
-			return nil, err
+		if err := decodeJSON([]byte(raw), &object); err == nil {
+			return object, nil
 		}
-		return object, nil
+		// YAML flow mappings can also start with "{". Let the server validate the original string.
+		return raw, nil
 	}
 	if p.Type == "array" || p.Type == "object" {
 		var value any
@@ -378,6 +379,9 @@ func timeUnit(item tool) string {
 }
 
 func timeUnitName(unit string) string {
+	if unit == profilingTimeUnit {
+		return "seconds below 10^12, milliseconds otherwise"
+	}
 	if unit == "ms" {
 		return "milliseconds"
 	}

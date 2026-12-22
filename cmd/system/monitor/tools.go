@@ -265,11 +265,28 @@ func permissionDecision(
 	name string,
 	body, context, permission map[string]any,
 ) (*monitorapi.Decision, map[string]any, error) {
+	config := body["for_config"] == true
+	var target monitorapi.ConfigScope
+	if config {
+		biz, _ := body["bk_biz_id"].(string)
+		target = monitorapi.ConfigScope{
+			Tool:     name,
+			Action:   catalogData.ByChange[name].ConfigAction,
+			Business: biz,
+		}
+		if target.Action == "" || biz == "" {
+			return nil, nil, invalidPermissionResponse("")
+		}
+	}
 	reply, err := monitorapi.Call(rt, "lookup_permissions", body)
 	if err != nil {
 		judgment, ok := monitorapi.IsJudgment(err)
 		if !ok {
 			return nil, nil, err
+		}
+		// Only a denial for this exact write can produce an IAM application.
+		if config && judgment.Code == "permission_missing" && judgment.DeniedScope != target {
+			return nil, nil, invalidPermissionResponse(judgment.RequestID)
 		}
 		return judgment, map[string]any{
 			"step":             "permission",
@@ -279,29 +296,21 @@ func permissionDecision(
 		}, nil
 	}
 	data := monitorapi.Map(reply.Data)
-	var state map[string]any
-	matches := 0
-	for _, item := range monitorapi.List(data["scopes"]) {
-		if scope := monitorapi.Map(item); scope["tool_name"] == name {
-			state = scope
-			matches++
-		}
+	scopes := monitorapi.List(data["scopes"])
+	if len(scopes) != 1 || monitorapi.Map(scopes[0])["tool_name"] != name {
+		return nil, nil, invalidPermissionResponse(reply.RequestID)
 	}
-	if body["for_config"] == true {
-		action := catalogData.ByChange[name].ConfigAction
-		if action == "" || data["config_action"] != action || state["action_id"] != action ||
-			state["mode"] != "management" ||
-			monitorapi.Map(state["resource"])["bk_biz_id"] != body["bk_biz_id"] ||
-			(state["state"] != "granted" && state["state"] != "missing") {
-			return nil, nil, invalidPermissionResponse(reply.RequestID)
-		}
+	state := monitorapi.Map(scopes[0])
+	if config && (data["config_action"] != target.Action || monitorapi.ManagementScope(state) != target ||
+		(state["state"] != "granted" && state["state"] != "missing")) {
+		return nil, nil, invalidPermissionResponse(reply.RequestID)
 	}
 	_, hasState := state["state"]
 	state = normalizeLegacyPermissionState(state, permission, body["bk_biz_id"])
 	missing := monitorapi.List(data["missing_permissions"])
 	authorized, hasAuthorization := data["authorized"].(bool)
 	granted := state["state"] == "granted" || state["state"] == "exempt"
-	if matches != 1 || len(monitorapi.List(data["scopes"])) != 1 || state["state"] == nil ||
+	if state["state"] == nil ||
 		!hasAuthorization || authorized != granted ||
 		(authorized && len(missing) > 0) ||
 		(state["authorized"] != nil && state["authorized"] != authorized) {

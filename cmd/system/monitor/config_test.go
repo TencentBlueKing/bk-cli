@@ -30,6 +30,7 @@ import (
 	json "github.com/goccy/go-json"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	"github.com/spf13/cobra"
 
 	"github.com/TencentBlueKing/bk-cli/cmd/system/internal/monitorapi"
 	systemtest "github.com/TencentBlueKing/bk-cli/cmd/system/testutil"
@@ -59,6 +60,27 @@ var _ = Describe("monitor configuration commands", func() {
 	BeforeEach(func() {
 		GinkgoT().Setenv("BK_CLI_CONFIG_DIR", GinkgoT().TempDir())
 		calls.Store(0)
+	})
+
+	It("keeps flow-style YAML intact but parses complete JSON objects for recording rules", func() {
+		for _, name := range []string{"create_recording_rule", "update_recording_rule"} {
+			item := catalogData.ByChange[name]
+			cmd := newConfigCmd(item, systemtest.BuildDeps(true))
+			setFlags(cmd, "bk_biz_id", "2")
+			if name == "update_recording_rule" {
+				setFlags(cmd, "id", "1")
+			}
+			for _, raw := range []string{"{name: demo}", "name: demo", `{"name":"demo"}`} {
+				setFlags(cmd, "config", raw)
+				args, err := configArgs(cmd, item, "")
+				Expect(err).NotTo(HaveOccurred())
+				if raw == `{"name":"demo"}` {
+					Expect(args["config"]).To(Equal(map[string]any{"name": "demo"}))
+				} else {
+					Expect(args["config"]).To(Equal(raw))
+				}
+			}
+		}
 	})
 
 	It("keeps every reviewed write out of the query executor, profiles and probes", func() {
@@ -96,7 +118,7 @@ var _ = Describe("monitor configuration commands", func() {
 		}
 	})
 
-	It("previews only the destination and field names even with an explicit confirmation", func() {
+	It("previews the dashboard path without the content even with an explicit confirmation", func() {
 		start(func(http.ResponseWriter, *http.Request) { Fail("preview must be offline") })
 		file := GinkgoT().TempDir() + "/input.json"
 		Expect(os.WriteFile(file, []byte(body), 0o600)).To(Succeed())
@@ -105,11 +127,29 @@ var _ = Describe("monitor configuration commands", func() {
 		args := previewArgs(env)
 		Expect(args["confirm"]).To(BeFalse())
 		Expect(args["dashboard_count"]).To(BeNumerically("==", 1))
+		Expect(args["dashboard_paths"]).To(Equal([]any{"grafana/demo.json"}))
 		Expect(args["fields"]).To(ConsistOf("configs", "bk_biz_id"))
 		raw, err := json.Marshal(env)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(string(raw)).NotTo(ContainSubstring("private-content"))
 		Expect(calls.Load()).To(BeZero())
+	})
+
+	It("distinguishes equal-size dashboard overwrites and sorts validated paths", func() {
+		start(func(http.ResponseWriter, *http.Request) { Fail("preview must be offline") })
+		for _, file := range []string{"a.json", "b.json"} {
+			cmd := newConfigCmd(catalogData.ByChange["update_dashboard"], systemtest.BuildDeps(true))
+			setFlags(
+				cmd,
+				"bk_biz_id",
+				"2",
+				"configs",
+				`{"grafana/z.json":"{}","grafana/folder/`+file+`":"{\"title\":\"hidden\"}"}`,
+			)
+			args := dryRunArgs(cmd)
+			Expect(args["dashboard_paths"]).To(Equal([]any{"grafana/folder/" + file, "grafana/z.json"}))
+			Expect(args).NotTo(HaveKey("configs"))
+		}
 	})
 
 	It("refuses implicit authorization, malformed JSON and mismatched targets before sending", func() {
@@ -220,20 +260,21 @@ var _ = Describe("monitor configuration commands", func() {
 			case "/bk-monitor/prod/mcp/create_dashboard/":
 				Expect(args["bk_biz_id"]).To(Equal("2"))
 				Expect(args["configs"]).To(HaveKey("grafana/demo.json"))
+				_, _ = io.WriteString(w, `{"result":true,"data":{},"errors":{},"message":""}`)
 			case "/bk-monitor/testing/mcp/create_alarm_strategy/":
 				Expect(args["name"]).To(Equal("demo"))
 				Expect(args["scenario"]).To(Equal("os"))
+				_, _ = io.WriteString(w, `{"result":true,"code":200,"data":{"id":1,"name":"demo"}}`)
 			default:
 				Fail("unexpected route " + r.URL.Path)
 			}
-			_, _ = io.WriteString(w, `{"result":true,"data":{"saved":true}}`)
 		})
 		cmd := newConfigCmd(catalogData.ByChange["create_dashboard"], systemtest.BuildDeps(false))
 		cmd.SetIn(strings.NewReader(body))
 		setFlags(cmd, "body", "-", "confirm", "true")
 		env, err := runProfileCommand(cmd)
 		Expect(err).NotTo(HaveOccurred())
-		Expect(env["data"]).To(HaveKeyWithValue("saved", true))
+		Expect(env["data"]).To(Equal(map[string]any{}))
 		cmd = newConfigCmd(catalogData.ByChange["create_alarm_strategy"], systemtest.BuildDeps(false))
 		setFlags(cmd, "stage", "testing", "bk_biz_id", "2", "name", "demo", "scenario", "os", "confirm", "true")
 		_, err = runProfileCommand(cmd)
@@ -248,8 +289,9 @@ var _ = Describe("monitor configuration commands", func() {
 			"notice_group_ids",
 			"1",
 		)
-		_, err = runProfileCommand(cmd)
+		env, err = runProfileCommand(cmd)
 		Expect(err).NotTo(HaveOccurred())
+		Expect(env["data"]).To(HaveKeyWithValue("id", BeNumerically("==", 1)))
 		Expect(calls.Load()).To(BeNumerically("==", 2))
 	})
 
@@ -271,7 +313,12 @@ var _ = Describe("monitor configuration commands", func() {
 		Entry("redirect", 307, "{}", "configuration_result_unknown"),
 		Entry("unavailable", 503, "{}", "configuration_result_unknown"),
 		Entry("missing envelope", 200, "{}", "configuration_result_unknown"),
-		Entry("business rejection", 200, `{"result":false,"message":"failed"}`, ""),
+		Entry(
+			"dashboard import errors",
+			200,
+			`{"result":false,"data":null,"errors":{"grafana/demo.json":"invalid"},"message":"1 configs import failed"}`,
+			"business_error",
+		),
 		Entry("stale storage", 409, `{"result":false,"data":{"error_code":3311014}}`, "configuration_conflict"),
 		Entry("partial", 200, `{"result":true,"data":{"errors":["item"]}}`, "configuration_failed"),
 		Entry(
@@ -282,7 +329,7 @@ var _ = Describe("monitor configuration commands", func() {
 		),
 	)
 
-	DescribeTable("prints a single JSON error for an uncertain write", func(timeout bool) {
+	DescribeTable("prints a single JSON error for an uncertain write", func(timeout bool, header string) {
 		start(func(w http.ResponseWriter, r *http.Request) {
 			_, _ = io.Copy(io.Discard, r.Body)
 			if timeout {
@@ -292,7 +339,8 @@ var _ = Describe("monitor configuration commands", func() {
 				}
 				return
 			}
-			w.Header().Set("X-Bkapi-Request-Id", "sample-request")
+			w.Header().Set("X-Request-Id", "other-request")
+			w.Header().Set(header, "sample-request")
 			w.Header().Set("Content-Length", "100")
 			_, _ = io.WriteString(w, `{"result":`)
 		})
@@ -327,7 +375,11 @@ var _ = Describe("monitor configuration commands", func() {
 			Expect(envelope.Data).To(HaveKeyWithValue("request_id", "sample-request"))
 		}
 		Expect(calls.Load()).To(Equal(int32(1)))
-	}, Entry("timeout", true), Entry("incomplete response body", false))
+	},
+		Entry("timeout", true, ""),
+		Entry("incomplete response body", false, "X-Bkapi-Request-Id"),
+		Entry("incomplete response with a generic request ID", false, "X-Request-Id"),
+	)
 
 	It("checks the exact business and management permission and refuses older read-only results", func() {
 		start(func(w http.ResponseWriter, r *http.Request) {
@@ -345,12 +397,16 @@ var _ = Describe("monitor configuration commands", func() {
 			if calls.Load() != 1 {
 				data["config_action"] = "manage_dashboard_v2"
 			}
-			if calls.Load() == 3 {
+			switch calls.Load() {
+			case 3:
 				scope["resource"] = map[string]any{"bk_biz_id": "3"}
+			case 4:
+				// The fixed service contract serializes the business ID as a string.
+				scope["resource"] = map[string]any{"bk_biz_id": 2}
 			}
 			Expect(json.NewEncoder(w).Encode(map[string]any{"result": true, "data": data})).To(Succeed())
 		})
-		for i := 1; i <= 3; i++ {
+		for i := 1; i <= 4; i++ {
 			cmd := newPermissionCheckCmd(systemtest.BuildDeps(false))
 			setFlags(cmd, "bk_biz_id", "2", "tool", "create_dashboard")
 			env, err := runProfileCommand(cmd)
@@ -363,6 +419,98 @@ var _ = Describe("monitor configuration commands", func() {
 			}
 		}
 	})
+
+	It("uses the top-level management action and application link from a missing configuration scope", func() {
+		start(func(w http.ResponseWriter, r *http.Request) {
+			Expect(readMonitorRequest(r)["for_config"]).To(BeTrue())
+			scope := map[string]any{
+				"mode":          "management",
+				"tool_name":     "create_alarm_strategy",
+				"state":         "missing",
+				"authorized":    false,
+				"resource":      map[string]any{"bk_biz_id": "2"},
+				"resource_type": "space",
+				"system_id":     "bk_monitorv3",
+				"action_id":     "manage_rule_v2",
+				"apply_url":     "https://iam.invalid/manage",
+			}
+			Expect(json.NewEncoder(w).Encode(map[string]any{"result": true, "data": map[string]any{
+				"authorized":          false,
+				"config_action":       "manage_rule_v2",
+				"scopes":              []any{scope},
+				"missing_permissions": []any{scope},
+			}})).To(Succeed())
+		})
+		cmd := newPermissionApplyCmd(systemtest.BuildDeps(false))
+		setFlags(cmd, "bk_biz_id", "2", "tool", "create_alarm_strategy")
+		env, err := runProfileCommand(cmd)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(env["data"]).To(HaveKeyWithValue("applications", []any{map[string]any{
+			"tool": "create_alarm_strategy", "all_of": []any{map[string]any{
+				"system_id": "bk_monitorv3", "action_id": "manage_rule_v2",
+				"resource_type": "space", "apply_url": "https://iam.invalid/manage",
+			}},
+		}}))
+	})
+
+	DescribeTable(
+		"binds configuration denials to the requested management scope",
+		func(status int, detail, expected string) {
+			start(func(w http.ResponseWriter, r *http.Request) {
+				Expect(readMonitorRequest(r)["for_config"]).To(BeTrue())
+				w.Header().Set("X-Request-Id", "scope-request")
+				w.WriteHeader(status)
+				_, _ = io.WriteString(w, `{"result":false,"detail":`+detail+`}`)
+			})
+			for _, cmd := range []*cobra.Command{
+				newPermissionCheckCmd(systemtest.BuildDeps(false)), newPermissionApplyCmd(systemtest.BuildDeps(false)),
+			} {
+				setFlags(cmd, "bk_biz_id", "2", "tool", "create_dashboard")
+				env, err := runProfileCommand(cmd)
+				if expected == "permission_missing" && cmd.Name() == "apply" {
+					Expect(err).NotTo(HaveOccurred())
+					Expect(env["data"]).To(HaveKeyWithValue("decision", "apply_required"))
+					Expect(env["data"]).To(HaveKeyWithValue("request_id", "scope-request"))
+					continue
+				}
+				Expect(err).To(HaveOccurred())
+				Expect(err.(*output.CLIError).Code).To(Equal(expected))
+				Expect(env).To(BeEmpty())
+			}
+		},
+		Entry(
+			"legacy read permission",
+			403,
+			`{"state":"missing","legacy_permission":{"action_id":"using_dashboard_mcp"}}`,
+			"permission_response_invalid",
+		),
+		Entry(
+			"different business",
+			403,
+			`{"state":"missing","mode":"management","tool_name":"create_dashboard","action_id":"manage_dashboard_v2","resource":{"bk_biz_id":"3"}}`,
+			"permission_response_invalid",
+		),
+		Entry(
+			"different tool",
+			403,
+			`{"state":"missing","mode":"management","tool_name":"update_dashboard","action_id":"manage_dashboard_v2","resource":{"bk_biz_id":"2"}}`,
+			"permission_response_invalid",
+		),
+		Entry(
+			"different action",
+			403,
+			`{"state":"missing","mode":"management","tool_name":"create_dashboard","action_id":"using_dashboard_mcp","resource":{"bk_biz_id":"2"}}`,
+			"permission_response_invalid",
+		),
+		Entry(
+			"matching denial",
+			403,
+			`{"state":"missing","mode":"management","tool_name":"create_dashboard","action_id":"manage_dashboard_v2","resource":{"bk_biz_id":"2"},"authorized":false}`,
+			"permission_missing",
+		),
+		Entry("authentication failure", 401, `{"state":"missing"}`, "auth_failed"),
+		Entry("upstream failure", 500, `{"state":"missing"}`, "business_error"),
+	)
 
 	It("returns the saved collector ID on a failed deployment without echoing configuration", func() {
 		start(func(w http.ResponseWriter, r *http.Request) {

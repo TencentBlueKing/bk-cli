@@ -253,7 +253,7 @@ bk-cli monitor log search_logs \
 - 无时区偏移的日期默认按 **Asia/Shanghai（北京时间）** 解释，可用 `--timezone UTC` 等名称覆盖。
 - `--since` 与具名起止时间二选一；提供 `--body` 时时间以 body 为准，`--since` 不改写 body。
 - `--since` 最大 24 小时，日志单次窗口也不超过 24 小时；其他查询还受服务端保留期和查询限制约束。
-- 裸整数按具体工具的秒或毫秒单位解释，不按位数猜测。日期格式通常更容易核对。
+- 裸整数按各工具声明的时间单位解释。主动采集历史查询（`search_active_profiling_executions` 和 `search_active_profiling_host_executions`）沿用服务端规则，小于 10¹² 的值按秒处理，其余按毫秒处理。也可以用 `s` 或 `ms` 后缀明确输入单位。
 - 资源关联批次中的嵌套时间、日志上下文定位字段不适用上述自动转换规则。
 
 完整格式和边界见 [查询时间](references/time-inputs.md)。
@@ -312,9 +312,10 @@ bk-cli monitor alarm create_alarm_strategy --body @strategy.json --dry-run
 
 配置文件为单个 JSON 对象，包含 `bk_biz_id` 和业务字段。可以用 `--body -` 从标准输入读取，最大 5 MiB。使用 `--body` 时请在对象中提供完整参数。单独指定的业务 ID 必须与对象一致。也可以省略 `--body`，改用命令帮助列出的具名参数。
 
-- **仪表盘**。用 `get_dashboard_detail_by_uid` 获取模板。`configs` 是对象，键为 `grafana/<文件>.json` 或 `grafana/<目录>/<文件>.json`，值为单张 Grafana 仪表盘的 JSON 字符串。保留 `title`、`panels`、`__inputs`、`__requires`。`create_dashboard` 禁止覆盖，更新已有仪表盘时保留原 UID 并使用 `update_dashboard`。
+- **仪表盘**。用 `get_dashboard_detail_by_uid` 获取模板。`configs` 是对象，键为 `grafana/<文件>.json` 或 `grafana/<目录>/<文件>.json`，值为单张 Grafana 仪表盘的 JSON 字符串。保留 `title`、`panels`、`__inputs`、`__requires`。`create_dashboard` 禁止覆盖，更新已有仪表盘时保留原 UID 并使用 `update_dashboard`。提交前逐项核对 `--dry-run` 输出的 `dashboard_paths`，路径按字典序排列，预览省略仪表盘正文。
 - **策略创建**。提供 `name`、`scenario`，以及 `metric`、`detect`、非空 `notice_group_ids` 或完整的 `items`、`detects`、`notice`。简化阈值策略需在 `detect` 中指定级别、算法、触发次数、检测窗口和阈值条件。
 - **策略更新**。用 `get_alarm_strategy` 精确定位单条策略，按 `update_alarm_strategy` 的契约提交完整配置并保留 `update_time` 和 `config_version`。若版本冲突，重新读取、比较差异并确认。
+- **预计算规则**。预览、创建和更新命令的 `--config` 接受 JSON 对象或 YAML 字符串，支持 `'{name: demo}'` 这样的 YAML 流式映射。
 - **预览与提交**。`--dry-run` 只在本地校验参数并展示目标、字段名和部分标识。预览不检查实时权限或下发结果。逐项核对原配置与改动，向用户说明业务、资源、覆盖或下发影响。用户明确确认后，对同一份输入将 `--dry-run` 换成 `--confirm`。文件内的 `confirm` 无法代替该选项。
 - **回查**。提交后按资源 ID 查询实际结果。收到 `configuration_conflict` 时，重新读取采集配置并向用户确认差异。保存和下发可能分开完成。收到 `configuration_deploy_failed` 时，使用返回的配置 ID 查询 `get_metric_collector_status`。遇到 `configuration_result_unknown`、`configuration_failed`、超时或部分失败时先查详情和下发状态，避免重复提交。禁止将完整配置、脚本或连接信息贴到日志和会话中。
 

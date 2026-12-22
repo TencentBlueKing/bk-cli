@@ -5312,14 +5312,14 @@
           "type": "integer",
           "required": true,
           "description": "Range start on the scheduled time, Unix timestamp in seconds or milliseconds",
-          "time_unit": "s"
+          "time_unit": "s_or_ms"
         },
         {
           "name": "end_time",
           "type": "integer",
           "required": true,
           "description": "Range end on the scheduled time, Unix timestamp in seconds or milliseconds",
-          "time_unit": "s"
+          "time_unit": "s_or_ms"
         },
         {
           "name": "filters",
@@ -5386,14 +5386,14 @@
           "type": "integer",
           "required": true,
           "description": "Range start on the scheduled time, Unix timestamp in seconds or milliseconds",
-          "time_unit": "s"
+          "time_unit": "s_or_ms"
         },
         {
           "name": "end_time",
           "type": "integer",
           "required": true,
           "description": "Range end on the scheduled time, Unix timestamp in seconds or milliseconds",
-          "time_unit": "s"
+          "time_unit": "s_or_ms"
         },
         {
           "name": "filters",

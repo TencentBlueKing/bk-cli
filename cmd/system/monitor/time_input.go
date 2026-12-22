@@ -30,7 +30,12 @@ import (
 	"github.com/TencentBlueKing/bk-cli/cmd/system/internal/monitorapi"
 )
 
-const defaultTimeZone = "Asia/Shanghai"
+const (
+	defaultTimeZone = "Asia/Shanghai"
+	// Active profiling's TimestampField treats values below 10^12 as seconds.
+	profilingTimeUnit        = "s_or_ms"
+	profilingMillisThreshold = 1_000_000_000_000
+)
 
 var wallTimeLayouts = []string{
 	"2006-01-02 15:04:05.999999999", "2006-01-02 15:04",
@@ -126,7 +131,7 @@ func timeConflict() error {
 }
 
 func timeResolution(unit string) time.Duration {
-	if unit == "ms" {
+	if unit == "ms" || unit == profilingTimeUnit {
 		return time.Millisecond
 	}
 	return time.Second
@@ -177,7 +182,10 @@ func parseTimeValue(value any, unit string, location *time.Location, reference t
 		inputUnit, numeric = "s", strings.TrimSuffix(raw, "s")
 	}
 	if n, err := strconv.ParseInt(numeric, 10, 64); err == nil {
-		// Bound before unit conversion; never infer s/ms from digit count or overflow.
+		if inputUnit == profilingTimeUnit && n >= profilingMillisThreshold {
+			inputUnit = "ms"
+		}
+		// Bound before unit conversion; never infer units from overflow.
 		minimum, maximum := int64(-62135596800), int64(253402300799)
 		if inputUnit == "ms" {
 			minimum *= 1000
@@ -276,7 +284,15 @@ func checkedTime(t time.Time, unit string) (time.Time, error) {
 
 func encodedTime(p param, t time.Time) (any, error) {
 	n := t.Unix()
-	if p.TimeUnit == "ms" {
+	if p.TimeUnit == profilingTimeUnit && t.Nanosecond() != 0 {
+		if t.UnixMilli() < profilingMillisThreshold {
+			return nil, monitorapi.InputError(
+				"invalid_time_precision",
+				"主动采集接口会把小于 10^12 的时间戳按秒处理，无法表示该毫秒边界。",
+			)
+		}
+		n = t.UnixMilli()
+	} else if p.TimeUnit == "ms" {
 		n = t.UnixMilli()
 	}
 	if p.Type == "integer" {

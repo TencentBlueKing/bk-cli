@@ -37,6 +37,22 @@ func RegisterConfig(name string, endpoint Endpoint) {
 	configTools[name] = endpoint
 }
 
+// ConfigScope identifies a single management permission. Never retain a raw denial in a Decision.
+type ConfigScope struct {
+	Tool, Action, Business string
+}
+
+// ManagementScope extracts the same identity from a lookup scope or a structured denial.
+func ManagementScope(state map[string]any) ConfigScope {
+	if state["mode"] != "management" {
+		return ConfigScope{}
+	}
+	name, _ := state["tool_name"].(string)
+	action, _ := state["action_id"].(string)
+	biz, _ := Map(state["resource"])["bk_biz_id"].(string)
+	return ConfigScope{Tool: name, Action: action, Business: biz}
+}
+
 // Configure never calls the generic dispatcher or infers approval from a payload.
 func Configure(rt *Runtime, name string, args map[string]any, confirmed bool) (*Reply, error) {
 	endpoint, ok := configTools[name]
@@ -67,6 +83,7 @@ func Configure(rt *Runtime, name string, args map[string]any, confirmed bool) (*
 		}
 		if configs := Map(args["configs"]); configs != nil {
 			summary["dashboard_count"] = len(configs)
+			summary["dashboard_paths"] = slices.Sorted(maps.Keys(configs))
 		}
 		reply.dryRun.Request.Body = summary
 	}
