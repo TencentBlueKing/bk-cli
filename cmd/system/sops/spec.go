@@ -24,17 +24,18 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/TencentBlueKing/bk-cli/internal/credential"
 	systemcmd "github.com/TencentBlueKing/bk-cli/internal/systemcmd"
 )
 
 // NewSystemSpec keeps the original flat commands alongside the grouped API.
 func NewSystemSpec() systemcmd.SystemSpec {
 	return systemcmd.SystemSpec{
-		Name:                    "sops",
-		Description:             "BlueKing Standard OPS (SOPS) commands",
-		YAMLFile:                "sops/actions.yaml",
-		PersonalTokenPathPrefix: "/tools",
-		RegisterGoActions:       registerCommands,
+		Name:              "sops",
+		Description:       "BlueKing Standard OPS (SOPS) commands",
+		YAMLFile:          "sops/actions.yaml",
+		RegisterGoActions: registerCommands,
+		ResolvePath:       requestPath,
 		Subsystems: []systemcmd.SystemSpec{
 			module("project", "Discover accessible projects"),
 			module("template", "Inspect and create flow templates and execution schemes"),
@@ -53,7 +54,15 @@ func module(name, description string) systemcmd.SystemSpec {
 		Description:       description,
 		YAMLFile:          "sops/" + name + "/actions.yaml",
 		RegisterGoActions: registerCommands,
+		ResolvePath:       requestPath,
 	}
+}
+
+func requestPath(kind credential.CredentialType, path string) string {
+	if kind == credential.TypePersonalToken {
+		return "/tools/" + strings.TrimLeft(path, "/")
+	}
+	return path
 }
 
 func registerCommands(parent *cobra.Command, deps systemcmd.BuildDeps) error {

@@ -105,13 +105,12 @@ var _ = Describe("requestexec", func() {
 				key, err := credential.DeriveKey()
 				Expect(err).NotTo(HaveOccurred())
 				Expect(credential.Save(config.CredentialsPath("default"), cred, key)).To(Succeed())
-				runtime, err := ResolveRuntimeWithOptions(
-					"",
-					false,
-					false,
-					RuntimeOptions{PersonalTokenPathPrefix: "/tools"},
-				)
+				runtime, err := ResolveRuntime("", false, false)
 				Expect(err).NotTo(HaveOccurred())
+				runtime.ResolvePath = func(kind credential.CredentialType, path string) string {
+					Expect(kind).To(Equal(credential.TypePersonalToken))
+					return "/custom" + path
+				}
 				spec := RequestSpec{GatewayName: "bk-demo", Method: http.MethodGet, Path: "/demo/"}
 				_, err = ExecuteRawAPIRequest(runtime, spec)
 				Expect(err).NotTo(HaveOccurred())
@@ -127,7 +126,7 @@ var _ = Describe("requestexec", func() {
 					Expect(
 						requests[len(requests)-1].URL.Path,
 					).To(
-						Equal("/bk-demo/prod/tools/demo/"),
+						Equal("/bk-demo/prod/custom/demo/"),
 					)
 				}
 				for _, request := range requests {

@@ -635,7 +635,7 @@ https://bkapi.example.com/api/bk-iam/prod/api/v2/systems/
 
 个人模式不套用应用/用户字段拼装；默认要求任一认证维度的 action 都生成 Bearer 值，token 有效性、接口/MCP 权限及资源权限由服务端判断。`apigateway apply_gateway_permission` 需要应用身份，因此在命令内通过 `runtime.EnsureCredential()` 加载或复用凭据，仅接受包含非空 `bk_app_code` / `bk_app_secret` 的 `app_user` 凭据，拒绝 `access_token` / `personal_token` 凭据及显式 Bearer header；覆盖 `X-Bkapi-Authorization` 时也必须包含非空应用 code/secret，且不得包含 `access_token` / `personal_token` 字段。不符合要求时返回 `unsupported_credential_type`，dry-run 同样拒绝。此限制仅由该子命令执行，不代替服务端对直接 API 调用的鉴权限制。原始 `api` 仍加载凭据；明确无需认证的 action 不加载凭据且不生成认证头，即使 runtime 已缓存个人凭据。`auth status/check` 仅展示凭据类型及本地状态，不验证远端；`logout` 删除当前 context 凭据。
 
-系统可通过 `SystemSpec.PersonalTokenPathPrefix` 为自身及子模块指定个人令牌路径前缀。仅标准运维设置了 `/tools`。分组命令和兼容命令在加载个人令牌凭证后、拼接 URL 前添加前缀，预览和实际请求使用相同路径。其他凭证、匿名操作和原始 `api` 请求保持原路径。显式请求头不会触发路径切换。
+标准运维模块根据当前凭证类型选择请求路径。使用个人令牌时，分组命令和兼容命令会在原路径前加上 `/tools`，预览和实际请求使用相同路径。其他凭证、匿名操作和原始 `api` 请求保持原路径。显式请求头不会触发路径切换。
 
 YAML action 必须显式配置 `authConfig`，用于声明当前资源需要哪些认证维度：
 

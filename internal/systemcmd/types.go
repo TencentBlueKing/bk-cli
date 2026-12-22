@@ -23,6 +23,8 @@ import (
 	"io"
 
 	"github.com/spf13/cobra"
+
+	"github.com/TencentBlueKing/bk-cli/internal/credential"
 )
 
 // BuildDeps carries shared runtime inputs used when constructing system commands.
@@ -33,7 +35,7 @@ type BuildDeps struct {
 	IsInsecure func() bool
 	WarnWriter io.Writer
 
-	PersonalTokenPathPrefix string
+	ResolvePath func(credential.CredentialType, string) string
 }
 
 // RegisterGoActionsFunc adds Go-implemented actions to a system command.
@@ -45,8 +47,6 @@ type SystemSpec struct {
 	Description       string
 	YAMLFile          string
 	RegisterGoActions RegisterGoActionsFunc
+	ResolvePath       func(credential.CredentialType, string) string
 	Subsystems        []SystemSpec
-
-	// PersonalTokenPathPrefix applies to this system and its subsystems.
-	PersonalTokenPathPrefix string
 }

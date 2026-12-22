@@ -49,14 +49,14 @@ type Runtime struct {
 	Verbose     bool
 	Insecure    bool
 
-	personalTokenPathPrefix string
+	// ResolvePath optionally adjusts authenticated system action paths after credential loading.
+	ResolvePath func(credential.CredentialType, string) string
 }
 
 // RuntimeOptions controls request execution behavior beyond the persistent
 // context and output flags.
 type RuntimeOptions struct {
-	Insecure                bool
-	PersonalTokenPathPrefix string
+	Insecure bool
 }
 
 // RequestSpec describes a single outbound API request.
@@ -101,6 +101,11 @@ type RequestSpec struct {
 	HandleResponse func(*http.Response) (any, error)
 }
 
+// Raw API requests always load credentials. System actions follow their auth policy.
+func (spec RequestSpec) requiresCredential() bool {
+	return spec.AuthConfig == nil || spec.AuthConfig.RequiresAuth()
+}
+
 // RequestResult contains the envelope produced by a single API request.
 type RequestResult struct {
 	Envelope      *output.Envelope
@@ -132,8 +137,6 @@ func ResolveRuntimeWithOptions(
 		DryRun:      dryRun,
 		Verbose:     verbose,
 		Insecure:    opts.Insecure,
-
-		personalTokenPathPrefix: opts.PersonalTokenPathPrefix,
 	}, nil
 }
 
@@ -184,21 +187,6 @@ func ExecuteRawAPIRequest(runtime *Runtime, spec RequestSpec) (*RequestResult, e
 	return executeRequest(runtime, spec, rawAPITimeoutErrorLabel)
 }
 
-func (runtime *Runtime) resolveRequestPath(spec RequestSpec) (string, error) {
-	if spec.AuthConfig != nil && !spec.AuthConfig.RequiresAuth() {
-		return spec.Path, nil
-	}
-	if err := runtime.EnsureCredential(); err != nil {
-		return "", err
-	}
-	// Raw API calls use the caller's exact path even with a personal token.
-	if spec.AuthConfig != nil && runtime.personalTokenPathPrefix != "" &&
-		runtime.Credential.Type == credential.TypePersonalToken {
-		return runtime.personalTokenPathPrefix + "/" + strings.TrimLeft(spec.Path, "/"), nil
-	}
-	return spec.Path, nil
-}
-
 func executeRequest(runtime *Runtime, spec RequestSpec, timeoutErrorLabel string) (*RequestResult, error) {
 	if runtime == nil {
 		return nil, fmt.Errorf("runtime is required")
@@ -233,9 +221,13 @@ func executeRequest(runtime *Runtime, spec RequestSpec, timeoutErrorLabel string
 		)
 	}
 
-	path, err := runtime.resolveRequestPath(spec)
-	if err != nil {
-		return nil, err
+	if spec.requiresCredential() {
+		if err := runtime.EnsureCredential(); err != nil {
+			return nil, err
+		}
+		if spec.AuthConfig != nil && runtime.ResolvePath != nil {
+			spec.Path = runtime.ResolvePath(runtime.Credential.Type, spec.Path)
+		}
 	}
 
 	timeout, err := resolveTimeout(runtime.Config.Timeout, spec.Timeout, timeoutErrorLabel)
@@ -256,7 +248,7 @@ func executeRequest(runtime *Runtime, spec RequestSpec, timeoutErrorLabel string
 		)
 	}
 
-	fullURL, err := api.BuildURL(runtime.Config.BkAPIURLTmpl, gatewayName, spec.Stage, path)
+	fullURL, err := api.BuildURL(runtime.Config.BkAPIURLTmpl, gatewayName, spec.Stage, spec.Path)
 	if err != nil {
 		return nil, output.UserError("url_error", err.Error(), "Check bk_api_url_tmpl in config")
 	}
