@@ -48,12 +48,15 @@ type Runtime struct {
 	DryRun      bool
 	Verbose     bool
 	Insecure    bool
+
+	personalTokenPathPrefix string
 }
 
 // RuntimeOptions controls request execution behavior beyond the persistent
 // context and output flags.
 type RuntimeOptions struct {
-	Insecure bool
+	Insecure                bool
+	PersonalTokenPathPrefix string
 }
 
 // RequestSpec describes a single outbound API request.
@@ -129,6 +132,8 @@ func ResolveRuntimeWithOptions(
 		DryRun:      dryRun,
 		Verbose:     verbose,
 		Insecure:    opts.Insecure,
+
+		personalTokenPathPrefix: opts.PersonalTokenPathPrefix,
 	}, nil
 }
 
@@ -179,6 +184,21 @@ func ExecuteRawAPIRequest(runtime *Runtime, spec RequestSpec) (*RequestResult, e
 	return executeRequest(runtime, spec, rawAPITimeoutErrorLabel)
 }
 
+func (runtime *Runtime) resolveRequestPath(spec RequestSpec) (string, error) {
+	if spec.AuthConfig != nil && !spec.AuthConfig.RequiresAuth() {
+		return spec.Path, nil
+	}
+	if err := runtime.EnsureCredential(); err != nil {
+		return "", err
+	}
+	// Raw API calls use the caller's exact path even with a personal token.
+	if spec.AuthConfig != nil && runtime.personalTokenPathPrefix != "" &&
+		runtime.Credential.Type == credential.TypePersonalToken {
+		return runtime.personalTokenPathPrefix + "/" + strings.TrimLeft(spec.Path, "/"), nil
+	}
+	return spec.Path, nil
+}
+
 func executeRequest(runtime *Runtime, spec RequestSpec, timeoutErrorLabel string) (*RequestResult, error) {
 	if runtime == nil {
 		return nil, fmt.Errorf("runtime is required")
@@ -213,12 +233,9 @@ func executeRequest(runtime *Runtime, spec RequestSpec, timeoutErrorLabel string
 		)
 	}
 
-	// here the `bk-cli api` authConfig is nil; the `bk-cli action` authConfig is not nil
-	// would ensure the cred is loaded
-	if spec.AuthConfig == nil || spec.AuthConfig.RequiresAuth() {
-		if err := runtime.EnsureCredential(); err != nil {
-			return nil, err
-		}
+	path, err := runtime.resolveRequestPath(spec)
+	if err != nil {
+		return nil, err
 	}
 
 	timeout, err := resolveTimeout(runtime.Config.Timeout, spec.Timeout, timeoutErrorLabel)
@@ -239,7 +256,7 @@ func executeRequest(runtime *Runtime, spec RequestSpec, timeoutErrorLabel string
 		)
 	}
 
-	fullURL, err := api.BuildURL(runtime.Config.BkAPIURLTmpl, gatewayName, spec.Stage, spec.Path)
+	fullURL, err := api.BuildURL(runtime.Config.BkAPIURLTmpl, gatewayName, spec.Stage, path)
 	if err != nil {
 		return nil, output.UserError("url_error", err.Error(), "Check bk_api_url_tmpl in config")
 	}

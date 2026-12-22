@@ -133,14 +133,19 @@ func registerCommandGroups(
 			groupCmd.Short = withSystemCommandPrefix(spec.Description)
 		}
 
+		groupDeps := deps
+		if spec.PersonalTokenPathPrefix != "" {
+			groupDeps.PersonalTokenPathPrefix = spec.PersonalTokenPathPrefix
+		}
+
 		if spec.YAMLFile != "" {
-			if err := attachYAMLActions(groupCmd, spec, deps, yamlFS, groupName); err != nil {
+			if err := attachYAMLActions(groupCmd, spec, groupDeps, yamlFS, groupName); err != nil {
 				return err
 			}
 		}
 
 		if spec.RegisterGoActions != nil {
-			if err := spec.RegisterGoActions(groupCmd, deps); err != nil {
+			if err := spec.RegisterGoActions(groupCmd, groupDeps); err != nil {
 				return fmt.Errorf("failed to register Go actions for system %q: %w", groupName, err)
 			}
 		}
@@ -149,7 +154,7 @@ func registerCommandGroups(
 			if err := registerCommandGroups(
 				groupCmd,
 				spec.Subsystems,
-				deps,
+				groupDeps,
 				yamlFS,
 				depth+1,
 				groupPath,

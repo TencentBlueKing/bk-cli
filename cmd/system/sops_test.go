@@ -38,6 +38,7 @@ import (
 
 	systemtest "github.com/TencentBlueKing/bk-cli/cmd/system/testutil"
 	"github.com/TencentBlueKing/bk-cli/internal/config"
+	"github.com/TencentBlueKing/bk-cli/internal/credential"
 	systemcmd "github.com/TencentBlueKing/bk-cli/internal/systemcmd"
 )
 
@@ -82,6 +83,52 @@ var _ = Describe("SOPS grouped and flat commands", func() {
 			Expect(cmd.CommandPath()).To(Equal("bk-cli sops " + name))
 		}
 	})
+	DescribeTable(
+		"selects the SOPS route from the context credential",
+		func(cred credential.Credential, prefix string) {
+			Expect(systemtest.SetupTestContext("https://example.com/api")).To(Succeed())
+			key, err := credential.DeriveKey()
+			Expect(err).NotTo(HaveOccurred())
+			Expect(credential.Save(config.CredentialsPath("default"), &cred, key)).To(Succeed())
+
+			for _, tc := range []struct{ args, path string }{
+				{"project get_user_project_list", "get_user_project_list/"},
+				{"template get_template_info --template_id 9 --bk_biz_id 2", "get_template_info/9/2/"},
+				{"task create_task --template_id 9 --bk_biz_id 2 --name smoke", "create_task/9/2/"},
+				{"node get_task_node_data --task_id 7 --bk_biz_id 2 --node_id n --component_code bk_display", "get_task_node_data/2/7/"},
+				{"periodic get_periodic_task_list --bk_biz_id 2", "get_periodic_task_list/2/"},
+				{"plugin get_plugin_list --bk_biz_id 2", "get_plugin_list/2/"},
+				{"analytics get_task_effective_time --task_id 7 --bk_biz_id 2", "get_task_effective_time/7/2/"},
+				{"get_task_list --bk_biz_id 2", "get_task_list/2/"},
+				{"start_task --task_id 7 --bk_biz_id 2", "start_task/7/2/"},
+			} {
+				out, err := run(true, append(strings.Fields(tc.args), "--stage", "testing")...)
+				Expect(err).NotTo(HaveOccurred(), tc.args)
+				Expect(
+					out,
+				).To(
+					ContainSubstring("https://example.com/api/bk-sops/testing/"+prefix+tc.path),
+					tc.args,
+				)
+			}
+		},
+		Entry(
+			"personal token",
+			credential.Credential{Type: credential.TypePersonalToken, PersonalToken: "test-personal"},
+			"tools/",
+		),
+		Entry(
+			"access token",
+			credential.Credential{Type: credential.TypeAccessToken, AccessToken: "test-access"},
+			"",
+		),
+		Entry("app and token", credential.Credential{
+			Type: credential.TypeAppUser, BkAppCode: "app", BkAppSecret: "secret", BkToken: "token",
+		}, ""),
+		Entry("app and ticket", credential.Credential{
+			Type: credential.TypeAppUser, BkAppCode: "app", BkAppSecret: "secret", BkTicket: "ticket",
+		}, ""),
+	)
 	DescribeTable("treats an empty optional body like an omitted body", func(args string) {
 		Expect(systemtest.SetupTestContext("https://example.com")).To(Succeed())
 		base := append(strings.Fields(args), "--bk_biz_id", "2")

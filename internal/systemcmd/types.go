@@ -32,6 +32,8 @@ type BuildDeps struct {
 	IsVerbose  func() bool
 	IsInsecure func() bool
 	WarnWriter io.Writer
+
+	PersonalTokenPathPrefix string
 }
 
 // RegisterGoActionsFunc adds Go-implemented actions to a system command.
@@ -44,4 +46,7 @@ type SystemSpec struct {
 	YAMLFile          string
 	RegisterGoActions RegisterGoActionsFunc
 	Subsystems        []SystemSpec
+
+	// PersonalTokenPathPrefix applies to this system and its subsystems.
+	PersonalTokenPathPrefix string
 }

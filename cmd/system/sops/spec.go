@@ -30,10 +30,11 @@ import (
 // NewSystemSpec keeps the original flat commands alongside the grouped API.
 func NewSystemSpec() systemcmd.SystemSpec {
 	return systemcmd.SystemSpec{
-		Name:              "sops",
-		Description:       "BlueKing Standard OPS (SOPS) commands",
-		YAMLFile:          "sops/actions.yaml",
-		RegisterGoActions: registerCommands,
+		Name:                    "sops",
+		Description:             "BlueKing Standard OPS (SOPS) commands",
+		YAMLFile:                "sops/actions.yaml",
+		PersonalTokenPathPrefix: "/tools",
+		RegisterGoActions:       registerCommands,
 		Subsystems: []systemcmd.SystemSpec{
 			module("project", "Discover accessible projects"),
 			module("template", "Inspect and create flow templates and execution schemes"),

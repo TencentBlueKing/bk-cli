@@ -41,6 +41,7 @@ func ResolveRuntime(deps BuildDeps) (*syslib.Runtime, error) {
 		insecure = deps.IsInsecure()
 	}
 	return syslib.ResolveRuntimeWithOptions(ctxOverride, dryRun, verbose, syslib.RuntimeOptions{
-		Insecure: insecure,
+		Insecure:                insecure,
+		PersonalTokenPathPrefix: deps.PersonalTokenPathPrefix,
 	})
 }
