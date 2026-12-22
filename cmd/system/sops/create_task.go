@@ -28,7 +28,7 @@ import (
 	systemcmd "github.com/TencentBlueKing/bk-cli/internal/systemcmd"
 )
 
-func newCreateTaskCmd(deps systemcmd.BuildDeps) *cobra.Command {
+func newCreateTaskCmd(deps systemcmd.BuildDeps, grouped bool) *cobra.Command {
 	var (
 		bizID           int
 		templateID      int
@@ -61,7 +61,14 @@ func newCreateTaskCmd(deps systemcmd.BuildDeps) *cobra.Command {
 				return err
 			}
 
-			bodyJSON, err := buildCreateTaskBody(body, name, constants, source, schemes)
+			// The flat command leaves explicit bodies to the shared JSON reader, as in v0.3.1.
+			bodyJSON := body
+			switch {
+			case body == "":
+				bodyJSON, err = buildCreateTaskBody(name, constants, source, schemes)
+			case grouped:
+				bodyJSON, err = validatedBody("create_task", body)
+			}
 			if err != nil {
 				return err
 			}
@@ -93,10 +100,7 @@ func newCreateTaskCmd(deps systemcmd.BuildDeps) *cobra.Command {
 	return cmd
 }
 
-func buildCreateTaskBody(bodyOverride, name, constants, source, schemes string) (string, error) {
-	if bodyOverride != "" {
-		return validatedBody("create_task", bodyOverride)
-	}
+func buildCreateTaskBody(name, constants, source, schemes string) (string, error) {
 	if err := systemcmd.ValidateNonEmptyStringFlag("name", name); err != nil {
 		return "", err
 	}

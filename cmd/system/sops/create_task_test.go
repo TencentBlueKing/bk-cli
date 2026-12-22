@@ -47,7 +47,7 @@ var _ = Describe("sops create_task", func() {
 	It("encodes constants as a nested JSON object", func() {
 		Expect(systemtest.SetupTestContext("https://bkapi.example.com/api")).To(Succeed())
 
-		cmd := newCreateTaskCmd(systemtest.BuildDeps(true))
+		cmd := newCreateTaskCmd(systemtest.BuildDeps(true), false)
 		Expect(cmd.Flags().Set("bk_biz_id", "2")).To(Succeed())
 		Expect(cmd.Flags().Set("template_id", "100")).To(Succeed())
 		Expect(cmd.Flags().Set("name", "deploy")).To(Succeed())
@@ -71,7 +71,7 @@ var _ = Describe("sops create_task", func() {
 	})
 
 	It("rejects constants that are not a JSON object", func() {
-		_, err := buildCreateTaskBody("", "deploy", `["bad"]`, "", "")
+		_, err := buildCreateTaskBody("deploy", `["bad"]`, "", "")
 		Expect(err).To(HaveOccurred())
 		Expect(err.Error()).To(ContainSubstring("constants"))
 	})
@@ -80,7 +80,7 @@ var _ = Describe("sops create_task", func() {
 var _ = Describe("SOPS request validation", func() {
 	It("accepts scheme keys, numeric IDs and arrays without rounding large IDs", func() {
 		for _, id := range []string{"12", "team-A", `[9007199254740993,"team-A"]`} {
-			body, err := buildCreateTaskBody("", "deploy", "", "common", id)
+			body, err := buildCreateTaskBody("deploy", "", "common", id)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(body).To(ContainSubstring(id))
 			Expect(body).To(ContainSubstring(`"template_source":"common"`))
@@ -88,19 +88,19 @@ var _ = Describe("SOPS request validation", func() {
 	})
 	It("rejects invalid IDs and template sources", func() {
 		for _, input := range []string{"-1", "0", "[", "[]", "[false]", `[""]`, "[1.5]", "{}"} {
-			_, err := buildCreateTaskBody("", "deploy", "", "business", input)
+			_, err := buildCreateTaskBody("deploy", "", "business", input)
 			Expect(err).To(HaveOccurred(), input)
 		}
-		_, err := buildCreateTaskBody("", "deploy", "", "invalid", "")
+		_, err := buildCreateTaskBody("deploy", "", "invalid", "")
 		Expect(err).To(HaveOccurred())
 	})
 	It("compares numeric and named schemes without losing integer precision", func() {
 		for _, value := range []string{`[12,12]`, `[12,"12"]`, `["012",12]`, `["x","x"]`, `[12,"１２"]`, `["٠١٢","１２"]`, `["０1２",12]`} {
-			_, err := buildCreateTaskBody("", "deploy", "", "project", value)
+			_, err := buildCreateTaskBody("deploy", "", "project", value)
 			Expect(err).To(MatchError(ContainSubstring("duplicate")), value)
 		}
 		const ids = `[9007199254740992,9007199254740993,"release","a１２","a12"]`
-		body, err := buildCreateTaskBody("", "deploy", "", "project", ids)
+		body, err := buildCreateTaskBody("deploy", "", "project", ids)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(body).To(ContainSubstring(ids))
 		Expect(body).To(ContainSubstring(`"template_source":"project"`))

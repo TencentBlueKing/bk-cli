@@ -162,6 +162,35 @@ var _ = Describe("SOPS grouped and flat commands", func() {
 		_, err = run(true, "task", "get_tasks_status", "--bk_biz_id", "2", "--body", "[]")
 		Expect(err).To(MatchError(ContainSubstring("JSON object")))
 	})
+	DescribeTable("keeps flat create_task overrides on the shared JSON path", func(payload, groupedError string) {
+		Expect(systemtest.SetupTestContext("https://example.com")).To(Succeed())
+		path := filepath.Join(dir, "task.json")
+		Expect(os.WriteFile(path, []byte(payload), 0o600)).To(Succeed())
+		input, err := os.Open(path)
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(input.Close)
+		original := os.Stdin
+		os.Stdin = input
+		DeferCleanup(func() { os.Stdin = original })
+
+		for _, body := range []string{payload, "@" + path, "-"} {
+			out, err := run(true, "create_task", "--bk_biz_id", "2", "--template_id", "100",
+				"--name", "ignored", "--constants", "ignored", "--body", body)
+			if payload == "[" {
+				Expect(err).To(MatchError(ContainSubstring("request_error")), body)
+				continue
+			}
+			Expect(err).NotTo(HaveOccurred(), body)
+			Expect(out).To(ContainSubstring(`"body": `+payload), body)
+			Expect(out).NotTo(ContainSubstring("ignored"))
+		}
+		_, err = run(true, "task", "create_task", "--bk_biz_id", "2", "--template_id", "100", "--body", payload)
+		Expect(err).To(MatchError(ContainSubstring(groupedError)))
+	},
+		Entry("array", "[]", "JSON object"),
+		Entry("empty object", "{}", "name cannot be empty"),
+		Entry("invalid JSON", "[", "JSON object"),
+	)
 	It("documents the task filter version limits in both flag descriptions", func() {
 		cmd, _, err := build(true).Find([]string{"sops", "task", "get_task_list"})
 		Expect(err).NotTo(HaveOccurred())
@@ -324,7 +353,7 @@ var _ = Describe("SOPS grouped and flat commands", func() {
 		Expect(result).NotTo(ContainSubstring("ignored"))
 		conflict := []byte(`{"name":"from-file","template_schemes_id":12,"pipeline_tree":{}}`)
 		Expect(os.WriteFile(path, conflict, 0o600)).To(Succeed())
-		_, err = run(true, "create_task", "--bk_biz_id", "2", "--template_id", "10", "--body", "@"+path)
+		_, err = run(true, "task", "create_task", "--bk_biz_id", "2", "--template_id", "10", "--body", "@"+path)
 		Expect(err).To(MatchError(ContainSubstring("pipeline_tree")))
 	})
 	It("preserves an IAM denial without retrying or printing the access token", func() {

@@ -81,5 +81,6 @@ bk-cli sops node get_node_job_executed_log --bk_biz_id 2 --task_id 101 --node_id
 ## 版本与权限
 
 - 原有 `bk-cli sops get_template_list`、`get_task_list`、`get_task_detail`、`get_task_status`、`create_task`、`start_task`、`operate_task` 可继续使用。
+- 旧命令 `bk-cli sops create_task` 显式传入 `--body` 时只校验 JSON 语法，预览成功不代表服务端会接受该请求。推荐使用 `bk-cli sops task create_task`，它还会检查请求体是否为对象、是否有任务名称及执行方案是否冲突。
 - `create_template`、`create_template_scheme`、`modify_constants_for_task`、`get_node_job_executed_log`、`get_plugin_detail`、`get_plugin_base_info` 在部分版本缺少网关声明或实现。资源不存在时核对当前环境和网关发布版本。
 - CLI 包含命令并不保证当前网关允许使用个人令牌。接口未开放时联系网关负责人，令牌未授权时核对所选 API，应用缺权时申请对应资源。若标准运维返回 IAM 拒绝，按具体项目、模板或任务申请操作权限。不能从 MCP 授权推断 API 授权。

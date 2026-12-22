@@ -60,8 +60,11 @@ func registerCommands(parent *cobra.Command, deps systemcmd.BuildDeps) error {
 		parent.AddCommand(newGetTemplateInfoCmd(deps))
 	}
 	if parent.Name() == "sops" || parent.Name() == "task" {
-		for _, cmd := range []*cobra.Command{newCreateTaskCmd(deps), newStartTaskCmd(deps), newOperateTaskCmd(deps)} {
-			if parent.Name() == "task" {
+		grouped := parent.Name() == "task"
+		for _, cmd := range []*cobra.Command{
+			newCreateTaskCmd(deps, grouped), newStartTaskCmd(deps), newOperateTaskCmd(deps),
+		} {
+			if grouped {
 				cmd.Example = strings.ReplaceAll(cmd.Example, "bk-cli sops ", "bk-cli sops task ")
 			}
 			parent.AddCommand(cmd)
