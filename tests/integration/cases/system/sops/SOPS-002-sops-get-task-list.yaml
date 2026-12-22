@@ -43,6 +43,8 @@ steps:
       checks:
         - path: ok
           equals: true
+        - path: data.path
+          equals: /bk-sops/prod/tools/get_task_list/2/
         - path: data.query.keyword
           equals: deploy
         - path: data.query.limit

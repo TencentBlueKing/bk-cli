@@ -133,7 +133,6 @@ func registerCommandGroups(
 			groupCmd.Short = withSystemCommandPrefix(spec.Description)
 		}
 
-		deps.ResolvePath = spec.ResolvePath
 		if spec.YAMLFile != "" {
 			if err := attachYAMLActions(groupCmd, spec, deps, yamlFS, groupName); err != nil {
 				return err

@@ -64,7 +64,7 @@ func newStartTaskCmd(deps systemcmd.BuildDeps) *cobra.Command {
 			return systemcmd.ExecuteRequest(cmd, runtime, "start_task", syslib.RequestSpec{
 				GatewayName: gatewayName,
 				Method:      "POST",
-				Path:        fmt.Sprintf("/start_task/%d/%d/", taskID, bizID),
+				Path:        fmt.Sprintf("/tools/start_task/%d/%d/", taskID, bizID),
 				BodyJSON:    bodyJSON,
 				Headers:     headers,
 				Stage:       stage,

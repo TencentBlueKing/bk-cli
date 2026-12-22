@@ -26,6 +26,6 @@ steps:
       checks:
         - {path: ok, equals: true}
         - {path: data.method, equals: "GET"}
-        - {path: data.path, equals: "/bk-sops/prod/get_node_job_executed_log/101/2/"}
+        - {path: data.path, equals: "/bk-sops/prod/tools/get_node_job_executed_log/101/2/"}
         - {path: data.query.node_id, equals: "nodeA"}
         - {path: data.query.target_ip, equals: "192.0.2.1"}

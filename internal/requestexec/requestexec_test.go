@@ -107,14 +107,9 @@ var _ = Describe("requestexec", func() {
 				Expect(credential.Save(config.CredentialsPath("default"), cred, key)).To(Succeed())
 				runtime, err := ResolveRuntime("", false, false)
 				Expect(err).NotTo(HaveOccurred())
-				runtime.ResolvePath = func(kind credential.CredentialType, path string) string {
-					Expect(kind).To(Equal(credential.TypePersonalToken))
-					return "/custom" + path
-				}
 				spec := RequestSpec{GatewayName: "bk-demo", Method: http.MethodGet, Path: "/demo/"}
 				_, err = ExecuteRawAPIRequest(runtime, spec)
 				Expect(err).NotTo(HaveOccurred())
-				Expect(requests[0].URL.Path).To(Equal("/bk-demo/prod/demo/"))
 				for _, policy := range []*api.AuthRequirements{
 					{AppVerifiedRequired: true},
 					{UserVerifiedRequired: true},
@@ -123,11 +118,6 @@ var _ = Describe("requestexec", func() {
 					spec.AuthConfig = policy
 					_, err = ExecuteRequest(runtime, spec)
 					Expect(err).NotTo(HaveOccurred())
-					Expect(
-						requests[len(requests)-1].URL.Path,
-					).To(
-						Equal("/bk-demo/prod/custom/demo/"),
-					)
 				}
 				for _, request := range requests {
 					Expect(
@@ -163,7 +153,6 @@ var _ = Describe("requestexec", func() {
 				spec.AuthConfig = &api.AuthRequirements{}
 				_, err = ExecuteRequest(runtime, spec)
 				Expect(err).NotTo(HaveOccurred())
-				Expect(requests[len(requests)-1].URL.Path).To(Equal("/bk-demo/prod/demo/"))
 				Expect(requests[len(requests)-1].Header.Get("Authorization")).To(BeEmpty())
 				Expect(requests[len(requests)-1].Header.Get("X-Bkapi-Authorization")).To(BeEmpty())
 				Expect(credential.Delete(config.CredentialsPath("default"))).To(Succeed())

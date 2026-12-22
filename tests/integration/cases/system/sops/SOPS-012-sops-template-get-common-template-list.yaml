@@ -18,4 +18,4 @@ steps:
       checks:
         - {path: ok, equals: true}
         - {path: data.method, equals: "GET"}
-        - {path: data.path, equals: "/bk-sops/prod/get_common_template_list/"}
+        - {path: data.path, equals: "/bk-sops/prod/tools/get_common_template_list/"}

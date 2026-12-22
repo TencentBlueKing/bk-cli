@@ -31,7 +31,7 @@ steps:
       checks:
         - {path: ok, equals: true}
         - {path: data.method, equals: "GET"}
-        - {path: data.path, equals: "/bk-sops/prod/get_task_list/2/"}
+        - {path: data.path, equals: "/bk-sops/prod/tools/get_task_list/2/"}
         - {path: data.query.keyword, equals: "deploy"}
         - {path: data.query.limit, equals: "50"}
         - {path: data.query.template_source, equals: "project"}

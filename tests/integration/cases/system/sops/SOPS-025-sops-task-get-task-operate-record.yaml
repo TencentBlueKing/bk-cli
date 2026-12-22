@@ -24,5 +24,5 @@ steps:
       checks:
         - {path: ok, equals: true}
         - {path: data.method, equals: "GET"}
-        - {path: data.path, equals: "/bk-sops/prod/get_task_operate_record/101/2/"}
+        - {path: data.path, equals: "/bk-sops/prod/tools/get_task_operate_record/101/2/"}
         - {path: data.query.node_id, equals: "nodeA"}

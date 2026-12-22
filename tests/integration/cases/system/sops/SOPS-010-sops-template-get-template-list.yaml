@@ -22,5 +22,5 @@ steps:
       checks:
         - {path: ok, equals: true}
         - {path: data.method, equals: "GET"}
-        - {path: data.path, equals: "/bk-sops/prod/get_template_list/2/"}
+        - {path: data.path, equals: "/bk-sops/prod/tools/get_template_list/2/"}
         - {path: data.query.name_keyword, equals: "deploy"}

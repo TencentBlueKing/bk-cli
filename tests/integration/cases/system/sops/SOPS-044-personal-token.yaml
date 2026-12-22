@@ -1,5 +1,5 @@
 id: SOPS-044
-name: SOPS personal token routes and credential switching
+name: SOPS tools paths across credentials and raw API passthrough
 tags: [suite-integration, personal-token]
 steps:
   - name: init mock context
@@ -23,7 +23,7 @@ steps:
         - {path: data.method, equals: POST}
         - {path: data.path, equals: /bk-sops/prod/tools/create_task/100/2/}
         - {path: data.body.name, equals: smoke}
-  - name: flat command uses the same personal route
+  - name: flat command uses the same tools path
     command: [sops, operate_task, --bk_biz_id, "2", --task_id, "101", --action, pause, --header, "X-Mock-Scenario:PERSONAL-TOKEN"]
     expect:
       exit_code: 0
@@ -46,9 +46,9 @@ steps:
   - name: switch back to an access token
     command: [auth, login, --access_token, integration-token]
     expect: {exit_code: 0}
-  - name: manual headers do not change the credential route
+  - name: access token and manual headers keep the tools path
     command: [sops, task, get_task_status, --bk_biz_id, "2", --task_id, "101", --header, "Authorization:Bearer manual", --dry-run]
     expect:
       exit_code: 0
       checks:
-        - {path: request.url, contains: "/bk-sops/prod/get_task_status/101/2/"}
+        - {path: request.url, contains: "/bk-sops/prod/tools/get_task_status/101/2/"}

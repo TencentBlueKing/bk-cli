@@ -82,6 +82,6 @@ bk-cli sops node get_node_job_executed_log --bk_biz_id 2 --task_id 101 --node_id
 ## 版本与权限
 
 - `create_template`、`create_template_scheme`、`modify_constants_for_task`、`get_node_job_executed_log`、`get_plugin_detail`、`get_plugin_base_info` 在部分版本缺少网关声明或实现。资源不存在时核对当前环境和网关发布版本。
-- 使用个人令牌登录时，标准运维命令自动请求目标环境下的 `/tools/` 路径。例如查询任务状态会访问 `/tools/get_task_status/{task_id}/{bk_biz_id}/`。请确认该环境已发布对应的 `tools_get_task_status` 等资源，并为令牌授权。请求失败时不会自动重试原路径。
-- 使用应用凭证或 Access Token 时沿用原路径。路由由当前 context 的凭证类型决定，手动设置 `--header` 不会切换路径。`bk-cli api` 直接使用传入的路径。
-- CLI 包含命令并不保证当前网关允许使用个人令牌。接口未开放时联系网关负责人，令牌未授权时核对所选 API，应用缺权时申请对应资源。若标准运维返回 IAM 拒绝，按具体项目、模板或任务申请操作权限。不能从 MCP 授权推断 API 授权。
+- 所有 `bk-cli sops` 命令都使用 `/tools/` 路径。例如查询任务状态会访问 `/tools/get_task_status/{task_id}/{bk_biz_id}/`。请先确认目标环境已发布对应的 `tools_*` 资源。请求失败时不会回退到原路径。
+- 切换凭证不会改变请求路径。使用应用凭证时，请核对应用对新资源的授权。原接口的授权不能证明应用已获得新资源权限。`bk-cli api` 仍使用调用者传入的路径。
+- CLI 包含命令并不保证当前网关允许使用个人令牌。接口未开放时联系网关负责人，令牌未授权时核对所选 API，应用缺权时联系网关管理员授权。若标准运维返回 IAM 拒绝，按具体项目、模板或任务申请操作权限。不能从 MCP 授权推断 API 授权。

@@ -22,7 +22,7 @@ steps:
       checks:
         - {path: ok, equals: true}
         - {path: data.method, equals: "POST"}
-        - {path: data.path, equals: "/bk-sops/prod/get_tasks_status/2/"}
+        - {path: data.path, equals: "/bk-sops/prod/tools/get_tasks_status/2/"}
         - {path: data.body.task_id_list.0, equals: 101}
         - {path: data.body.task_id_list.1, equals: 102}
         - {path: data.body.include_children_status, equals: true}

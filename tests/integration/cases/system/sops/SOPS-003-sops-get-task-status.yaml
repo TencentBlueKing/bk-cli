@@ -40,4 +40,4 @@ steps:
         - path: ok
           equals: true
         - path: data.path
-          contains: /bk-sops/prod/get_task_status/100/2/
+          equals: /bk-sops/prod/tools/get_task_status/100/2/

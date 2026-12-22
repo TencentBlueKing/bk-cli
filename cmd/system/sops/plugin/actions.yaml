@@ -4,7 +4,7 @@ actions:
   - name: get_plugin_list
     description: "List plugins"
     method: GET
-    path: /get_plugin_list/{bk_biz_id}/
+    path: /tools/get_plugin_list/{bk_biz_id}/
     authConfig:
       appVerifiedRequired: true
       userVerifiedRequired: true
@@ -18,7 +18,7 @@ actions:
   - name: get_plugin_detail
     description: "Get the specified plugin version"
     method: GET
-    path: /get_plugin_detail/{bk_biz_id}/
+    path: /tools/get_plugin_detail/{bk_biz_id}/
     authConfig:
       appVerifiedRequired: true
       userVerifiedRequired: true
@@ -34,7 +34,7 @@ actions:
   - name: get_plugin_base_info
     description: "Get plugin metadata"
     method: GET
-    path: /get_plugin_base_info/{bk_biz_id}/
+    path: /tools/get_plugin_base_info/{bk_biz_id}/
     authConfig:
       appVerifiedRequired: true
       userVerifiedRequired: true

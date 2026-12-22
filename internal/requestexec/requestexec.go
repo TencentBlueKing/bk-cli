@@ -48,9 +48,6 @@ type Runtime struct {
 	DryRun      bool
 	Verbose     bool
 	Insecure    bool
-
-	// ResolvePath optionally adjusts authenticated system action paths after credential loading.
-	ResolvePath func(credential.CredentialType, string) string
 }
 
 // RuntimeOptions controls request execution behavior beyond the persistent
@@ -99,11 +96,6 @@ type RequestSpec struct {
 	// and failures. Callback errors propagate unchanged. Redirects are not followed
 	// for these downloads to avoid leaking authentication or repeating requests.
 	HandleResponse func(*http.Response) (any, error)
-}
-
-// Raw API requests always load credentials. System actions follow their auth policy.
-func (spec RequestSpec) requiresCredential() bool {
-	return spec.AuthConfig == nil || spec.AuthConfig.RequiresAuth()
 }
 
 // RequestResult contains the envelope produced by a single API request.
@@ -221,12 +213,11 @@ func executeRequest(runtime *Runtime, spec RequestSpec, timeoutErrorLabel string
 		)
 	}
 
-	if spec.requiresCredential() {
+	// here the `bk-cli api` authConfig is nil; the `bk-cli action` authConfig is not nil
+	// would ensure the cred is loaded
+	if spec.AuthConfig == nil || spec.AuthConfig.RequiresAuth() {
 		if err := runtime.EnsureCredential(); err != nil {
 			return nil, err
-		}
-		if spec.AuthConfig != nil && runtime.ResolvePath != nil {
-			spec.Path = runtime.ResolvePath(runtime.Credential.Type, spec.Path)
 		}
 	}
 

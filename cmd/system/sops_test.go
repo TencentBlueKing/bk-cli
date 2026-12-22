@@ -84,8 +84,8 @@ var _ = Describe("SOPS grouped and flat commands", func() {
 		}
 	})
 	DescribeTable(
-		"selects the SOPS route from the context credential",
-		func(cred credential.Credential, prefix string) {
+		"uses the SOPS tools path with every credential type",
+		func(cred credential.Credential) {
 			Expect(systemtest.SetupTestContext("https://example.com/api")).To(Succeed())
 			key, err := credential.DeriveKey()
 			Expect(err).NotTo(HaveOccurred())
@@ -107,7 +107,7 @@ var _ = Describe("SOPS grouped and flat commands", func() {
 				Expect(
 					out,
 				).To(
-					ContainSubstring("https://example.com/api/bk-sops/testing/"+prefix+tc.path),
+					ContainSubstring("https://example.com/api/bk-sops/testing/tools/"+tc.path),
 					tc.args,
 				)
 			}
@@ -115,19 +115,17 @@ var _ = Describe("SOPS grouped and flat commands", func() {
 		Entry(
 			"personal token",
 			credential.Credential{Type: credential.TypePersonalToken, PersonalToken: "test-personal"},
-			"tools/",
 		),
 		Entry(
 			"access token",
 			credential.Credential{Type: credential.TypeAccessToken, AccessToken: "test-access"},
-			"",
 		),
 		Entry("app and token", credential.Credential{
 			Type: credential.TypeAppUser, BkAppCode: "app", BkAppSecret: "secret", BkToken: "token",
-		}, ""),
+		}),
 		Entry("app and ticket", credential.Credential{
 			Type: credential.TypeAppUser, BkAppCode: "app", BkAppSecret: "secret", BkTicket: "ticket",
-		}, ""),
+		}),
 	)
 	DescribeTable("treats an empty optional body like an omitted body", func(args string) {
 		Expect(systemtest.SetupTestContext("https://example.com")).To(Succeed())

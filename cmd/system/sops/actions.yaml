@@ -5,7 +5,7 @@ actions:
   - name: get_template_list
     description: "List flow templates in a business"
     method: GET
-    path: "/get_template_list/{bk_biz_id}/"
+    path: "/tools/get_template_list/{bk_biz_id}/"
     authConfig:
       appVerifiedRequired: true
       userVerifiedRequired: true
@@ -28,7 +28,7 @@ actions:
   - name: get_task_list
     description: "List tasks in a business"
     method: GET
-    path: "/get_task_list/{bk_biz_id}/"
+    path: "/tools/get_task_list/{bk_biz_id}/"
     authConfig:
       appVerifiedRequired: true
       userVerifiedRequired: true
@@ -63,7 +63,7 @@ actions:
   - name: get_task_status
     description: "Query task execution status"
     method: GET
-    path: "/get_task_status/{task_id}/{bk_biz_id}/"
+    path: "/tools/get_task_status/{task_id}/{bk_biz_id}/"
     authConfig:
       appVerifiedRequired: true
       userVerifiedRequired: true
@@ -88,7 +88,7 @@ actions:
   - name: get_task_detail
     description: "Query task details including name, template, and input parameters"
     method: GET
-    path: "/get_task_detail/{task_id}/{bk_biz_id}/"
+    path: "/tools/get_task_detail/{task_id}/{bk_biz_id}/"
     authConfig:
       appVerifiedRequired: true
       userVerifiedRequired: true
