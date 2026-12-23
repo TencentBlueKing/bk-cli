@@ -811,6 +811,18 @@ var _ = Describe("requestexec", func() {
 			))
 		})
 
+		It("bounds --body input while reading when a limit is given", func() {
+			bodyPath := tmpDir + "/body.json"
+			Expect(os.WriteFile(bodyPath, []byte(`{"a":1}`), 0o600)).To(Succeed())
+			for _, body := range []string{`{"a":1}`, "@" + bodyPath, "-"} {
+				_, err := ReadBodyInput(body, strings.NewReader(`{"a":1}`), 6)
+				Expect(err).To(MatchError(ContainSubstring("exceeds 6 bytes")), body)
+				data, err := ReadBodyInput(body, strings.NewReader(`{"a":1}`), 7)
+				Expect(err).NotTo(HaveOccurred(), body)
+				Expect(string(data)).To(Equal(`{"a":1}`))
+			}
+		})
+
 		It("reads request body JSON from an @file reference", func() {
 			writeRequestExecContext("default", "https://bkapi.example.com/api", true)
 			bodyPath := tmpDir + "/body.json"

@@ -33,33 +33,64 @@ const (
 // ResolveBodyJSON reads the inline, file or stdin form of --body for commands
 // that need to validate the JSON before passing it to the shared executor.
 func ResolveBodyJSON(body string) (string, error) {
+	data, err := ReadBodyInput(body, os.Stdin, 0)
+	if err != nil {
+		return "", err
+	}
+	return string(data), nil
+}
+
+// ReadBodyInput resolves the shared --body syntax: inline text, @file, or - for
+// stdin. A positive limit rejects file and stdin input larger than limit bytes
+// while reading, so oversized input is never fully buffered.
+func ReadBodyInput(body string, stdin io.Reader, limit int64) ([]byte, error) {
 	switch {
 	case body == bodyStdinToken:
-		data, err := io.ReadAll(os.Stdin)
+		data, err := readLimited(stdin, limit)
 		if err != nil {
-			return "", fmt.Errorf("failed to read --body stdin: %w", err)
+			return nil, fmt.Errorf("failed to read --body stdin: %w", err)
 		}
-		return bodyDataString("stdin", data)
+		return bodyData("stdin", data)
 	case strings.HasPrefix(body, bodyFilePrefix):
 		path := strings.TrimPrefix(body, bodyFilePrefix)
 		if path == "" {
-			return "", fmt.Errorf("--body @file path is required")
+			return nil, fmt.Errorf("--body @file path is required")
 		}
-
-		data, err := os.ReadFile(path)
+		file, err := os.Open(path)
 		if err != nil {
-			return "", fmt.Errorf("failed to read --body file %q: %w", path, err)
+			return nil, fmt.Errorf("failed to read --body file %q: %w", path, err)
 		}
-		return bodyDataString(fmt.Sprintf("file %q", path), data)
+		defer func() { _ = file.Close() }()
+		data, err := readLimited(file, limit)
+		if err != nil {
+			return nil, fmt.Errorf("failed to read --body file %q: %w", path, err)
+		}
+		return bodyData(fmt.Sprintf("file %q", path), data)
 	default:
-		return body, nil
+		if limit > 0 && int64(len(body)) > limit {
+			return nil, fmt.Errorf("--body exceeds %d bytes", limit)
+		}
+		return []byte(body), nil
 	}
 }
 
-func bodyDataString(source string, data []byte) (string, error) {
-	if len(data) == 0 {
-		return "", fmt.Errorf("--body %s is empty", source)
+func readLimited(reader io.Reader, limit int64) ([]byte, error) {
+	if limit <= 0 {
+		return io.ReadAll(reader)
 	}
+	data, err := io.ReadAll(io.LimitReader(reader, limit+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > limit {
+		return nil, fmt.Errorf("input exceeds %d bytes", limit)
+	}
+	return data, nil
+}
 
-	return string(data), nil
+func bodyData(source string, data []byte) ([]byte, error) {
+	if len(data) == 0 {
+		return nil, fmt.Errorf("--body %s is empty", source)
+	}
+	return data, nil
 }

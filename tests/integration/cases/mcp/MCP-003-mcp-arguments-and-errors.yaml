@@ -1,0 +1,43 @@
+id: MCP-003
+name: mcp validates arguments locally and classifies tool outcomes
+tags:
+  - coverage-mcp
+  - suite-integration
+steps:
+  - name: add the mock server
+    command: [mcp, add, fixture, "${MOCK_API_BASE_URL}/mcp", --header, "Authorization: Bearer integration-mcp"]
+    expect:
+      exit_code: 0
+  - name: missing required argument fails before calling
+    command: [mcp, fixture, echo, --count, "1"]
+    expect:
+      exit_code: 1
+      checks:
+        - {path: error.code, equals: invalid_mcp_arguments}
+  - name: unknown tool after complete discovery
+    command: [mcp, fixture, missing, --body, "{}"]
+    expect:
+      exit_code: 1
+      checks:
+        - {path: error.code, equals: mcp_tool_not_found}
+  - name: tool error keeps the result
+    command: [mcp, fixture, fail, --text, x]
+    expect:
+      exit_code: 2
+      checks:
+        - {path: error.code, equals: mcp_tool_error}
+        - {path: data.result.isError, equals: true}
+  - name: JSON-RPC error is reported
+    command: [mcp, fixture, rpc_error, --text, x]
+    expect:
+      exit_code: 2
+      checks:
+        - {path: error.code, equals: mcp_protocol_error}
+        - {path: data.rpc_error.code, equals: -32602}
+  - name: input_required is not continued
+    command: [mcp, fixture, needs_input, --text, x]
+    expect:
+      exit_code: 2
+      checks:
+        - {path: error.code, equals: mcp_capability_unsupported}
+        - {path: data.result.resultType, equals: input_required}

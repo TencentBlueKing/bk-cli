@@ -6,10 +6,11 @@
 
 `bk-cli` 是一个和 BlueKing 平台 API 交互的命令行工具。
 
-你可以把它理解成两种用法：
+你可以把它理解成三种用法：
 
 1. 直接调用任意网关接口：`bk-cli api ...`
 2. 使用已经封装好的高层命令：`bk-cli apigateway ...`、`bk-cli cmdb ...`、`bk-cli job ...`
+3. 发现并调用远程 MCP 工具：`bk-cli mcp <server> ...`，使用独立的配置文件，不依赖 context 和 `auth login`
 
 如果你是第一次接触，建议先记住这几个点：
 
@@ -480,6 +481,42 @@ bk-cli job fast_execute_script --help
 bk-cli paas create_cloud_native_app -h --body-schema
 ```
 
+### 调用远程 MCP 工具
+
+`bk-cli mcp` 调用远程 MCP server 提供的工具。它**不使用** `auth login` 的凭据和 context，认证只来自配置文件里该 server 的 headers。
+
+先添加 server（写入 `~/.bk-cli/mcp.json`，也可以用 `--config` 指定文件）：
+
+```bash
+bk-cli mcp add demo https://mcp.example.com/demo/mcp/ --header 'Authorization: Bearer your-personal-token'
+```
+
+也可以直接编辑这个文件：
+
+```json
+{
+  "mcpServers": {
+    "demo": {
+      "type": "http",
+      "url": "https://mcp.example.com/demo/mcp/",
+      "headers": {"Authorization": "Bearer your-personal-token"}
+    }
+  }
+}
+```
+
+header 值按原样发送，不展开环境变量。也可以用 `--config` 指向 Claude Code、Cursor 的 `mcp.json`，其中用不了的 server（如 stdio）会被跳过。使用蓝鲸认证时配置 `X-Bkapi-Authorization`，不要和 `Authorization` 同时配置。
+
+```bash
+bk-cli mcp --list                    # 查看已配置的 server
+bk-cli mcp demo --check              # 检查连接和工具发现
+bk-cli mcp demo search --help        # 查看工具参数
+bk-cli mcp demo search --keyword '网关错误' --limit 20
+bk-cli mcp demo search --body @arguments.json
+```
+
+如果失败结果里有 `"execution_state": "unknown"`，说明调用可能已经在服务端执行，请先确认业务状态，**不要直接重跑写操作**。参数规则、错误码和排障见 `bk-cli skills read bk-cli-mcp`。
+
 ## 6. 这些参数很常用
 
 ### `--context`
@@ -550,7 +587,7 @@ bk-cli api bk-apigateway GET /api/v2/open/gateways/ | jq .
 
 ### 内置 jq 筛选
 
-raw API 和所有 system action 可以直接用 `--jq` 查询完整最终 envelope：
+raw API、MCP 和所有 system action 可以直接用 `--jq` 查询完整最终 envelope：
 
 ```bash
 # 提取网关名称，每个名称是一行带引号的 JSON 字符串
