@@ -43,7 +43,7 @@ steps:
       checks:
         - {path: ok, equals: true}
         - {path: data.method, equals: "POST"}
-        - {path: data.path, equals: "/bk-sops/prod/create_template/2/"}
+        - {path: data.path, equals: "/bk-sops/prod/tools/create_template/2/"}
         - {path: data.body.name, equals: "demo"}
         - {path: data.body.pipeline_tree.start_event.outgoing, equals: "first"}
         - {path: data.body.pipeline_tree.flows.first.target, equals: "timer"}

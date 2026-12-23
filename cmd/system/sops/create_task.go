@@ -76,7 +76,7 @@ func newCreateTaskCmd(deps systemcmd.BuildDeps, grouped bool) *cobra.Command {
 			return systemcmd.ExecuteRequest(cmd, runtime, "create_task", syslib.RequestSpec{
 				GatewayName: gatewayName,
 				Method:      "POST",
-				Path:        fmt.Sprintf("/create_task/%d/%d/", templateID, bizID),
+				Path:        fmt.Sprintf("/tools/create_task/%d/%d/", templateID, bizID),
 				BodyJSON:    bodyJSON,
 				Headers:     headers,
 				Stage:       stage,

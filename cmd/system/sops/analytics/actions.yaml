@@ -4,7 +4,7 @@ actions:
   - name: get_mini_app_list
     description: "List mini apps"
     method: GET
-    path: /get_mini_app_list/{bk_biz_id}/
+    path: /tools/get_mini_app_list/{bk_biz_id}/
     authConfig:
       appVerifiedRequired: true
       userVerifiedRequired: true
@@ -20,7 +20,7 @@ actions:
   - name: get_task_effective_time
     description: "Get effective task execution time"
     method: GET
-    path: /get_task_effective_time/{task_id}/{bk_biz_id}/
+    path: /tools/get_task_effective_time/{task_id}/{bk_biz_id}/
     authConfig:
       appVerifiedRequired: true
       userVerifiedRequired: true

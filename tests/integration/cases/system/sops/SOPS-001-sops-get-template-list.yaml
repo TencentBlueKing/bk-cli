@@ -40,6 +40,6 @@ steps:
         - path: ok
           equals: true
         - path: data.path
-          contains: /bk-sops/prod/get_template_list/2/
+          equals: /bk-sops/prod/tools/get_template_list/2/
         - path: data.query.name_keyword
           equals: deploy

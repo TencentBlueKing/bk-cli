@@ -26,6 +26,6 @@ steps:
       checks:
         - {path: ok, equals: true}
         - {path: data.method, equals: "GET"}
-        - {path: data.path, equals: "/bk-sops/prod/get_task_node_data/2/101/"}
+        - {path: data.path, equals: "/bk-sops/prod/tools/get_task_node_data/2/101/"}
         - {path: data.query.node_id, equals: "nodeA"}
         - {path: data.query.component_code, equals: "job_fast_execute_script"}

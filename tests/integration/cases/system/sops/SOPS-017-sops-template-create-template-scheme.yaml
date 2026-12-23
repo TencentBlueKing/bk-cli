@@ -24,6 +24,6 @@ steps:
       checks:
         - {path: ok, equals: true}
         - {path: data.method, equals: "POST"}
-        - {path: data.path, equals: "/bk-sops/prod/create_template_scheme/2/100/"}
+        - {path: data.path, equals: "/bk-sops/prod/tools/create_template_scheme/2/100/"}
         - {path: data.body.name, equals: "smoke"}
         - {path: data.body.data.0, equals: "nodeA"}

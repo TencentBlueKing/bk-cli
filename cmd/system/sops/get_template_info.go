@@ -29,7 +29,7 @@ func newGetTemplateInfoCmd(deps systemcmd.BuildDeps) *cobra.Command {
 	action := &syslib.Action{
 		Name:   "get_template_info",
 		Method: "GET",
-		Path:   "/get_template_info/{template_id}/{bk_biz_id}/",
+		Path:   "/tools/get_template_info/{template_id}/{bk_biz_id}/",
 		AuthConfig: &syslib.AuthConfig{
 			AppVerifiedRequired:        true,
 			UserVerifiedRequired:       true,

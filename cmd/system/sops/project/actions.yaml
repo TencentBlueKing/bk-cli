@@ -4,7 +4,7 @@ actions:
   - name: get_user_project_list
     description: "List accessible projects and their business IDs"
     method: GET
-    path: /get_user_project_list/
+    path: /tools/get_user_project_list/
     authConfig:
       appVerifiedRequired: true
       userVerifiedRequired: true
@@ -17,7 +17,7 @@ actions:
   - name: get_user_project_detail
     description: "Get project details"
     method: GET
-    path: /get_user_project_detail/{bk_biz_id}/
+    path: /tools/get_user_project_detail/{bk_biz_id}/
     authConfig:
       appVerifiedRequired: true
       userVerifiedRequired: true

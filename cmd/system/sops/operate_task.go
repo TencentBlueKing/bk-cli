@@ -74,7 +74,7 @@ func newOperateTaskCmd(deps systemcmd.BuildDeps) *cobra.Command {
 			return systemcmd.ExecuteRequest(cmd, runtime, "operate_task", syslib.RequestSpec{
 				GatewayName: gatewayName,
 				Method:      "POST",
-				Path:        fmt.Sprintf("/operate_task/%d/%d/", taskID, bizID),
+				Path:        fmt.Sprintf("/tools/operate_task/%d/%d/", taskID, bizID),
 				BodyJSON:    bodyJSON,
 				Headers:     headers,
 				Stage:       stage,

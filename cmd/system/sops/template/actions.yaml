@@ -4,7 +4,7 @@ actions:
   - name: get_template_list
     description: "List flow templates in a business"
     method: GET
-    path: /get_template_list/{bk_biz_id}/
+    path: /tools/get_template_list/{bk_biz_id}/
     authConfig:
       appVerifiedRequired: true
       userVerifiedRequired: true
@@ -25,7 +25,7 @@ actions:
   - name: get_common_template_list
     description: "List common templates"
     method: GET
-    path: /get_common_template_list/
+    path: /tools/get_common_template_list/
     authConfig:
       appVerifiedRequired: true
       userVerifiedRequired: true
@@ -39,7 +39,7 @@ actions:
   - name: get_common_template_info
     description: "Get a common template"
     method: GET
-    path: /get_common_template_info/{template_id}/
+    path: /tools/get_common_template_info/{template_id}/
     authConfig:
       appVerifiedRequired: true
       userVerifiedRequired: true
@@ -55,7 +55,7 @@ actions:
   - name: get_template_schemes
     description: "List execution schemes for a template"
     method: GET
-    path: /get_template_schemes/{bk_biz_id}/{template_id}/
+    path: /tools/get_template_schemes/{bk_biz_id}/{template_id}/
     authConfig:
       appVerifiedRequired: true
       userVerifiedRequired: true
@@ -71,7 +71,7 @@ actions:
   - name: preview_task_tree
     description: "Preview the task tree after excluding optional nodes"
     method: POST
-    path: /preview_task_tree/{bk_biz_id}/{template_id}/
+    path: /tools/preview_task_tree/{bk_biz_id}/{template_id}/
     authConfig:
       appVerifiedRequired: true
       userVerifiedRequired: true
@@ -109,7 +109,7 @@ actions:
   - name: create_template
     description: "Create a project template from a pipeline tree"
     method: POST
-    path: /create_template/{bk_biz_id}/
+    path: /tools/create_template/{bk_biz_id}/
     authConfig:
       appVerifiedRequired: true
       userVerifiedRequired: true
@@ -182,7 +182,7 @@ actions:
   - name: create_template_scheme
     description: "Create a template execution scheme"
     method: POST
-    path: /create_template_scheme/{bk_biz_id}/{template_id}/
+    path: /tools/create_template_scheme/{bk_biz_id}/{template_id}/
     authConfig:
       appVerifiedRequired: true
       userVerifiedRequired: true

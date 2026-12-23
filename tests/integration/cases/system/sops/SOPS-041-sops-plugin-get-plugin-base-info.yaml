@@ -20,4 +20,4 @@ steps:
       checks:
         - {path: ok, equals: true}
         - {path: data.method, equals: "GET"}
-        - {path: data.path, equals: "/bk-sops/prod/get_plugin_base_info/2/"}
+        - {path: data.path, equals: "/bk-sops/prod/tools/get_plugin_base_info/2/"}

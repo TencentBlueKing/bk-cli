@@ -24,6 +24,6 @@ steps:
       checks:
         - {path: ok, equals: true}
         - {path: data.method, equals: "POST"}
-        - {path: data.path, equals: "/bk-sops/prod/operate_node/2/101/"}
+        - {path: data.path, equals: "/bk-sops/prod/tools/operate_node/2/101/"}
         - {path: data.body.node_id, equals: "nodeA"}
         - {path: data.body.action, equals: "retry"}

@@ -24,6 +24,6 @@ steps:
       checks:
         - {path: ok, equals: true}
         - {path: data.method, equals: "GET"}
-        - {path: data.path, equals: "/bk-sops/prod/get_task_status/101/2/"}
+        - {path: data.path, equals: "/bk-sops/prod/tools/get_task_status/101/2/"}
         - {path: data.query.with_ex_data, equals: "true"}
         - {path: data.query.with_failed_node_info, equals: "true"}

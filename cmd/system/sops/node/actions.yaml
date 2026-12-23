@@ -4,7 +4,7 @@ actions:
   - name: get_task_node_detail
     description: "Get node execution details, outputs and retry history"
     method: GET
-    path: /get_task_node_detail/{task_id}/{bk_biz_id}/
+    path: /tools/get_task_node_detail/{task_id}/{bk_biz_id}/
     authConfig:
       appVerifiedRequired: true
       userVerifiedRequired: true
@@ -23,7 +23,7 @@ actions:
   - name: get_task_node_data
     description: "Get node inputs and outputs"
     method: GET
-    path: /get_task_node_data/{bk_biz_id}/{task_id}/
+    path: /tools/get_task_node_data/{bk_biz_id}/{task_id}/
     authConfig:
       appVerifiedRequired: true
       userVerifiedRequired: true
@@ -43,7 +43,7 @@ actions:
   - name: get_task_node_log
     description: "Get paginated node execution logs"
     method: GET
-    path: /get_task_node_log/{task_id}/{bk_biz_id}/
+    path: /tools/get_task_node_log/{task_id}/{bk_biz_id}/
     authConfig:
       appVerifiedRequired: true
       userVerifiedRequired: true
@@ -62,7 +62,7 @@ actions:
   - name: get_task_plugin_log
     description: "Get plugin logs by trace ID"
     method: GET
-    path: /get_task_plugin_log/{task_id}/{bk_biz_id}/
+    path: /tools/get_task_plugin_log/{task_id}/{bk_biz_id}/
     authConfig:
       appVerifiedRequired: true
       userVerifiedRequired: true
@@ -81,7 +81,7 @@ actions:
   - name: get_node_job_executed_log
     description: "Get JOB execution logs for a node"
     method: GET
-    path: /get_node_job_executed_log/{task_id}/{bk_biz_id}/
+    path: /tools/get_node_job_executed_log/{task_id}/{bk_biz_id}/
     authConfig:
       appVerifiedRequired: true
       userVerifiedRequired: true
@@ -99,7 +99,7 @@ actions:
   - name: operate_node
     description: "Operate on a task node"
     method: POST
-    path: /operate_node/{bk_biz_id}/{task_id}/
+    path: /tools/operate_node/{bk_biz_id}/{task_id}/
     authConfig:
       appVerifiedRequired: true
       userVerifiedRequired: true

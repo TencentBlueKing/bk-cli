@@ -24,5 +24,5 @@ steps:
       checks:
         - {path: ok, equals: true}
         - {path: data.method, equals: "POST"}
-        - {path: data.path, equals: "/bk-sops/prod/modify_constants_for_task/101/2/"}
+        - {path: data.path, equals: "/bk-sops/prod/tools/modify_constants_for_task/101/2/"}
         - {path: data.body.constants.version, equals: "v2"}

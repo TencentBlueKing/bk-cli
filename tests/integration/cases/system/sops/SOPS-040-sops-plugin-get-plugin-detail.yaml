@@ -22,5 +22,5 @@ steps:
       checks:
         - {path: ok, equals: true}
         - {path: data.method, equals: "GET"}
-        - {path: data.path, equals: "/bk-sops/prod/get_plugin_detail/2/"}
+        - {path: data.path, equals: "/bk-sops/prod/tools/get_plugin_detail/2/"}
         - {path: data.query.code, equals: "job_fast_execute_script"}

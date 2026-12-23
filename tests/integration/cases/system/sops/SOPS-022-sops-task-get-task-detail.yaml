@@ -23,5 +23,5 @@ steps:
       checks:
         - {path: ok, equals: true}
         - {path: data.method, equals: "GET"}
-        - {path: data.path, equals: "/bk-sops/prod/get_task_detail/101/2/"}
+        - {path: data.path, equals: "/bk-sops/prod/tools/get_task_detail/101/2/"}
         - {path: data.query.include_webhook_history, equals: "true"}

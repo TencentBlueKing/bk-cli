@@ -4,7 +4,7 @@ actions:
   - name: get_periodic_task_list
     description: "List periodic tasks"
     method: GET
-    path: /get_periodic_task_list/{bk_biz_id}/
+    path: /tools/get_periodic_task_list/{bk_biz_id}/
     authConfig:
       appVerifiedRequired: true
       userVerifiedRequired: true
@@ -20,7 +20,7 @@ actions:
   - name: get_periodic_task_info
     description: "Get a periodic task"
     method: GET
-    path: /get_periodic_task_info/{task_id}/{bk_biz_id}/
+    path: /tools/get_periodic_task_info/{task_id}/{bk_biz_id}/
     authConfig:
       appVerifiedRequired: true
       userVerifiedRequired: true
@@ -36,7 +36,7 @@ actions:
   - name: create_periodic_task
     description: "Create a periodic task"
     method: POST
-    path: /create_periodic_task/{template_id}/{bk_biz_id}/
+    path: /tools/create_periodic_task/{template_id}/{bk_biz_id}/
     authConfig:
       appVerifiedRequired: true
       userVerifiedRequired: true
@@ -111,7 +111,7 @@ actions:
   - name: modify_cron_for_periodic_task
     description: "Change a periodic schedule"
     method: POST
-    path: /modify_cron_for_periodic_task/{task_id}/{bk_biz_id}/
+    path: /tools/modify_cron_for_periodic_task/{task_id}/{bk_biz_id}/
     authConfig:
       appVerifiedRequired: true
       userVerifiedRequired: true
@@ -162,7 +162,7 @@ actions:
   - name: modify_constants_for_periodic_task
     description: "Update periodic task constants"
     method: POST
-    path: /modify_constants_for_periodic_task/{task_id}/{bk_biz_id}/
+    path: /tools/modify_constants_for_periodic_task/{task_id}/{bk_biz_id}/
     authConfig:
       appVerifiedRequired: true
       userVerifiedRequired: true
@@ -196,7 +196,7 @@ actions:
   - name: set_periodic_task_enabled
     description: "Enable or disable a periodic task"
     method: POST
-    path: /set_periodic_task_enabled/{task_id}/{bk_biz_id}/
+    path: /tools/set_periodic_task_enabled/{task_id}/{bk_biz_id}/
     authConfig:
       appVerifiedRequired: true
       userVerifiedRequired: true

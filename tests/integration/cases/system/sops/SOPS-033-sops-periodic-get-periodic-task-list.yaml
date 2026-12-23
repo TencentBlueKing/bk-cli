@@ -21,5 +21,5 @@ steps:
       checks:
         - {path: ok, equals: true}
         - {path: data.method, equals: "GET"}
-        - {path: data.path, equals: "/bk-sops/prod/get_periodic_task_list/2/"}
+        - {path: data.path, equals: "/bk-sops/prod/tools/get_periodic_task_list/2/"}
         - {path: data.query.include_edit_info, equals: "true"}
