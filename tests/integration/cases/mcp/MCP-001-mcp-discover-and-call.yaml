@@ -15,6 +15,7 @@ steps:
     expect:
       exit_code: 0
       checks:
+        - {path: data.config_file, contains: /contexts/default/mcp.json}
         - {path: data.server_count, equals: 2}
         - {path: data.servers.0.name, equals: fixture}
         - {path: data.servers.0.headers.Authorization, equals: "***"}

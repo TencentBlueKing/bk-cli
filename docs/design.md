@@ -154,16 +154,19 @@ flowchart TD
 └── contexts/
     ├── default/
     │   ├── config.yaml
-    │   └── credentials.enc
+    │   ├── credentials.enc
+    │   └── mcp.json
     └── clouds/
         ├── config.yaml
-        └── credentials.enc
+        ├── credentials.enc
+        └── mcp.json
 ```
 
 其中：
 
 - `current` 保存当前激活的 context 名称。
 - `contexts/{name}/config.yaml` 保存该部署的 URL 模板、认证地址、tenant 等配置。
+- `contexts/{name}/mcp.json` 可选，保存该环境的 MCP 服务地址和认证 headers，详见 5.11。
 - context 名称必须是单段安全名称，匹配 `^[a-z][a-z0-9-]*$`；不允许路径分隔符、`.`、`..`、大写字母或 `_`。
 - 首次使用必须显式执行 `bk-cli context init --bk_api_url_tmpl=...` 创建 `default` context；系统不会再隐式生成带占位默认值的 context。
 
@@ -331,11 +334,17 @@ dry-run 只做参数和来源形态校验：Hub 来源走共享请求预览，�
 
 `bk-cli mcp` 连接 `mcp.json` 中配置的远程 MCP server（Streamable HTTP），完成工具发现、帮助和单次调用。它注册在 root，不属于 public system。
 
-**与 context 隔离。** 认证只来自所选 server 的 `headers`，值按字面发送；不加载 context、凭据、tenant 或 stage，显式 `--context` 报 `unsupported_option`。配置只读一个文件（`--config`，否则 `config.BaseDirectory()/mcp.json`），所有展示位置的 header 值都显示为 `***`。文件级结构错误使整个文件不可用；单个条目不合法（如 stdio 或其他客户端的扩展字段）只在被选中时报错，便于复用其他客户端的 `mcp.json`。`type` 接受 `http` 和 `streamable-http`。`mcp add/remove` 是唯一的写入路径：按配置文件实际路径使用同目录的 `.lock` 文件加跨进程排他锁，覆盖读取、校验和 0600 原子替换全过程。拒绝覆盖同名 server，保留不认识的条目，编码后超过读取上限 16 MiB 时保留原文件。
+**配置选择。** `--config <path>` 指定独立文件，完全绕过 context，与 `--context` 互斥。否则使用显式 `--context <name>` 或当前激活的 context，读写 `config.ContextDir(name)/mcp.json`。只校验 context 名和目录，不加载 API 配置，不自动选择第一个环境，不改写 `current`，不合并或回退到全局文件。没有可用的 context 时本地报错。通用帮助和增删命令的帮助无需配置。
+
+**生命周期。** `context init/create` 不创建 MCP 文件。首次 `mcp add` 创建文件，`context delete` 连同目录一起删除。已有 context 缺少该文件时，`mcp --list` 返回空列表，调用工具则报 `mcp_config_not_found`。显式 `--config` 指定的文件缺失时，读取始终报错。
+
+**认证隔离。** 认证只来自所选 server 的 `headers`，值按字面发送。不加载 context 凭据、tenant 或 stage，`auth login/logout` 不改变 MCP 配置。所有展示位置的 header 值都显示为 `***`。文件级结构错误使整个文件不可用；单个条目不合法（如 stdio 或其他客户端的扩展字段）只在被选中时报错，便于复用其他客户端的 `mcp.json`。`type` 接受 `http` 和 `streamable-http`。`mcp add/remove` 是唯一的写入路径：按配置文件实际路径使用同目录的 `.lock` 文件加跨进程排他锁，覆盖读取、校验和 0600 原子替换全过程。拒绝覆盖同名 server，保留不认识的条目，编码后超过读取上限 16 MiB 时保留原文件。
 
 **协议交给官方 SDK。** 使用 `github.com/modelcontextprotocol/go-sdk`，由它负责版本协商、会话和 SSE；关闭 SDK 的重连重试和多轮补充输入。SDK 会把数字解码为 float64，且无法在 `mcp.Connection` 层包装，因此 `internal/mcpclient` 在 HTTP 层（`http.RoundTripper`）补上 SDK 提供不了的保证：附加配置 headers、不跟随重定向、读取时限制响应大小、按 JSON-RPC id 保留原始响应（输出用 `json.Number` 无损解码），以及记录 HTTP 状态用于错误分类。
 
 **单次调用。** 每次执行最多发出一次 `tools/call`，任何路径都不重发。调用前必须完成全部分页发现，参数在本地按 Schema 做必填、类型和 enum 校验，失败属于本地错误（退出码 1），不会发出调用。调用已发出但没有拿到可判定的响应时（超时、网络中断、5xx、超大或畸形结果），输出 `data.execution_state: "unknown"`，提示调用方先核实再决定是否重跑。如果只收到服务端交互请求，未收到可判定的最终响应，同时保留 `data.unsupported_request` 和未知执行状态。
+
+**错误提示。** 按 context 选择文件后，错误提示沿用本次解析出的环境名和路径，不重新读取 `current`，不扫描其他环境。找不到服务或认证失败时给出只读核对命令。执行状态未知时优先提醒核实结果。独立文件模式不提示切换 context。
 
 **输出。** 本地错误写 stderr，退出码 1；远端失败输出 `ok:false` envelope 到 stdout，保留已完成阶段和脱敏后的响应 headers，退出码 2；最终 envelope 走共享 `--jq`。`--dry-run` 不发出任何请求。错误码和参数规则见 `skills/bk-cli-mcp/SKILL.md`。
 
@@ -581,7 +590,7 @@ timeout: 60s
 
 ### 8.5 context 解析规则
 
-命令执行时的 context 来源优先级通常为：
+MCP 按 5.11 选择配置文件。其他命令执行时的 context 来源优先级通常为：
 
 1. 显式 `--context`
 2. 当前 active context

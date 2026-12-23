@@ -31,7 +31,7 @@ import (
 const addHint = "Run 'bk-cli mcp add --help' for usage"
 
 // AddServer adds a new server to the configuration file, creating the file
-// when it does not exist. The existing file must be valid, the name must be
+// in an existing directory. The existing file must be valid, the name must be
 // new, and the new entry must pass the same checks as loading, including its
 // authentication headers; otherwise the configuration is unchanged.
 func AddServer(explicit, name, endpoint string, headers map[string]string) (*Server, string, error) {
@@ -50,7 +50,7 @@ func AddServer(explicit, name, endpoint string, headers map[string]string) (*Ser
 		return nil, path, newError(
 			CodeServerExists,
 			fmt.Sprintf("MCP server %q is already defined in %s", name, path),
-			fmt.Sprintf("Run 'bk-cli mcp remove %s' first, or choose another name", name),
+			"Choose another name or run 'bk-cli mcp remove' with the same --config path",
 		)
 	}
 	entry := map[string]any{"type": TransportHTTP, "url": endpoint}
@@ -95,7 +95,7 @@ func RemoveServer(explicit, name string) (string, error) {
 		return path, newError(
 			CodeServerNotFound,
 			fmt.Sprintf("MCP server %q is not defined in %s", name, path),
-			"Run 'bk-cli mcp --list' to see configured servers",
+			listHint,
 		)
 	}
 	delete(entries, name)
@@ -170,11 +170,8 @@ func configWriteTarget(path string, create bool) (string, error) {
 	if !create || !errors.Is(err, fs.ErrNotExist) {
 		return "", err
 	}
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return "", err
-	}
-	targetDir, err := filepath.EvalSymlinks(dir)
+	// A context may have been deleted since selection. Never recreate it here.
+	targetDir, err := filepath.EvalSymlinks(filepath.Dir(path))
 	if err != nil {
 		return "", err
 	}

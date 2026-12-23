@@ -44,8 +44,13 @@ Usage:
   bk-cli mcp <server> <tool> --body '<json>' --dry-run
 
 Configuration:
-  Reads exactly one file: --config <path>, otherwise $BK_CLI_CONFIG_DIR/mcp.json,
-  otherwise ~/.bk-cli/mcp.json. Files are never merged; only add and remove write them.
+  Each context has its own ~/.bk-cli/contexts/<name>/mcp.json.
+  BK_CLI_CONFIG_DIR overrides ~/.bk-cli. Choose a context with --context or
+  'bk-cli context use'. There is no global fallback. Before the first add,
+  --list returns an empty list for that context.
+  If a server is missing, run 'bk-cli context list' and check the target with
+  'bk-cli mcp --list --context <name>'. Repeat --context on each command.
+  Use --config instead of --context to work with a standalone file.
 
   {"mcpServers": {"demo": {"type": "http", "url": "https://mcp.example.com/demo/mcp/",
     "headers": {"Authorization": "Bearer <token>"}}}}
@@ -54,7 +59,8 @@ Configuration:
   Authentication comes only from the server's headers, never from bk-cli contexts.
 
 Options:
-  --config <path>      Use exactly this configuration file
+  --context <name>     Use this context for this invocation only
+  --config <path>      Use only this file, without a context (excludes --context)
   --body <json>        Complete tool arguments object: inline JSON, @file or - (stdin)
   --timeout <duration> Total time for connecting, discovery and the call (default 60s)
   --jq <expression>    Project the final JSON envelope
@@ -66,6 +72,8 @@ Options:
 Examples:
   bk-cli mcp add demo https://mcp.example.com/demo/mcp/ --header 'Authorization: Bearer <token>'
   bk-cli mcp --list
+  bk-cli mcp --list --context test
+  bk-cli mcp --list --config ./mcp.json
   bk-cli mcp demo --check
   bk-cli mcp demo --tools --jq '.data.tools[].name'
   bk-cli mcp demo search --help
@@ -81,12 +89,12 @@ var actionHelp = map[string]string{
 	"add": `Add a remote MCP server (Streamable HTTP) to the configuration file.
 
 Usage:
-  bk-cli mcp add <name> <url> [--header 'Name: value' ...] [--config <path>]
+  bk-cli mcp add <name> <url> [--header 'Name: value' ...] [--context <name> | --config <path>]
 
-Creates the file with owner-only permissions when it does not exist. The name
-must be new; run 'bk-cli mcp remove <name>' first to replace a server. Header
-values are stored and sent exactly as given, and are validated before anything
-is written. Values passed on the command line may remain in shell history.
+Creates the file with owner-only permissions when it does not exist. To replace
+a server, remove it first using the same --context or --config option if specified.
+Header values are stored and sent exactly as given, and are validated before
+the file is written. Values passed on the command line may remain in shell history.
 
 Examples:
   bk-cli mcp add demo https://mcp.example.com/demo/mcp/ --header 'Authorization: Bearer <token>'
@@ -97,7 +105,7 @@ Examples:
 	"remove": `Remove a server from the MCP configuration file.
 
 Usage:
-  bk-cli mcp remove <name> [--config <path>]
+  bk-cli mcp remove <name> [--context <name> | --config <path>]
 `,
 }
 
@@ -124,6 +132,7 @@ Usage:
   bk-cli mcp %[1]s <tool> --help         Show a tool's options
   bk-cli mcp %[1]s <tool> [--name value ...] | --body '<json>'
 
+Repeat any --context or --config option when running these examples.
 This help is local: the server was not contacted.
 `, server.Name, server.ConfigFile, server.URL, headers)
 	return err
@@ -172,6 +181,7 @@ func writeToolHelp(w io.Writer, server string, tool mcpclient.Tool) error {
 	}
 	b.WriteString(`
 Notes:
+  Repeat any --context or --config option when calling this tool.
   --body is the complete arguments object and replaces all named options.
   Booleans are written --name=true or --name=false; arrays and objects take JSON.
   Required fields, basic types and enums are checked locally; the server

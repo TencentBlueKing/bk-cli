@@ -48,7 +48,7 @@ func expectError(err error, code string) *mcpclient.Error {
 
 var _ = Describe("Configuration", func() {
 	Describe("file selection", func() {
-		It("defaults to mcp.json in BK_CLI_CONFIG_DIR", func() {
+		It("never defaults an empty path to a global mcp.json", func() {
 			dir := GinkgoT().TempDir()
 			GinkgoT().Setenv("BK_CLI_CONFIG_DIR", dir)
 			Expect(
@@ -56,9 +56,8 @@ var _ = Describe("Configuration", func() {
 			).To(
 				Succeed(),
 			)
-			cfg, err := mcpclient.LoadConfig("")
-			Expect(err).NotTo(HaveOccurred())
-			Expect(cfg.File).To(Equal(filepath.Join(dir, "mcp.json")))
+			_, err := mcpclient.LoadConfig("")
+			expectError(err, mcpclient.CodeInvalidConfig)
 		})
 
 		It("uses only the explicit file, resolved against the working directory", func() {

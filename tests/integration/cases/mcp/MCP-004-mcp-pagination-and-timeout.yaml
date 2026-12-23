@@ -4,6 +4,10 @@ tags:
   - coverage-mcp
   - suite-integration
 steps:
+  - name: initialize the default context
+    command: [context, init, --bk_api_url_tmpl, "${MOCK_API_BASE_URL}/api/{gateway_name}/"]
+    expect:
+      exit_code: 0
   - name: add the mock server in its paginated SSE mode
     command: [mcp, add, paged, "${MOCK_API_BASE_URL}/mcp", --header, "Authorization: Bearer integration-mcp", --header, "X-Mock-Scenario: MCP-004"]
     expect:

@@ -17,7 +17,7 @@
  */
 
 // Package mcp implements `bk-cli mcp`: discovery and invocation of tools on
-// configured remote MCP servers. It is independent of bk-cli contexts.
+// configured remote MCP servers. Only the selected server supplies authentication.
 package mcp
 
 import (
@@ -29,6 +29,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 
@@ -52,10 +53,11 @@ func NewMCPCmd(getVersion func() string) *cobra.Command {
 		SilenceErrors:      true,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			inv, err := parseInvocation(cmd, args)
+			r := &runner{cmd: cmd, inv: inv}
 			if err != nil {
-				return localFailure(cmd, err)
+				return r.localFailure(err)
 			}
-			r := &runner{cmd: cmd, inv: inv, version: getVersion()}
+			r.version = getVersion()
 			return r.run()
 		},
 	}
@@ -67,48 +69,57 @@ func NewMCPCmd(getVersion func() string) *cobra.Command {
 }
 
 type runner struct {
-	cmd     *cobra.Command
-	inv     *invocation
-	version string
+	cmd             *cobra.Command
+	inv             *invocation
+	version         string
+	selectedContext string
 }
 
 func (r *runner) run() error {
 	inv := r.inv
-	switch {
-	case inv.action != "" && inv.help:
+	if inv.action != "" && inv.help {
 		_, err := io.WriteString(r.cmd.OutOrStdout(), actionHelp[inv.action])
 		return err
+	}
+	if inv.action == "" && inv.server == "" && (!inv.list || inv.help) {
+		_, err := io.WriteString(r.cmd.OutOrStdout(), generalHelp)
+		return err
+	}
+	if !inv.given["config"] {
+		name, path, err := mcpclient.ResolveContextConfig(inv.contextName)
+		if err != nil {
+			return r.localFailure(err)
+		}
+		r.selectedContext = name
+		inv.configPath = path
+	}
+	switch {
 	case inv.action == "add":
 		return r.addServer()
 	case inv.action == "remove":
 		return r.removeServer()
-	}
-	if inv.list && !inv.help {
+	case inv.list:
 		return r.listServers()
-	}
-	if inv.server == "" {
-		_, err := io.WriteString(r.cmd.OutOrStdout(), generalHelp)
-		return err
 	}
 	cfg, err := mcpclient.LoadConfig(inv.configPath)
 	if err != nil {
-		return localFailure(r.cmd, err)
+		return r.localFailure(err)
 	}
 	server, err := cfg.Server(inv.server)
 	if err != nil {
-		return localFailure(r.cmd, err)
+		return r.localFailure(err)
 	}
 	if inv.tool == "" && (inv.help || (!inv.check && !inv.tools)) {
 		return writeServerHelp(r.cmd.OutOrStdout(), server)
 	}
 	headers, err := server.RequestHeaders()
 	if err != nil {
-		return localFailure(r.cmd, err)
+		return r.localFailure(err)
 	}
 	var body map[string]any
 	if inv.bodySet && !inv.help {
 		if body, err = readBody(r.cmd, inv.body); err != nil {
-			return localFailure(r.cmd, err)
+			return r.localFailure(err)
 		}
 	}
 	if inv.dryRun {
@@ -120,7 +131,13 @@ func (r *runner) run() error {
 func (r *runner) listServers() error {
 	cfg, err := mcpclient.LoadConfig(r.inv.configPath)
 	if err != nil {
-		return localFailure(r.cmd, err)
+		// A new context has no MCP file until the first add. A missing
+		// explicitly selected file still signals a configuration error.
+		var failure *mcpclient.Error
+		if r.inv.given["config"] || !errors.As(err, &failure) || failure.Code != mcpclient.CodeConfigNotFound {
+			return r.localFailure(err)
+		}
+		cfg = &mcpclient.Config{File: r.inv.configPath}
 	}
 	servers := make([]map[string]any, 0, len(cfg.Servers))
 	for _, server := range cfg.Servers {
@@ -141,11 +158,20 @@ func (r *runner) listServers() error {
 func (r *runner) addServer() error {
 	headers, err := parseHeaderOptions(r.inv.headers)
 	if err != nil {
-		return localFailure(r.cmd, err)
+		return r.localFailure(err)
+	}
+	if r.inv.given["config"] {
+		dir := filepath.Dir(r.inv.configPath)
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return r.localFailure(&mcpclient.Error{
+				Code:    mcpclient.CodeInvalidConfig,
+				Message: "cannot create " + dir,
+			})
+		}
 	}
 	server, path, err := mcpclient.AddServer(r.inv.configPath, r.inv.server, r.inv.url, headers)
 	if err != nil {
-		return localFailure(r.cmd, err)
+		return r.localFailure(err)
 	}
 	return output.WriteCommandEnvelope(r.cmd, output.SuccessData(map[string]any{
 		"config_file": path,
@@ -165,7 +191,7 @@ func serverSummary(server *mcpclient.Server) map[string]any {
 func (r *runner) removeServer() error {
 	path, err := mcpclient.RemoveServer(r.inv.configPath, r.inv.server)
 	if err != nil {
-		return localFailure(r.cmd, err)
+		return r.localFailure(err)
 	}
 	return output.WriteCommandEnvelope(
 		r.cmd,
@@ -324,7 +350,7 @@ func (r *runner) callTool(
 	}
 	tool, ok := findTool(tools, r.inv.tool)
 	if !ok {
-		return localFailure(r.cmd, &mcpclient.Error{
+		return r.localFailure(&mcpclient.Error{
 			Code: mcpclient.CodeToolNotFound,
 			Message: fmt.Sprintf(
 				"tool %q is not provided by server %q after complete discovery",
@@ -332,7 +358,7 @@ func (r *runner) callTool(
 				server.Name,
 			),
 			Hint: fmt.Sprintf(
-				"Run 'bk-cli mcp %s --tools' to see available tools; names are case-sensitive",
+				"Run 'bk-cli mcp %s --tools' with the same --config path. Names are case-sensitive",
 				server.Name,
 			),
 		})
@@ -342,7 +368,7 @@ func (r *runner) callTool(
 	}
 	arguments, err := mcpclient.BuildArguments(tool.InputSchema, r.inv.named, body)
 	if err != nil {
-		return localFailure(r.cmd, err)
+		return r.localFailure(err)
 	}
 	outcome, err := session.CallTool(ctx, tool.Name, arguments)
 	if outcome.Result != nil {
@@ -391,9 +417,12 @@ func (r *runner) remoteFailure(session *mcpclient.Session, data map[string]any, 
 		failure = &mcpclient.Error{Code: mcpclient.CodeProtocolError, Message: err.Error()}
 	}
 	maps.Copy(data, failure.Data)
-	hint := failure.Hint
+	hint := r.failureHint(failure)
 	if data["execution_state"] == "unknown" {
-		hint = "The server may have executed the tool; verify through a business query before calling it again"
+		hint = "The server may have executed the tool. Verify the result before calling it again."
+		if r.selectedContext != "" {
+			hint += fmt.Sprintf(" This call used context '%s' (%s).", r.selectedContext, r.inv.configPath)
+		}
 	}
 	env := output.Err(failure.Code, failure.Message, hint)
 	env.Data = data
@@ -404,18 +433,56 @@ func (r *runner) remoteFailure(session *mcpclient.Session, data map[string]any, 
 	return &output.CLIError{ExitCode: output.ExitCodeSystemError, Code: failure.Code, Message: failure.Message}
 }
 
+// failureHint uses the selection made before the request. The active context
+// might have changed in the meantime. Never probe other environments.
+func (r *runner) failureHint(failure *mcpclient.Error) string {
+	name := r.selectedContext
+	if name == "" {
+		return failure.Hint
+	}
+	source := fmt.Sprintf("Using context '%s'. ", name)
+	if !strings.Contains(failure.Message, r.inv.configPath) {
+		source = fmt.Sprintf("Using context '%s' (%s). ", name, r.inv.configPath)
+	}
+	const checkContext = "Run 'bk-cli context list' and 'bk-cli mcp --list --context NAME' " +
+		"to check the target environment."
+	switch failure.Code {
+	case mcpclient.CodeConfigNotFound:
+		return source + checkContext + fmt.Sprintf(" Switch with 'bk-cli context use NAME' "+
+			"or configure this context with 'bk-cli mcp add SERVER URL --context %s'.", name)
+	case mcpclient.CodeServerNotFound:
+		return source + checkContext + " Server names are case-sensitive."
+	case mcpclient.CodeServerExists:
+		return source + fmt.Sprintf(
+			"Choose another name or confirm the entry with 'bk-cli mcp --list --context %s' "+
+				"before using 'bk-cli mcp remove' with the same --context.",
+			name,
+		)
+	case mcpclient.CodeToolNotFound:
+		return source + fmt.Sprintf("Run 'bk-cli mcp %s --tools --context %s' to check tool names. "+
+			"Use --context NAME for another environment.", r.inv.server, name)
+	case mcpclient.CodeAuthRequired, mcpclient.CodePermissionDenied, mcpclient.CodeConnectionError:
+		return source + checkContext + " " + failure.Hint
+	default:
+		if failure.Hint == "" {
+			return strings.TrimSpace(source)
+		}
+		return source + failure.Hint
+	}
+}
+
 // localFailure writes a structured usage/configuration error to stderr and
 // exits 1. No business result is written to stdout.
-func localFailure(cmd *cobra.Command, err error) error {
+func (r *runner) localFailure(err error) error {
 	var failure *mcpclient.Error
 	if !errors.As(err, &failure) {
 		failure = &mcpclient.Error{Code: mcpclient.CodeInvalidArguments, Message: err.Error()}
 	}
-	hint := failure.Hint
-	if hint == "" {
-		hint = "Run 'bk-cli mcp --help' for usage"
+	hint := r.failureHint(failure)
+	if failure.Hint == "" {
+		hint = strings.TrimSpace(hint + " Run 'bk-cli mcp --help' for usage")
 	}
-	if writeErr := output.Err(failure.Code, failure.Message, hint).WriteJSON(cmd.ErrOrStderr()); writeErr != nil {
+	if writeErr := output.Err(failure.Code, failure.Message, hint).WriteJSON(r.cmd.ErrOrStderr()); writeErr != nil {
 		return writeErr
 	}
 	return &output.CLIError{ExitCode: output.ExitCodeUserError, Code: failure.Code, Message: failure.Message}

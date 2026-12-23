@@ -24,7 +24,7 @@
 - **个人 token 登录**: `bk-cli auth login --personal_token='<personal-token>'`，使用个人中心生成的 token 调用支持 Bearer 鉴权的 API
 - **加密凭据存储**: 每个上下文使用 AES-256-GCM 加密
 - **单一二进制文件**: 无运行时依赖
-- **远程 MCP 工具**: 基于独立的 `mcp.json` 连接 Streamable HTTP MCP 服务，支持服务列表、连接检查、工具发现、按 Schema 生成参数帮助、单次工具调用和离线预览
+- **[远程 MCP 工具](skills/bk-cli-mcp/SKILL.md)**: 按 context 选择 `mcp.json`，也可用 `--config` 指定外部文件。仅使用所选服务的 headers 认证，连接 Streamable HTTP MCP 服务，支持服务列表、连接检查、工具发现、按 Schema 生成参数帮助、单次工具调用和离线预览
 
 ## 快速开始
 

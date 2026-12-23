@@ -33,6 +33,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
+	"github.com/TencentBlueKing/bk-cli/internal/config"
 	"github.com/TencentBlueKing/bk-cli/internal/mcpclient"
 )
 
@@ -143,19 +144,32 @@ var _ = Describe("Configuration writes", func() {
 	})
 
 	Describe("AddServer", func() {
-		It("creates a missing file with owner-only permissions", func() {
-			dir := filepath.Join(GinkgoT().TempDir(), "nested")
-			GinkgoT().Setenv("BK_CLI_CONFIG_DIR", dir)
-			headers := map[string]string{"Authorization": "Bearer " + secret, "X-Literal": "${HOME}"}
-			server, path, err := mcpclient.AddServer("", "demo", "https://d.example/mcp", headers)
+		It("does not recreate a context deleted after selection", func() {
+			GinkgoT().Setenv("BK_CLI_CONFIG_DIR", GinkgoT().TempDir())
+			dir := config.ContextDir("test")
+			Expect(os.MkdirAll(dir, 0o700)).To(Succeed())
+			_, path, err := mcpclient.ResolveContextConfig("test")
 			Expect(err).NotTo(HaveOccurred())
-			Expect(path).To(Equal(filepath.Join(dir, "mcp.json")))
+			Expect(os.Remove(dir)).To(Succeed())
+
+			_, _, err = mcpclient.AddServer(path, "demo", "https://d.example/mcp", nil)
+			expectError(err, mcpclient.CodeInvalidConfig)
+			Expect(dir).NotTo(BeADirectory())
+		})
+
+		It("creates a missing file with owner-only permissions", func() {
+			dir := GinkgoT().TempDir()
+			file := filepath.Join(dir, "mcp.json")
+			headers := map[string]string{"Authorization": "Bearer " + secret, "X-Literal": "${HOME}"}
+			server, path, err := mcpclient.AddServer(file, "demo", "https://d.example/mcp", headers)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(path).To(Equal(file))
 			Expect(server.MaskedHeaders()).To(HaveKeyWithValue("Authorization", "***"))
 
 			info, err := os.Stat(path)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(info.Mode().Perm()).To(Equal(os.FileMode(0o600)))
-			cfg, err := mcpclient.LoadConfig("")
+			cfg, err := mcpclient.LoadConfig(path)
 			Expect(err).NotTo(HaveOccurred())
 			loaded, err := cfg.Server("demo")
 			Expect(err).NotTo(HaveOccurred())

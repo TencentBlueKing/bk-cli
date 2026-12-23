@@ -19,8 +19,8 @@
 // Package mcpclient loads MCP server configuration and runs one bounded,
 // non-replaying MCP operation per CLI invocation over Streamable HTTP.
 //
-// It never reads bk-cli contexts or stored credentials: the selected server's
-// configured headers are the only source of authentication.
+// The context selects a file. Only the selected server headers supply
+// authentication. API credentials are never loaded.
 package mcpclient
 
 // Error codes are part of the machine-readable CLI contract.

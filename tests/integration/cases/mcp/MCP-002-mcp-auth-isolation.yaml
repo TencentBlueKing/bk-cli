@@ -1,42 +1,84 @@
 id: MCP-002
-name: mcp uses only server headers and ignores bk-cli contexts
+name: mcp selects the context configuration and authenticates with its server headers
 tags:
   - coverage-mcp
   - suite-integration
 steps:
-  - name: add the mock server
-    command: [mcp, add, fixture, "${MOCK_API_BASE_URL}/mcp", --header, "Authorization: Bearer integration-mcp"]
-    expect:
-      exit_code: 0
-  - name: add a server with rejected credentials
-    command: [mcp, add, denied, "${MOCK_API_BASE_URL}/mcp", --header, "Authorization: Bearer invalid-token"]
-    expect:
-      exit_code: 0
-  - name: create a context with a tenant
+  - name: initialize the default context with a tenant
     command: [context, init, --bk_api_url_tmpl, "${MOCK_API_BASE_URL}/api/{gateway_name}/", --tenant_id, integration-tenant]
     expect:
       exit_code: 0
-  - name: login to the context
+  - name: log in to the default context
     command: [auth, login, --access_token, integration-token]
     expect:
       exit_code: 0
-  - name: context credentials and tenant are never sent
+  - name: add a server to the default context
+    command: [mcp, add, fixture, "${MOCK_API_BASE_URL}/mcp", --header, "Authorization: Bearer integration-mcp"]
+    expect:
+      exit_code: 0
+  - name: create another context
+    command: [context, create, test, --bk_api_url_tmpl, "${MOCK_API_BASE_URL}/api/{gateway_name}/"]
+    expect:
+      exit_code: 0
+  - name: add a server of the same name with rejected credentials in the test context
+    command: [mcp, add, fixture, "${MOCK_API_BASE_URL}/mcp", --header, "Authorization: Bearer invalid-token", --context, test]
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.config_file, contains: /contexts/test/mcp.json}
+  - name: explicit context selects its server headers
+    command: [mcp, fixture, --check, --context, test]
+    expect:
+      exit_code: 2
+      checks:
+        - {path: error.code, equals: mcp_auth_required}
+        - {path: error.hint, contains: "context 'test'"}
+        - {path: error.hint, contains: "--context NAME"}
+        - {path: data.checks.connection, equals: failed}
+  - name: the default context is still active and sends only its server headers
     command: [mcp, fixture, echo, --text, isolated]
     expect:
       exit_code: 0
       checks:
         - {path: data.result.structuredContent.arguments.text, equals: isolated}
-  - name: explicit context is rejected
-    command: [mcp, fixture, --check, --context, default]
+  - name: clear the default context login
+    command: [auth, logout]
     expect:
-      exit_code: 1
-      checks:
-        - {path: error.code, equals: unsupported_option}
-  - name: rejected credentials are not retried with another identity
-    command: [mcp, denied, --check]
+      exit_code: 0
+  - name: the MCP server is still usable after logout
+    command: [mcp, fixture, --check]
+    expect:
+      exit_code: 0
+  - name: switch to the test context
+    command: [context, use, test]
+    expect:
+      exit_code: 0
+  - name: an implicit call now uses the test configuration
+    command: [mcp, fixture, --check]
     expect:
       exit_code: 2
       checks:
-        - {path: ok, equals: false}
+        - {path: data.config_file, contains: /contexts/test/mcp.json}
         - {path: error.code, equals: mcp_auth_required}
-        - {path: data.checks.connection, equals: failed}
+        - {path: error.hint, contains: "context 'test'"}
+        - {path: error.hint, contains: "--context NAME"}
+  - name: switch back to the default context
+    command: [context, use, default]
+    expect:
+      exit_code: 0
+  - name: delete the test context
+    command: [context, delete, test]
+    expect:
+      exit_code: 0
+  - name: the deleted context cannot be selected
+    command: [mcp, --list, --context, test]
+    expect:
+      exit_code: 1
+      checks:
+        - {path: error.code, equals: context_not_found}
+  - name: deleting the context removed its MCP configuration
+    command: [mcp, --list, --config, "${BK_CLI_CONFIG_DIR}/contexts/test/mcp.json"]
+    expect:
+      exit_code: 1
+      checks:
+        - {path: error.code, equals: mcp_config_not_found}

@@ -167,7 +167,7 @@ unset BK_CLI_BK_APP_CODE BK_CLI_BK_APP_SECRET BK_CLI_BK_TOKEN BK_CLI_BK_TICKET B
 ## 与系统专属 Skill 的关系
 
 - `bk-cli-api` 补充原始 API 调用的 URL 构造、`--query`、`--path` 和输出解析细节。
-- `bk-cli-mcp` 说明远程 MCP 工具的发现与调用。`bk-cli mcp` 使用独立的 `mcp.json` 配置和其中的 headers 认证，不使用本 skill 中的 context、`auth login` 凭据、stage 和 tenant 规则。
+- `bk-cli-mcp` 说明远程 MCP 工具的发现与调用。`bk-cli mcp` 按 context 选择 `mcp.json`，也可通过 `--config` 使用独立文件。认证只来自所选服务的 headers，不使用 `auth login` 凭据、stage 或 tenant。
 - 系统专属 skill 只补充该系统自己的命令语义、业务字段和示例。
 - 本 skill 只负责共享使用规则、公共输入约定和排障入口，不解释命令是如何在仓库里实现出来的。
 - 如果你是在扩展命令、维护 skill，或修改共享请求契约，请切换到 `AGENTS.md` 和 `docs/design.md`。

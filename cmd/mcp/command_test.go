@@ -35,6 +35,7 @@ import (
 	. "github.com/onsi/gomega"
 
 	mcpcmd "github.com/TencentBlueKing/bk-cli/cmd/mcp"
+	"github.com/TencentBlueKing/bk-cli/internal/config"
 	"github.com/TencentBlueKing/bk-cli/internal/output"
 )
 
@@ -76,9 +77,15 @@ func run(stdin io.Reader, args ...string) result {
 	return result{stdout: stdout.String(), stderr: stderr.String(), exit: exit}
 }
 
+func setupContext() {
+	GinkgoT().Setenv("BK_CLI_CONFIG_DIR", GinkgoT().TempDir())
+	Expect(os.MkdirAll(config.ContextDir("prod"), 0o700)).To(Succeed())
+	Expect(config.SetActiveContext("prod")).To(Succeed())
+}
+
 func writeConfig(servers string) {
-	dir := GinkgoT().TempDir()
-	GinkgoT().Setenv("BK_CLI_CONFIG_DIR", dir)
+	setupContext()
+	dir := config.ContextDir("prod")
 	content := `{"mcpServers":{` + servers + `}}`
 	Expect(os.WriteFile(filepath.Join(dir, "mcp.json"), []byte(content), 0o600)).To(Succeed())
 }
@@ -161,6 +168,123 @@ var _ = Describe("bk-cli mcp", func() {
 		})
 	})
 
+	Describe("context file selection", func() {
+		It("isolates the same server name across contexts without changing current", func() {
+			Expect(os.MkdirAll(config.ContextDir("test"), 0o700)).To(Succeed())
+			r := run(failingReader{}, "add", "demo", "https://test.example/mcp", "--context", "test")
+			Expect(r.exit).To(Equal(0), r.stderr)
+			Expect(
+				r.json(r.stdout)["data"],
+			).To(
+				HaveKeyWithValue("config_file", filepath.Join(config.ContextDir("test"), "mcp.json")),
+			)
+
+			r = run(failingReader{}, "--context=test", "demo", "search", "--body={}", "--dry-run")
+			Expect(r.exit).To(Equal(0), r.stderr)
+			Expect(r.json(r.stdout)["request"]).To(HaveKeyWithValue("url", "https://test.example/mcp"))
+			r = run(failingReader{}, "demo", "--check")
+			Expect(r.exit).To(Equal(0), r.stderr)
+			Expect(fake.Count("tools/list")).To(Equal(1))
+
+			r = run(failingReader{}, "remove", "demo", "--context=test")
+			Expect(r.exit).To(Equal(0), r.stderr)
+			Expect(run(failingReader{}, "--list", "--jq", ".data.server_count").stdout).To(Equal("1\n"))
+			Expect(config.ActiveContextName()).To(Equal("prod"))
+		})
+
+		It("helps locate a server in another context without switching or contacting it", func() {
+			Expect(os.MkdirAll(config.ContextDir("test"), 0o700)).To(Succeed())
+			Expect(run(failingReader{}, "add", "other", fake.URL, "--context", "test").exit).To(Equal(0))
+			r := run(failingReader{}, "other", "--check")
+			Expect(r.exit).To(Equal(1))
+			failure := r.json(r.stderr)["error"].(map[string]any)
+			Expect(failure["code"]).To(Equal("mcp_server_not_found"))
+			Expect(failure["hint"]).To(ContainSubstring("context 'prod'"))
+			Expect(failure["hint"]).To(ContainSubstring("bk-cli context list"))
+			Expect(failure["hint"]).To(ContainSubstring("bk-cli mcp --list --context NAME"))
+			Expect(config.ActiveContextName()).To(Equal("prod"))
+			Expect(fake.Requests()).To(BeEmpty())
+		})
+
+		It("keeps replacement guidance scoped to the selected file", func() {
+			Expect(os.MkdirAll(config.ContextDir("test"), 0o700)).To(Succeed())
+			args := []string{"add", "demo", fake.URL, "--context", "test"}
+			Expect(run(failingReader{}, args...).exit).To(Equal(0))
+			r := run(failingReader{}, args...)
+			Expect(r.exit).To(Equal(1))
+			failure := r.json(r.stderr)["error"].(map[string]any)
+			Expect(failure["code"]).To(Equal("mcp_server_exists"))
+			Expect(failure["hint"]).To(ContainSubstring("--context"))
+			Expect(failure["hint"]).To(ContainSubstring("--context test"))
+			Expect(failure["hint"]).NotTo(ContainSubstring("bk-cli mcp remove demo"))
+		})
+
+		It("lists an empty context without creating a file or falling back to the old global config", func() {
+			global := filepath.Join(config.BaseDirectory(), "mcp.json")
+			Expect(
+				os.WriteFile(
+					global,
+					[]byte(`{"mcpServers":{`+server("demo", fake.URL, "")+`}}`),
+					0o600,
+				),
+			).To(
+				Succeed(),
+			)
+			Expect(os.MkdirAll(config.ContextDir("empty"), 0o700)).To(Succeed())
+			Expect(config.SetActiveContext("empty")).To(Succeed())
+			r := run(failingReader{}, "--list")
+			Expect(r.exit).To(Equal(0), r.stderr)
+			data := r.json(r.stdout)["data"].(map[string]any)
+			Expect(data["servers"]).To(Equal([]any{}))
+			Expect(data["server_count"]).To(BeEquivalentTo(0))
+			Expect(data["config_file"]).To(Equal(filepath.Join(config.ContextDir("empty"), "mcp.json")))
+			Expect(os.ReadDir(config.ContextDir("empty"))).To(BeEmpty())
+			r = run(failingReader{}, "demo", "--check")
+			Expect(r.exit).To(Equal(1))
+			Expect(r.stderr).To(ContainSubstring("mcp_config_not_found"))
+			Expect(r.stderr).To(ContainSubstring("context 'empty'"))
+			Expect(r.stderr).To(ContainSubstring("context use NAME"))
+			Expect(fake.Requests()).To(BeEmpty())
+		})
+
+		It("does not select or activate the first context when current is absent", func() {
+			Expect(os.Remove(filepath.Join(config.BaseDirectory(), "current"))).To(Succeed())
+			r := run(failingReader{}, "add", "another", fake.URL)
+			Expect(r.exit).To(Equal(1))
+			Expect(r.stderr).To(ContainSubstring("context_not_found"))
+			Expect(config.ActiveContextName()).To(BeEmpty())
+			Expect(filepath.Join(config.BaseDirectory(), "mcp.json")).NotTo(BeAnExistingFile())
+			Expect(run(failingReader{}, "--context=prod", "--list").exit).To(Equal(0))
+			Expect(config.ActiveContextName()).To(BeEmpty())
+		})
+
+		It(
+			"supports an external file without initializing a context and reports a missing explicit path",
+			func() {
+				dir := GinkgoT().TempDir()
+				GinkgoT().Setenv("BK_CLI_CONFIG_DIR", filepath.Join(dir, "unused"))
+				path := filepath.Join(dir, "nested", "external.json")
+				r := run(failingReader{}, "--list", "--config", path)
+				Expect(r.exit).To(Equal(1))
+				Expect(r.stderr).To(ContainSubstring("mcp_config_not_found"))
+				Expect(r.stderr).NotTo(ContainSubstring("context list"))
+				r = run(failingReader{}, "add", "demo", fake.URL, "--config", path)
+				Expect(r.exit).To(Equal(0), r.stderr)
+				Expect(run(failingReader{}, "demo", "--check", "--config", path).exit).To(Equal(0))
+				Expect(run(failingReader{}, "remove", "demo", "--config", path).exit).To(Equal(0))
+				Expect(config.BaseDirectory()).NotTo(BeADirectory())
+			},
+		)
+
+		It("rejects unsafe active names and never creates a context from mcp add", func() {
+			Expect(config.SetActiveContext("../outside")).To(Succeed())
+			Expect(run(failingReader{}, "--list").stderr).To(ContainSubstring("invalid_context_name"))
+			r := run(failingReader{}, "add", "demo", fake.URL, "--context", "missing")
+			Expect(r.stderr).To(ContainSubstring("context_not_found"))
+			Expect(config.ContextDir("missing")).NotTo(BeADirectory())
+		})
+	})
+
 	Describe("usage errors", func() {
 		DescribeTable(
 			"fail locally with exit 1 and no network",
@@ -171,7 +295,25 @@ var _ = Describe("bk-cli mcp", func() {
 				Expect(r.json(r.stderr)["error"]).To(HaveKeyWithValue("code", code))
 				Expect(fake.Requests()).To(BeEmpty())
 			},
-			Entry("explicit context", "unsupported_option", "demo", "--check", "--context", "prod"),
+			Entry("missing context", "context_not_found", "demo", "--check", "--context", "missing"),
+			Entry("invalid context", "invalid_context_name", "--list", "--context", "../prod"),
+			Entry("empty context", "invalid_mcp_arguments", "--list", "--context="),
+			Entry("empty config", "invalid_mcp_arguments", "--list", "--config="),
+			Entry(
+				"conflicting selectors",
+				"invalid_mcp_arguments",
+				"--context=prod",
+				"--config=f",
+				"--list",
+			),
+			Entry(
+				"conflicting write",
+				"invalid_mcp_arguments",
+				"remove",
+				"demo",
+				"--context=prod",
+				"--config=f",
+			),
 			Entry("format", "unsupported_option", "demo", "--tools", "--format=json"),
 			Entry("unknown short option", "unsupported_option", "demo", "search", "-x"),
 			Entry("check and tools", "invalid_mcp_arguments", "demo", "--check", "--tools"),
@@ -294,6 +436,12 @@ var _ = Describe("bk-cli mcp", func() {
 			Expect(r.stderr).To(BeEmpty())
 			envelope := r.json(r.stdout) // failed envelopes are not projected
 			Expect(envelope["error"]).To(HaveKeyWithValue("code", "mcp_auth_required"))
+			hint := envelope["error"].(map[string]any)["hint"]
+			Expect(hint).To(ContainSubstring("context 'prod'"))
+			Expect(hint).To(ContainSubstring(filepath.Join(config.ContextDir("prod"), "mcp.json")))
+			Expect(hint).To(ContainSubstring("--context NAME"))
+			Expect(hint).To(ContainSubstring("headers"))
+			Expect(r.stdout).NotTo(ContainSubstring(secret))
 			Expect(envelope["headers"]).To(HaveKeyWithValue("X-Bkapi-Error-Code", "1640001"))
 			data := envelope["data"].(map[string]any)
 			Expect(data["checks"]).To(Equal(map[string]any{
@@ -433,6 +581,8 @@ var _ = Describe("bk-cli mcp", func() {
 			r := run(failingReader{}, "demo", "missing", "--body", "{}")
 			Expect(r.exit).To(Equal(1))
 			Expect(r.json(r.stderr)["error"]).To(HaveKeyWithValue("code", "mcp_tool_not_found"))
+			Expect(r.stderr).To(ContainSubstring("context 'prod'"))
+			Expect(r.stderr).To(ContainSubstring("demo --tools --context prod"))
 			Expect(fake.Count("tools/call")).To(BeZero())
 		})
 
@@ -473,9 +623,7 @@ var _ = Describe("bk-cli mcp", func() {
 	})
 
 	Describe("add and remove", func() {
-		BeforeEach(func() {
-			GinkgoT().Setenv("BK_CLI_CONFIG_DIR", GinkgoT().TempDir())
-		})
+		BeforeEach(setupContext)
 
 		It("adds a usable server and masks its headers", func() {
 			r := run(failingReader{}, "add", "demo", fake.URL, "--header", "Authorization: Bearer "+secret)
@@ -506,8 +654,7 @@ var _ = Describe("bk-cli mcp", func() {
 				r := run(failingReader{}, args...)
 				Expect(r.exit).To(Equal(1))
 				Expect(r.json(r.stderr)["error"]).To(HaveKeyWithValue("code", code))
-				r = run(failingReader{}, "--list")
-				Expect(r.json(r.stderr)["error"]).To(HaveKeyWithValue("code", "mcp_config_not_found"))
+				Expect(filepath.Join(config.ContextDir("prod"), "mcp.json")).NotTo(BeAnExistingFile())
 			},
 			Entry("missing url", "invalid_mcp_arguments", "add", "demo"),
 			Entry("extra argument", "invalid_mcp_arguments", "remove", "demo", "extra"),
@@ -527,8 +674,7 @@ var _ = Describe("bk-cli mcp", func() {
 			r := run(failingReader{}, "add", "demo", "https://d.example/mcp", "--help")
 			Expect(r.exit).To(Equal(0))
 			Expect(r.stdout).To(ContainSubstring("bk-cli mcp add <name> <url>"))
-			r = run(failingReader{}, "--list")
-			Expect(r.json(r.stderr)["error"]).To(HaveKeyWithValue("code", "mcp_config_not_found"))
+			Expect(filepath.Join(config.ContextDir("prod"), "mcp.json")).NotTo(BeAnExistingFile())
 		})
 
 		It("rejects --header outside add", func() {

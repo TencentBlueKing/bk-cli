@@ -39,6 +39,7 @@ import (
 
 var _ = Describe("mcp root wiring", func() {
 	var requests atomic.Int32
+	var path string
 
 	BeforeEach(func() {
 		sdk := mcp.NewServer(&mcp.Implementation{Name: "test", Version: "1"}, nil)
@@ -58,7 +59,10 @@ var _ = Describe("mcp root wiring", func() {
 		dir := GinkgoT().TempDir()
 		GinkgoT().Setenv("BK_CLI_CONFIG_DIR", dir)
 		config := fmt.Sprintf(`{"mcpServers":{"demo":{"type":"http","url":%q}}}`, fake.URL)
-		Expect(os.WriteFile(filepath.Join(dir, "mcp.json"), []byte(config), 0o600)).To(Succeed())
+		prod := filepath.Join(dir, "contexts", "prod")
+		Expect(os.MkdirAll(prod, 0o700)).To(Succeed())
+		path = filepath.Join(prod, "mcp.json")
+		Expect(os.WriteFile(path, []byte(config), 0o600)).To(Succeed())
 		// The active context points at a context that does not exist.
 		Expect(os.WriteFile(filepath.Join(dir, "current"), []byte("missing-context"), 0o600)).To(Succeed())
 		rootContext, rootDryRun, rootVerbose, rootInsecure = "", false, false, false
@@ -79,29 +83,28 @@ var _ = Describe("mcp root wiring", func() {
 		Expect(stdout).To(MatchRegexp(`mcp\s+\[root\] Discover and call tools`))
 	})
 
-	It("ignores a broken active context", func() {
+	It("bypasses a broken active context with --config", func() {
 		// Control: context-based commands fail in this configuration.
 		_, _, err := execute("api", "demo", "GET", "/x", "--dry-run")
 		Expect(err).To(HaveOccurred())
 
-		stdout, stderr, err := execute("mcp", "demo", "--check")
+		stdout, stderr, err := execute("mcp", "demo", "--check", "--config", path)
 		Expect(err).NotTo(HaveOccurred(), stderr)
 		Expect(stdout).To(ContainSubstring(`"tools": "passed"`))
 	})
 
 	It("accepts global flags placed before mcp", func() {
-		_, stderr, err := execute("-v", "mcp", "demo", "--check")
+		_, stderr, err := execute("-v", "--context", "prod", "mcp", "demo", "--check")
 		Expect(err).NotTo(HaveOccurred())
 		Expect(stderr).To(ContainSubstring("mcp: server=demo"))
 	})
 
-	It("rejects a root --context before the mcp command", func() {
-		_, stderr, err := execute("--context", "prod", "mcp", "demo", "--check")
+	It("rejects a root --context combined with --config", func() {
+		_, stderr, err := execute("--context", "prod", "mcp", "demo", "--check", "--config", path)
 		var cliErr *output.CLIError
 		Expect(errors.As(err, &cliErr)).To(BeTrue())
 		Expect(cliErr.ExitCode).To(Equal(1))
-		Expect(stderr).To(ContainSubstring("unsupported_option"))
-		Expect(stderr).To(ContainSubstring("authentication comes only from the server's configured headers"))
+		Expect(stderr).To(ContainSubstring("invalid_mcp_arguments"))
 		Expect(requests.Load()).To(BeZero())
 	})
 })

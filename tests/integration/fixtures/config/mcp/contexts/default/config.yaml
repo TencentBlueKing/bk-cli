@@ -1,0 +1,3 @@
+bk_api_url_tmpl: "https://bkapi.example.com/api/{gateway_name}/"
+user_key: "bk_token"
+timeout: 30s

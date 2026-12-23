@@ -10,7 +10,7 @@
 
 1. 直接调用任意网关接口：`bk-cli api ...`
 2. 使用已经封装好的高层命令：`bk-cli apigateway ...`、`bk-cli cmdb ...`、`bk-cli job ...`
-3. 发现并调用远程 MCP 工具：`bk-cli mcp <server> ...`，使用独立的配置文件，不依赖 context 和 `auth login`
+3. 发现并调用远程 MCP 工具：`bk-cli mcp <server> ...`，按 context 选择配置文件，认证独立于 `auth login`
 
 如果你是第一次接触，建议先记住这几个点：
 
@@ -483,15 +483,24 @@ bk-cli paas create_cloud_native_app -h --body-schema
 
 ### 调用远程 MCP 工具
 
-`bk-cli mcp` 调用远程 MCP server 提供的工具。它**不使用** `auth login` 的凭据和 context，认证只来自配置文件里该 server 的 headers。
+每个 context 都有自己的 `~/.bk-cli/contexts/<name>/mcp.json`。`BK_CLI_CONFIG_DIR` 可以替换路径中的 `~/.bk-cli`。切换 context 会切换服务地址和对应的 headers。MCP 只使用所选服务的 headers 认证，`auth login` 和 `auth logout` 都不会修改它们。
 
-先添加 server（写入 `~/.bk-cli/mcp.json`，也可以用 `--config` 指定文件）：
+先在当前 context 添加一个服务。首次添加会创建文件，添加前执行 `mcp --list` 会得到空列表。
 
 ```bash
 bk-cli mcp add demo https://mcp.example.com/demo/mcp/ --header 'Authorization: Bearer your-personal-token'
 ```
 
-也可以直接编辑这个文件：
+如果已有 `test` 环境，可以临时指定它。下面的第二条命令仍会列出当前环境的服务。要切换后续命令的默认环境，可以执行 `bk-cli context use test`。
+
+```bash
+bk-cli mcp --list --context test
+bk-cli mcp --list
+```
+
+删除 context 会一并删除其目录内的 `mcp.json`。没有选定环境时，先用 `context init` 初始化或用 `context use` 选择已有环境。也可以直接运行 `bk-cli mcp --list --config ./mcp.json` 使用外部文件，无需初始化 context。`--config` 和 `--context` 互斥。CLI 不自动读取或迁移旧的全局文件。
+
+也可以直接编辑选中的文件。下面是一个示例。
 
 ```json
 {
@@ -514,6 +523,19 @@ bk-cli mcp demo search --help        # 查看工具参数
 bk-cli mcp demo search --keyword '网关错误' --limit 20
 bk-cli mcp demo search --body @arguments.json
 ```
+
+#### 找不到服务或怀疑选错了环境
+
+例如 `demo` 配在 `test`，当前环境却是 `prod`。如果 `prod` 中没有该服务，错误提示会标明本次使用的环境，报错中也会给出配置文件路径。如果两个环境有同名服务，命令可能成功访问另一个环境。写操作前先核对地址。
+
+```bash
+bk-cli context list                    # data.active 是当前环境
+bk-cli mcp --list --context test       # 检查 data.config_file 和服务器列表
+bk-cli mcp demo --context test         # 在本地查看 URL 和脱敏的 headers
+bk-cli mcp demo --check --context test # 确认环境后再联网检查
+```
+
+临时选定环境时，每条命令都需带上 `--context test`。若返回 401 或 403，先核对所选服务的认证 headers 和权限。重新执行 `auth login` 不会更新 MCP 票据。
 
 如果失败结果里有 `"execution_state": "unknown"`，说明调用可能已经在服务端执行，请先确认业务状态，**不要直接重跑写操作**。参数规则、错误码和排障见 `bk-cli skills read bk-cli-mcp`。
 

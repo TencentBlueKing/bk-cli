@@ -24,7 +24,7 @@ For the full design contract, see [docs/design.md](docs/design.md).
 - **Personal token login**: `bk-cli auth login --personal_token='<personal-token>'` uses a token from the personal center to call APIs that support Bearer authentication
 - **Encrypted credential storage**: AES-256-GCM encryption per context
 - **Single binary**: with no runtime dependencies
-- **Remote MCP tools**: connect to Streamable HTTP MCP servers configured in a separate `mcp.json`, with server listing, connection checks, tool discovery, schema-based argument help, single tool calls, and offline previews
+- **[Remote MCP tools](skills/bk-cli-mcp/SKILL.md)**: select a per-context `mcp.json` or a standalone file with `--config`. Streamable HTTP servers use only their configured headers for authentication. List servers, check connections, discover tools, view schema-based help, call a tool once, or preview offline
 
 ## Quick Start
 

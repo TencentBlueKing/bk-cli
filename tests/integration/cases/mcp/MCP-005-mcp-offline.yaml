@@ -1,13 +1,27 @@
 id: MCP-005
-name: mcp dry-run previews a call without connecting
+name: mcp can use an explicit config without a context and preview a call offline
 tags:
   - coverage-mcp
   - suite-integration
-workspace:
-  seed_config: mcp
 steps:
+  - name: add an offline server using an explicit config before initializing a context
+    command: [mcp, add, offline, "http://127.0.0.1:1/mcp", --header, "X-API-Key: offline-secret", --config, "${BK_CLI_CONFIG_DIR}/mcp.json"]
+    expect:
+      exit_code: 0
+  - name: no context means the legacy global file is not loaded by default
+    command: [mcp, --list]
+    expect:
+      exit_code: 1
+      checks:
+        - {path: error.code, equals: context_not_found}
+  - name: config and context options are mutually exclusive
+    command: [mcp, --list, --config, "${BK_CLI_CONFIG_DIR}/mcp.json", --context, default]
+    expect:
+      exit_code: 1
+      checks:
+        - {path: error.code, equals: invalid_mcp_arguments}
   - name: dry-run previews with masked headers
-    command: [mcp, offline, search, --body, '{"keyword":"x","limit":20}', --dry-run]
+    command: [mcp, offline, search, --body, '{"keyword":"x","limit":20}', --dry-run, --config, "${BK_CLI_CONFIG_DIR}/mcp.json"]
     expect:
       exit_code: 0
       checks:
@@ -18,13 +32,13 @@ steps:
         - {path: request.body.arguments.limit, equals: 20}
         - {path: data.verified_remote, equals: false}
   - name: dry-run requires a complete body
-    command: [mcp, offline, search, --keyword, x, --dry-run]
+    command: [mcp, offline, search, --keyword, x, --dry-run, --config, "${BK_CLI_CONFIG_DIR}/mcp.json"]
     expect:
       exit_code: 1
       checks:
         - {path: error.code, equals: invalid_mcp_arguments}
   - name: the offline server is unreachable
-    command: [mcp, offline, --check]
+    command: [mcp, offline, --check, --config, "${BK_CLI_CONFIG_DIR}/mcp.json"]
     expect:
       exit_code: 2
       checks:

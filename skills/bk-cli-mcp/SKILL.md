@@ -1,11 +1,11 @@
 ---
 name: bk-cli-mcp
-description: 当任务需要通过 bk-cli 连接已配置的远程 MCP server，查看服务列表、检查连接、发现工具、查看工具参数或调用 MCP 工具时使用；也用于排查 `bk-cli mcp` 的配置、认证、参数校验、超时和结果判定问题。
+description: 用 bk-cli mcp 按 context 管理远程 MCP 服务、检查连接、发现工具、查看参数和调用工具。适用于排查选错环境、认证失败、参数错误、超时和调用结果不确定等问题。
 ---
 
 # bk-cli mcp — 远程 MCP 工具发现与调用
 
-`bk-cli mcp` 连接 `mcp.json` 中配置的远程 MCP server（Streamable HTTP），按服务端返回的工具定义完成发现、帮助和调用。它与 `context`、`auth login` 完全独立。
+`bk-cli mcp` 连接 `mcp.json` 中配置的远程 MCP server（Streamable HTTP），按服务端返回的工具定义完成发现、帮助和调用。默认跟随当前 context 选择文件，认证独立于 `auth login`。
 
 通用输出、`--jq` 和退出码规则见 `bk-cli-shared`；本 skill 只说明 MCP 专属的部分。
 
@@ -15,14 +15,35 @@ description: 当任务需要通过 bk-cli 连接已配置的远程 MCP server，
 - 用户要确认 MCP 配置是否可用、认证是否被服务端接受。
 - `bk-cli mcp` 返回错误，需要判断是配置、参数、认证、权限还是远端问题。
 
-## 前置：配置 server
+## 调用前确认环境
 
-推荐用命令添加，会校验 URL 和认证 header，文件不存在时自动创建（权限 0600）：
+同名服务在不同环境中可能指向不同地址，也可能使用不同身份。用户指定了环境时，在每条命令上保留 `--context`，避免修改默认环境。下面以已有的 `test` 环境为例。
+
+```bash
+bk-cli context list                        # 查看 data.active 和可用环境
+bk-cli mcp --list --context test           # 核对 data.config_file 和服务地址
+bk-cli mcp demo --context test             # 只读查看 demo 的 URL 和已脱敏的 headers
+bk-cli mcp demo --tools --context test     # 确认环境后再联网发现工具
+```
+
+如果当前环境是 `prod`，省略 `--context test` 会使用 `prod`。即使两个环境都有 `demo`，调用也可能成功。写操作前先核对地址，可用 `--body @arguments.json --dry-run` 离线预览。只有需要修改后续命令的默认环境时，才执行 `bk-cli context use test`。
+
+## 配置 server
+
+每个 context 的配置文件为 `~/.bk-cli/contexts/<name>/mcp.json`。`BK_CLI_CONFIG_DIR` 可替换路径中的 `~/.bk-cli`。首次添加前，已有 context 的 `mcp --list` 返回空列表。删除 context 会一并删除其中的 MCP 配置。
+
+```bash
+bk-cli mcp --list                       # 查看当前 context 的服务
+bk-cli mcp --list --context test        # 仅本次使用已有的 test 环境
+bk-cli mcp --list --config ./mcp.json   # 独立文件，无需 context
+```
+
+`add` 校验 URL 和认证 header，文件不存在时自动创建（权限 0600）。
 
 ```bash
 bk-cli mcp add demo https://mcp.example.com/demo/mcp/ --header 'Authorization: Bearer <personal-token>'
 bk-cli mcp add public-docs https://mcp.example.com/public/mcp/
-bk-cli mcp remove demo
+bk-cli mcp remove public-docs             # 仅在确定要移除时执行
 ```
 
 - `--header 'Name: value'` 可重复；同名 server 已存在时报 `mcp_server_exists`，需先 `remove`。
@@ -30,11 +51,9 @@ bk-cli mcp remove demo
 - `add` 和 `remove` 会在配置文件旁保留一个空的 `.lock` 文件，用于协调多个 bk-cli 进程。请勿在命令运行时删除它。新配置超过 16 MiB 时，命令会报错并保留原文件。
 - `add`、`remove` 是保留名，不能作为 server 名。
 
-也可以直接编辑配置文件。只读取一个文件，不合并、不自动扫描其他客户端配置：
+所有操作都只使用一个文件。显式传入 `--config <path>` 时，相对路径按当前目录解析，增删操作也直接修改该文件。否则使用 `--context <name>` 或当前激活的 context，不读取全局配置。两项互斥。临时指定环境或文件后，后续调用请带上同一选项。
 
-1. `--config <path>` 指定的文件（相对路径按当前目录解析）；
-2. 否则 `$BK_CLI_CONFIG_DIR/mcp.json`；
-3. 否则 `~/.bk-cli/mcp.json`。
+也可以直接编辑配置文件。
 
 ```json
 {
@@ -60,7 +79,7 @@ bk-cli mcp remove demo
 - 顶层必须是 `mcpServers`；可用的 server 只有 `type`、`url`、`headers` 三个字段，`type` 为 `"http"` 或 `"streamable-http"`。
 - 可以用 `--config` 复用 Claude Code、Cursor 等客户端的 `mcp.json`：stdio 等用不了的条目会被跳过，列在 `--list` 的 `unsupported_servers` 里（附原因），只有选中它时才报 `invalid_mcp_config`；`add/remove` 会原样保留这些条目。
 - header 的值就是最终发送值：不展开环境变量、不渲染模板，`${NAME}` 会按字面发送。
-- 认证只来自所选 server 的 headers，从不读取 context 凭据、tenant 或 stage；切换 context 不会改变 MCP 身份。
+- 认证只来自所选 server 的 headers，不会读取 context 凭据、tenant 或 stage。切换 context 后，同名服务的地址和身份都可能变化。
 - `X-Bkapi-Authorization` 的值是 JSON 字符串，支持三种形态：`{"bk_app_code","bk_app_secret","bk_ticket"}`、`{"bk_app_code","bk_app_secret","bk_token"}`、`{"access_token"}`。
 - 不要同时配置 `Authorization` 和 `X-Bkapi-Authorization`；无认证的 server 可以省略 headers。
 - 含真实凭据的文件只给当前用户读写，不要提交到版本库。
@@ -99,16 +118,17 @@ bk-cli mcp demo search --body @arguments.json --dry-run
 - 只发送显式传入的值，不注入 Schema 默认值；`"00123"` 这类字符串保持字符串，大整数和高精度小数不会丢失精度。
 - `--body` 是完整的 arguments 对象（不是 JSON-RPC 报文），顶层必须是对象，会完全替代具名参数，不做合并。
 - 如果 Schema 的 `required` 列出了某个字段，但 `properties` 没有定义它，请用 `--body` 提供该字段。缺少必填字段时命令会在本地退出，不调用工具。
-- 字段名与 CLI 选项冲突（如 `body`、`config`、`help`），或 Schema 不是单一基础类型（联合类型、`anyOf`、可为 null 等）时，只能通过 `--body` 传入；`<tool> --help` 会列出这些字段。
+- 字段名与 CLI 选项冲突（如 `body`、`context`、`config`、`help`），或 Schema 不是单一基础类型（联合类型、`anyOf`、可为 null 等）时，只能通过 `--body` 传入；`<tool> --help` 会列出这些字段。
 - 必填项、基础类型和 enum 在调用前本地校验；其他约束由服务端校验。
 - `--check`、`--tools` 和工具调用互斥；`--dry-run` 只接受完整 `--body`，不接受具名参数。
-- 不支持 `--context`、`--stage`、`--tenant`；`--header` 只用于 `mcp add`，调用时传入会报 `unsupported_option`。
+- 不支持 `--stage`、`--tenant`；`--header` 只用于 `mcp add`，调用时传入会报 `unsupported_option`。
 
 ## 通用选项
 
 | 选项 | 说明 |
 |------|------|
-| `--config <path>` | 只使用这个配置文件 |
+| `--context <name>` | 仅本次使用指定环境的 MCP 配置 |
+| `--config <path>` | 只使用这个配置文件，不能同时传 `--context` |
 | `--timeout <duration>` | 本次连接、全部发现分页和调用的总时间，默认 `60s` |
 | `--jq '<expression>'` | 投影最终 envelope；失败 envelope 不投影 |
 | `--dry-run` | 离线预览调用，不发出任何请求 |
@@ -134,10 +154,14 @@ bk-cli mcp demo search --body @arguments.json --dry-run
 
 ## 排障
 
-- `mcp_config_not_found`：确认文件位置，或用 `--config` 指定。
+先核对 `error.hint` 中的 context 和报错里的文件路径。若环境与预期不同，用 `bk-cli mcp --list --context test` 核对目标服务。不要自动切换环境重试，也不要将其他环境的认证票据复制过来。
+
+- `context_not_found` 时先运行 `bk-cli context list`。已有环境可用 `--context` 临时指定，没有环境时用 `bk-cli context init` 初始化，或用 `--config` 指定独立文件。
+- `mcp_config_not_found` 表示选定文件不存在。新环境的 `--list` 返回空列表，确认环境后用 `mcp add` 创建配置。显式指定文件时先核对 `--config` 路径。
+- 遇到 401 或 403，先用 `bk-cli mcp demo --context test` 确认地址，再检查该服务的 headers 和授权。`auth login` 不更新 MCP 票据。
 - `invalid_mcp_config`：按错误信息修正字段；错误信息只包含 server 名和 header 名，不回显 header 值。
-- `mcp_server_not_found`：server 名大小写敏感，用 `bk-cli mcp --list` 核对。
-- `mcp_server_exists`：`add` 不覆盖已有 server，先 `bk-cli mcp remove <name>`。
+- `mcp_server_not_found`：server 名大小写敏感，用 `bk-cli mcp --list` 核对，保留原命令中的 `--context` 或 `--config`。
+- `mcp_server_exists`：`add` 不覆盖已有 server，替换前先确认目标文件，再执行 `bk-cli mcp remove <name>`，保留原命令中的 `--context` 或 `--config`。
 - `mcp_connection_error`：检查 URL、网络和证书；重定向不会被跟随，请直接配置最终 endpoint。
 - `mcp_capability_unsupported` 返回 `data.unsupported_request` 时，检查是否同时有 `data.execution_state: "unknown"`。如果有，先核实业务状态再决定是否重试。
 - `mcp_timeout`：服务较慢时加大 `--timeout`；如果发生在调用阶段，会同时标记 `execution_state: "unknown"`。

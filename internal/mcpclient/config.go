@@ -37,9 +37,10 @@ import (
 	"github.com/TencentBlueKing/bk-cli/internal/validate"
 )
 
-// configFileName is the default MCP configuration file inside the bk-cli
-// configuration directory.
+// configFileName is local to one bk-cli context.
 const configFileName = "mcp.json"
+
+const listHint = "Run 'bk-cli mcp --list' with the same --config path"
 
 // TransportHTTP is the only supported transport: MCP Streamable HTTP. Entries
 // may also spell it "streamable-http", as some other clients do.
@@ -74,12 +75,46 @@ type Server struct {
 	headers    map[string]string // configured name -> value
 }
 
-// configPath returns the absolute path of the only configuration file to use:
-// the explicit path when given, otherwise mcp.json in the bk-cli config dir.
-func configPath(explicit string) (string, error) {
-	path := explicit
+// ResolveContextConfig returns the selected name and file without loading API settings
+// or credentials. Never guess an environment or change the active selection.
+func ResolveContextConfig(name string) (string, string, error) {
+	if name == "" {
+		active, err := config.ActiveContextName()
+		if err != nil {
+			return "", "", newError(
+				"read_active_failed",
+				err.Error(),
+				"Use --context NAME or --config PATH",
+			)
+		}
+		if active == "" {
+			return "", "", newError(
+				"context_not_found",
+				"No active context",
+				"Run 'bk-cli context list' and select with --context NAME or 'bk-cli context use NAME'. "+
+					"For a new setup, use 'bk-cli context init' or --config PATH.",
+			)
+		}
+		name = active
+	}
+	if err := validate.ValidateContextName(name); err != nil {
+		return "", "", newError(
+			"invalid_context_name",
+			err.Error(),
+			"Run 'bk-cli context list' to see available contexts",
+		)
+	}
+	if !config.ContextExists(name) {
+		return "", "", newError("context_not_found", fmt.Sprintf("Context %q not found", name),
+			"Run 'bk-cli context list', then pass --context NAME or switch with 'bk-cli context use NAME'")
+	}
+	path, err := configPath(filepath.Join(config.ContextDir(name), configFileName))
+	return name, path, err
+}
+
+func configPath(path string) (string, error) {
 	if path == "" {
-		path = filepath.Join(config.BaseDirectory(), configFileName)
+		return "", configError("MCP configuration path is required")
 	}
 	absolute, err := filepath.Abs(path)
 	if err != nil {
@@ -129,7 +164,7 @@ func configNotFound(path string) *Error {
 	return newError(
 		CodeConfigNotFound,
 		"MCP configuration file not found: "+path,
-		"Create the file with an mcpServers object, or pass --config <path>",
+		"Check --config PATH or create the file with 'bk-cli mcp add SERVER URL --config PATH'",
 	)
 }
 
@@ -165,7 +200,7 @@ func (c *Config) Server(name string) (*Server, error) {
 			return nil, configError(fmt.Sprintf("%s: %s", c.File, entry.Reason))
 		}
 	}
-	hint := "Run 'bk-cli mcp --list' to see configured servers"
+	hint := listHint
 	if len(c.Servers) == 0 {
 		hint = "The configuration file defines no servers"
 	}

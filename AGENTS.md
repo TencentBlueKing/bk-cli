@@ -337,7 +337,7 @@ Write final request results through `output.WriteCommandEnvelope(cmd, env)` (or 
 
 ## MCP command boundary
 
-`cmd/mcp` is a root command, not a public system. It never resolves contexts, credentials, stage or tenant: the selected `mcp.json` server headers are the only authentication, and header values are literal. Keep protocol negotiation and sessions in the official SDK; `internal/mcpclient` only adds the HTTP-layer guarantees the SDK cannot provide (configured headers, at most one `tools/call`, read-time size limits, lossless raw responses and failure classification). Never replay `tools/call`. See `docs/design.md` section 5.11 for the full contract, `skills/bk-cli-mcp/SKILL.md` for usage and `tests/integration/cases/mcp/` for integration cases.
+`cmd/mcp` is a root command, not a public system. Use `--context` or the active context only to select `contexts/<name>/mcp.json`. Never select the first available context, write `current` or fall back to a global file. An explicit `--config` bypasses context selection and conflicts with `--context`. Only the selected server's literal headers supply authentication. Never load context credentials, tenant or stage. Keep protocol negotiation and sessions in the official SDK; `internal/mcpclient` only adds the HTTP-layer guarantees the SDK cannot provide (configured headers, at most one `tools/call`, read-time size limits, lossless raw responses and failure classification). Never replay `tools/call`. See `docs/design.md` section 5.11 for the full contract, `skills/bk-cli-mcp/SKILL.md` for usage and `tests/integration/cases/mcp/` for integration cases.
 
 ## Runtime, auth, and request behavior
 

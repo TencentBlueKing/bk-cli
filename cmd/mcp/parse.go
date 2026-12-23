@@ -40,10 +40,11 @@ type invocation struct {
 	headers      []string // raw --header values for add, in order
 	given        map[string]bool
 
-	configPath string
-	body       string
-	bodySet    bool
-	timeout    time.Duration
+	configPath  string
+	contextName string
+	body        string
+	bodySet     bool
+	timeout     time.Duration
 
 	list, check, tools, help, dryRun, verbose, insecure bool
 
@@ -148,6 +149,9 @@ func (inv *invocation) apply(cmd *cobra.Command, target *bool, name, value strin
 	}
 	switch name {
 	case "config":
+		if strings.TrimSpace(value) == "" {
+			return usageError("--config requires a non-empty path")
+		}
 		inv.configPath = value
 	case "body":
 		inv.body, inv.bodySet = value, true
@@ -168,9 +172,10 @@ func (inv *invocation) apply(cmd *cobra.Command, target *bool, name, value strin
 			}
 		}
 	case "context":
-		return unsupported(
-			"--context is not supported by mcp: authentication comes only from the server's configured headers",
-		)
+		if strings.TrimSpace(value) == "" {
+			return usageError("--context requires a non-empty name")
+		}
+		inv.contextName = value
 	default:
 		return unsupported(fmt.Sprintf("--%s is not supported by mcp", name))
 	}
@@ -200,8 +205,11 @@ var actionUsage = map[string]struct {
 	arguments string
 	options   map[string]bool
 }{
-	"add":    {"<name> <url>", map[string]bool{"header": true, "config": true, "jq": true, "help": true}},
-	"remove": {"<name>", map[string]bool{"config": true, "jq": true, "help": true}},
+	"add": {
+		"<name> <url>",
+		map[string]bool{"header": true, "config": true, "context": true, "jq": true, "help": true},
+	},
+	"remove": {"<name>", map[string]bool{"config": true, "context": true, "jq": true, "help": true}},
 }
 
 func (inv *invocation) setActionPositionals(positionals []string) error {
@@ -227,6 +235,9 @@ func (inv *invocation) setActionPositionals(positionals []string) error {
 
 // validate rejects ambiguous combinations before anything is read or sent.
 func (inv *invocation) validate() error {
+	if inv.given["context"] && inv.given["config"] {
+		return usageError("--context and --config are mutually exclusive")
+	}
 	if inv.action != "" {
 		for name := range inv.given {
 			if !actionUsage[inv.action].options[name] {
