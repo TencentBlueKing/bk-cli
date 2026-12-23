@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.3.2] - 2026-12-23
+
+### Highlights
+
+- **标准运维分组命令**：使用 `bk-cli sops <模块> <操作>` 调用 36 个工具，覆盖项目、流程模板、任务、节点、周期任务、插件和统计分析 7 个模块。原有 7 个平铺命令及参数继续保留。([#77](https://github.com/TencentBlueKing/bk-cli/pull/77), [#78](https://github.com/TencentBlueKing/bk-cli/pull/78), @dengyh)
+- **监控配置管理**：`bk-cli monitor` 新增 42 项配置操作和 27 项查询，支持管理仪表盘、告警策略、日志采集、指标采集、拨测和预计算规则等。可用 `--dry-run` 预览配置变更，提交时须显式传入 `--confirm`。([#75](https://github.com/TencentBlueKing/bk-cli/pull/75), @EASYGOING45)
+
+### Upgrade Guide
+
+- 所有 `bk-cli sops` 命令（含原有平铺命令）统一使用 `/tools/` 网关路径，适用于所有凭证类型。请求失败时不会回退到旧路径。升级前请确认目标环境已发布对应的 `tools_*` 资源，并核对个人令牌和调用应用对新资源的授权。
+
 ## [0.3.1] - 2026-12-15
 
 ### Highlights
