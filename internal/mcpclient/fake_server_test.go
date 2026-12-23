@@ -52,6 +52,9 @@ type fakeReply struct {
 	Before []string
 	// Hang blocks until the client gives up, simulating a lost response.
 	Hang bool
+	// RawSSE, when non-empty, writes the body directly as text/event-stream
+	// (with "{{id}}" replaced) without appending extra framing.
+	RawSSE string
 }
 
 // fakeServer is a scriptable MCP Streamable HTTP server. It speaks the
@@ -143,7 +146,7 @@ func (s *fakeServer) serve(w http.ResponseWriter, r *http.Request) {
 }
 
 func (r fakeReply) isEmpty() bool {
-	return r.Status == 0 && r.Result == "" && r.Error == "" && !r.Hang && len(r.Before) == 0
+	return r.Status == 0 && r.Result == "" && r.Error == "" && !r.Hang && len(r.Before) == 0 && r.RawSSE == ""
 }
 
 func (s *fakeServer) defaultReply(method string, params json.RawMessage) fakeReply {
@@ -207,6 +210,12 @@ func (s *fakeServer) write(w http.ResponseWriter, r *http.Request, id json.RawMe
 			flush(w)
 		}
 		<-r.Context().Done()
+		return
+	}
+	if reply.RawSSE != "" {
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.WriteHeader(http.StatusOK)
+		_, _ = io.WriteString(w, strings.ReplaceAll(reply.RawSSE, "{{id}}", string(id)))
 		return
 	}
 	if reply.Status != 0 {

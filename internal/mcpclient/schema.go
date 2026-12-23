@@ -24,7 +24,15 @@ import (
 	"math/big"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
+)
+
+// Numeric validation bounds prevent unbounded big.Rat allocations from huge
+// exponents while keeping exact wire text for accepted numbers.
+const (
+	maxNumberChars    = 4096
+	maxNumberExponent = 10000
 )
 
 // reservedOptions are CLI option names that tool properties can never use.
@@ -212,14 +220,18 @@ func matchesType(kind string, value any) bool {
 		_, ok := value.(bool)
 		return ok
 	case "number":
-		_, ok := value.(json.Number)
+		number, ok := value.(json.Number)
+		if !ok {
+			return false
+		}
+		_, ok = parseRational(number)
 		return ok
 	case "integer":
 		number, ok := value.(json.Number)
 		if !ok {
 			return false
 		}
-		rat, ok := new(big.Rat).SetString(string(number))
+		rat, ok := parseRational(number)
 		return ok && rat.IsInt()
 	case "array":
 		_, ok := value.([]any)
@@ -253,9 +265,23 @@ func enumContains(enum []any, value any) bool {
 }
 
 func sameNumber(left, right json.Number) bool {
-	l, lok := new(big.Rat).SetString(string(left))
-	r, rok := new(big.Rat).SetString(string(right))
+	l, lok := parseRational(left)
+	r, rok := parseRational(right)
 	return lok && rok && l.Cmp(r) == 0
+}
+
+func parseRational(number json.Number) (*big.Rat, bool) {
+	text := string(number)
+	if len(text) > maxNumberChars {
+		return nil, false
+	}
+	if index := strings.IndexAny(text, "eE"); index >= 0 {
+		exponent, err := strconv.Atoi(text[index+1:])
+		if err != nil || exponent > maxNumberExponent || exponent < -maxNumberExponent {
+			return nil, false
+		}
+	}
+	return new(big.Rat).SetString(text)
 }
 
 func encodeCompact(value any) string {

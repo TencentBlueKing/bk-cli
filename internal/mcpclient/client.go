@@ -221,7 +221,14 @@ func (s *Session) CallTool(ctx context.Context, name string, arguments map[strin
 	response, received := s.wire.response("tools/call")
 	if received {
 		if result, ok := response.message["result"].(map[string]any); ok && wellFormed(result) {
-			return judgeResult(result)
+			outcome, err := judgeResult(result)
+			if err != nil {
+				return outcome, err
+			}
+			if callErr != nil {
+				return outcome, s.wire.classify(ctx, callErr, "tools/call")
+			}
+			return outcome, nil
 		}
 	}
 	if request := s.wire.incomingRequest(); request != nil {
@@ -284,8 +291,15 @@ func judgeResult(result map[string]any) (*CallResult, error) {
 // incomplete reports whether the result asks for further input or is an
 // asynchronous task instead of a final result.
 func incomplete(result map[string]any) bool {
-	kind, ok := result["resultType"]
-	return (ok && kind != "complete") || result["task"] != nil
+	if kind, ok := result["resultType"]; ok && kind != "complete" {
+		return true
+	}
+	for _, key := range []string{"task", "taskId", "inputRequests", "requestState"} {
+		if result[key] != nil {
+			return true
+		}
+	}
+	return false
 }
 
 // mayHaveExecuted reports whether a sent tools/call lacks a decidable answer.

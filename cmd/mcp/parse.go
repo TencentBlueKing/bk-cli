@@ -78,7 +78,7 @@ func parseInvocation(cmd *cobra.Command, args []string) (*invocation, error) {
 				return nil, usageError(fmt.Sprintf("--%s is given more than once", name))
 			}
 			if !hasValue {
-				if i+1 >= len(args) || strings.HasPrefix(args[i+1], "--") {
+				if i+1 >= len(args) || looksLikeOption(args[i+1]) {
 					return nil, usageError(
 						fmt.Sprintf("--%s requires a value; use --%s=<value>", name, name),
 					)
@@ -96,6 +96,10 @@ func parseInvocation(cmd *cobra.Command, args []string) (*invocation, error) {
 		return nil, err
 	}
 	return inv, inv.validate()
+}
+
+func looksLikeOption(arg string) bool {
+	return len(arg) > 1 && strings.HasPrefix(arg, "-")
 }
 
 func splitOption(arg string) (name, value string, hasValue bool, err error) {

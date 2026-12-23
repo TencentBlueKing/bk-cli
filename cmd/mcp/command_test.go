@@ -190,7 +190,16 @@ var _ = Describe("bk-cli mcp", func() {
 				"b",
 			),
 			Entry("missing value", "invalid_mcp_arguments", "demo", "search", "--keyword"),
-			Entry("bad timeout", "invalid_mcp_arguments", "demo", "--check", "--timeout", "-1s"),
+			Entry(
+				"short help as option value",
+				"invalid_mcp_arguments",
+				"demo",
+				"search",
+				"--keyword",
+				"-h",
+			),
+			Entry("short help as config value", "invalid_mcp_arguments", "--config", "-h"),
+			Entry("bad timeout", "invalid_mcp_arguments", "demo", "--check", "--timeout=-1s"),
 			Entry("invalid jq", "command_error", "demo", "--check", "--jq", ".["),
 			Entry(
 				"dry-run with help",
@@ -366,6 +375,13 @@ var _ = Describe("bk-cli mcp", func() {
 			arguments := fake.CallArguments()
 			Expect(arguments).To(HaveKeyWithValue("keyword", "网关 $(x)"))
 			Expect(arguments).To(HaveKeyWithValue("enabled", false))
+		})
+
+		It("accepts explicit dash-prefixed values with equals", func() {
+			r := run(failingReader{}, "demo", "search", "--keyword=-h")
+			Expect(r.exit).To(Equal(0), r.stderr)
+			Expect(fake.CallArguments()).To(HaveKeyWithValue("keyword", "-h"))
+			Expect(fake.Count("tools/call")).To(Equal(1))
 		})
 
 		It("reads --body from stdin once and does not merge named options", func() {

@@ -94,7 +94,7 @@ bk-cli mcp demo search --body @arguments.json --dry-run
 
 ## 参数规则
 
-- 具名参数直接使用 Schema 里的字段原名，大小写敏感：`string` 原样传递；`integer`/`number` 写 JSON 数字；布尔值写成 `--name=true` 或 `--name=false`；数组和对象写 JSON（如 `--ids '[1,2]'`），不支持逗号分隔。
+- 具名参数直接使用 Schema 里的字段原名，大小写敏感：`string` 原样传递；`integer`/`number` 写 JSON 数字；布尔值写成 `--name=true` 或 `--name=false`；数组和对象写 JSON（如 `--ids '[1,2]'`），不支持逗号分隔；以 `-` 开头的参数值写成 `--name=value`（如 `--keyword=-h`、`--limit=-1`），`--body -` 仍表示 stdin。
 - 只发送显式传入的值，不注入 Schema 默认值；`"00123"` 这类字符串保持字符串，大整数和高精度小数不会丢失精度。
 - `--body` 是完整的 arguments 对象（不是 JSON-RPC 报文），顶层必须是对象，会完全替代具名参数，不做合并。
 - 字段名与 CLI 选项冲突（如 `body`、`config`、`help`），或 Schema 不是单一基础类型（联合类型、`anyOf`、可为 null 等）时，只能通过 `--body` 传入；`<tool> --help` 会列出这些字段。

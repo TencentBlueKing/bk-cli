@@ -24,6 +24,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"unicode/utf8"
 )
 
 // maxJSONDepth bounds nesting for every JSON document handled by MCP commands.
@@ -36,6 +37,9 @@ const maxJSONDepth = 128
 // Errors describe only the position, never the input text, because the input
 // may contain credentials.
 func decodeJSON(data []byte, rejectDuplicates bool) (any, error) {
+	if !utf8.Valid(data) {
+		return nil, errors.New("input is not valid UTF-8")
+	}
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.UseNumber()
 	reader := &jsonReader{decoder: decoder, rejectDuplicates: rejectDuplicates}

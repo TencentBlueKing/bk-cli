@@ -175,6 +175,13 @@ var _ = Describe("Session", func() {
 			Expect(headers).To(HaveKeyWithValue("Mcp-Session-Id", "***"))
 			Expect(headers).To(HaveKeyWithValue("X-Request-Id", "req-1"))
 		})
+
+		It("does not let auxiliary notifications overwrite operation response headers", func() {
+			session := connect(ctx, loadServer(fake.URL, ""))
+			Expect(session.Connect(ctx)).To(Succeed())
+			// initialize returned Mcp-Session-Id; notifications/initialized answered 202 without it.
+			Expect(session.ResponseHeaders()).To(HaveKeyWithValue("Mcp-Session-Id", "***"))
+		})
 	})
 
 	Describe("HTTP failures", func() {
@@ -349,6 +356,43 @@ var _ = Describe("Session", func() {
 			expectError(err, mcpclient.CodeResponseTooLarge)
 		})
 
+		It("counts both bytes of CRLF against the SSE event limit", func() {
+			// Construct one SSE event whose size is MaxResponseBytes before the final LF of CRLF.
+			prefix := `data: {"jsonrpc":"2.0","id":{{id}},"result":{"tools":[{"name":"a","description":"`
+			suffix := `","inputSchema":{}}]}}`
+			// Total bytes: prefix(with id "2" -> -4 bytes for "{{id}}"->"2") + padding + suffix +
+			// "\r\n\r\n" Make it exactly MaxResponseBytes + 1 so the final '\n' of the trailing CRLF
+			// crosses the limit.
+			overhead := len(strings.ReplaceAll(prefix, "{{id}}", "2")) + len(suffix) + len("\r\n\r\n")
+			raw := prefix + strings.Repeat("x", mcpclient.MaxResponseBytes+1-overhead) + suffix + "\r\n\r\n"
+			fake.Handle = func(method string, _ json.RawMessage) fakeReply {
+				if method == "tools/list" {
+					return fakeReply{RawSSE: raw}
+				}
+				return fakeReply{}
+			}
+			session := connect(ctx, loadServer(fake.URL, ""))
+			Expect(session.Connect(ctx)).To(Succeed())
+			_, err := session.ListTools(ctx)
+			expectError(err, mcpclient.CodeResponseTooLarge)
+		})
+
+		It("flushes a terminal SSE event at EOF without a trailing blank line", func() {
+			raw := `data: {"jsonrpc":"2.0","id":{{id}},"result":{"tools":[{"name":"eof-tool","inputSchema":{"type":"object"}}]}}`
+			fake.Handle = func(method string, _ json.RawMessage) fakeReply {
+				if method == "tools/list" {
+					return fakeReply{RawSSE: raw}
+				}
+				return fakeReply{}
+			}
+			session := connect(ctx, loadServer(fake.URL, ""))
+			Expect(session.Connect(ctx)).To(Succeed())
+			tools, err := session.ListTools(ctx)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(tools).To(HaveLen(1))
+			Expect(tools[0].Name).To(Equal("eof-tool"))
+		})
+
 		It("bounds the accumulated catalog", func() {
 			page := fmt.Sprintf(
 				`[{"name":"%%s","description":%q,"inputSchema":{}}]`,
@@ -448,8 +492,20 @@ var _ = Describe("Session", func() {
 				"input_required",
 				`{"resultType":"input_required","inputRequests":{"a":{"method":"elicitation/create"}}}`,
 			),
+			Entry("requestState without resultType", `{"content":[],"requestState":"pending"}`),
 			Entry("task", `{"content":[],"task":{"taskId":"t-1"}}`),
+			Entry("taskId without task", `{"content":[],"taskId":"t-1"}`),
 		)
+
+		It("reports SDK content decoding failures without marking execution unknown", func() {
+			outcome, err := callWith(
+				fakeReply{Result: `{"content":[{"type":"unknown_media","data":"abc"}]}`},
+				0,
+			)
+			expectError(err, mcpclient.CodeProtocolError)
+			Expect(outcome.Result).To(HaveKey("content"))
+			Expect(outcome.ExecutionUnknown).To(BeFalse())
+		})
 
 		It("reports a server-initiated request as unsupported", func() {
 			fake.SSE = true

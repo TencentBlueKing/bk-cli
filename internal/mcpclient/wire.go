@@ -126,7 +126,11 @@ func (w *wire) RoundTrip(request *http.Request) (*http.Response, error) {
 	if err != nil {
 		return nil, err
 	}
-	cleanup := request.Method == http.MethodDelete
+	// Auxiliary requests (DELETE cleanup, notifications and replies to server
+	// requests) must not overwrite the primary operation's status or headers.
+	auxiliary := request.Method == http.MethodDelete ||
+		(method != "server/discover" && method != "initialize" &&
+			method != "tools/list" && method != "tools/call")
 	w.mu.Lock()
 	if method == "tools/call" {
 		if w.toolCalls > 0 {
@@ -153,7 +157,7 @@ func (w *wire) RoundTrip(request *http.Request) (*http.Response, error) {
 	if err != nil {
 		release()
 		w.logf("mcp: %s %s failed: network error", request.Method, describe(method))
-		if !cleanup {
+		if !auxiliary {
 			w.mu.Lock()
 			w.op.netErr = err
 			w.mu.Unlock()
@@ -162,7 +166,7 @@ func (w *wire) RoundTrip(request *http.Request) (*http.Response, error) {
 	}
 	w.logf("mcp: %s %s -> %d", request.Method, describe(method), response.StatusCode)
 	success := response.StatusCode >= 200 && response.StatusCode < 300
-	if !cleanup {
+	if !auxiliary {
 		w.mu.Lock()
 		w.op.status, w.op.header = response.StatusCode, response.Header.Clone()
 		w.reached = w.reached || success
@@ -409,6 +413,12 @@ func (b *capturedBody) Read(p []byte) (int, error) {
 			b.wire.markTooLarge()
 			return 0, errResponseTooLarge
 		}
+		if errors.Is(err, io.EOF) && !b.done {
+			b.done = true
+			if message := b.events.flush(); message != nil {
+				b.wire.observe(message)
+			}
+		}
 		return n, err
 	}
 	if len(b.data)+n > MaxResponseBytes {
@@ -443,10 +453,14 @@ type sseParser struct {
 func (p *sseParser) feed(chunk []byte) [][]byte {
 	var messages [][]byte
 	for _, c := range chunk {
+		// Delay dispatching a bare CR until the next byte so both bytes of a
+		// CRLF pair are counted in the current event budget.
 		if p.afterCR {
 			p.afterCR = false
-			if c == '\n' {
-				continue // the LF of a CRLF terminator
+			if c != '\n' {
+				if message := p.endLine(); message != nil {
+					messages = append(messages, message)
+				}
 			}
 		}
 		p.size++
@@ -454,16 +468,31 @@ func (p *sseParser) feed(chunk []byte) [][]byte {
 			p.tooLarge = true
 			return messages
 		}
-		if c != '\r' && c != '\n' {
-			p.line = append(p.line, c)
+		if c == '\r' {
+			p.afterCR = true
 			continue
 		}
-		p.afterCR = c == '\r'
-		if message := p.endLine(); message != nil {
-			messages = append(messages, message)
+		if c == '\n' {
+			if message := p.endLine(); message != nil {
+				messages = append(messages, message)
+			}
+			continue
 		}
+		p.line = append(p.line, c)
 	}
 	return messages
+}
+
+// flush commits a pending trailing line and event at EOF, matching the SDK's
+// SSE reader when a server closes the stream without a final blank line.
+func (p *sseParser) flush() []byte {
+	if p.afterCR || len(p.line) > 0 {
+		p.afterCR = false
+		if message := p.endLine(); message != nil {
+			return message
+		}
+	}
+	return p.dispatch()
 }
 
 // endLine processes one complete line and returns an event's data when a
@@ -472,12 +501,7 @@ func (p *sseParser) endLine() []byte {
 	line := p.line
 	p.line = nil
 	if len(line) == 0 {
-		data, event := p.data, p.event
-		p.data, p.event, p.size = nil, "", 0
-		if len(data) == 0 || (event != "" && event != "message") {
-			return nil
-		}
-		return bytes.TrimSuffix(data, []byte{'\n'})
+		return p.dispatch()
 	}
 	field, value, _ := bytes.Cut(line, []byte{':'})
 	value = bytes.TrimPrefix(value, []byte{' '})
@@ -488,4 +512,13 @@ func (p *sseParser) endLine() []byte {
 		p.event = string(value)
 	}
 	return nil
+}
+
+func (p *sseParser) dispatch() []byte {
+	data, event := p.data, p.event
+	p.data, p.event, p.size = nil, "", 0
+	if len(data) == 0 || (event != "" && event != "message") {
+		return nil
+	}
+	return bytes.TrimSuffix(data, []byte{'\n'})
 }

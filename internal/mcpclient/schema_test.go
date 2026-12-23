@@ -161,6 +161,21 @@ var _ = Describe("Arguments", func() {
 				"expected a JSON number",
 			),
 			Entry(
+				"huge integer exponent",
+				[]mcpclient.NamedArgument{arg("keyword", "x"), arg("limit", "1e99999999")},
+				"expected a JSON integer",
+			),
+			Entry(
+				"huge number exponent",
+				[]mcpclient.NamedArgument{arg("keyword", "x"), arg("ratio", "1e10001")},
+				"expected a JSON number",
+			),
+			Entry(
+				"oversized number literal",
+				[]mcpclient.NamedArgument{arg("keyword", "x"), arg("limit", strings.Repeat("9", 4097))},
+				"expected a JSON integer",
+			),
+			Entry(
 				"implicit boolean",
 				[]mcpclient.NamedArgument{arg("keyword", "x"), arg("enabled", "yes")},
 				"expected true or false",
@@ -241,6 +256,7 @@ var _ = Describe("Arguments", func() {
 			Entry("invalid", `{"a":`+secret+`}`, "invalid JSON"),
 			Entry("trailing data", `{} {}`, "unexpected data"),
 			Entry("duplicate key", `{"a":1,"a":2}`, `duplicate JSON key "a"`),
+			Entry("invalid utf8", "{\"a\":\"\xff\"}", "valid UTF-8"),
 			Entry(
 				"too deep",
 				strings.Repeat(`{"a":`, 129)+"1"+strings.Repeat("}", 129),
