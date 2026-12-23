@@ -412,6 +412,23 @@ var _ = Describe("bk-cli mcp", func() {
 			Entry("--body", "--body", `{"limit":1}`),
 		)
 
+		It("requires keys even when properties is omitted and accepts them through --body", func() {
+			tool := newTestServer(`[{"name":"lookup","inputSchema":{"type":"object","required":["key"]}}]`)
+			writeConfig(server("demo", tool.URL, ""))
+			help := run(failingReader{}, "demo", "lookup", "--help")
+			Expect(help.stdout).To(ContainSubstring("key (required,"))
+			Expect(help.stdout).NotTo(ContainSubstring("--key "))
+
+			r := run(failingReader{}, "demo", "lookup", "--body", "{}")
+			Expect(r.exit).To(Equal(1))
+			Expect(r.json(r.stderr)["error"]).To(HaveKeyWithValue("code", "invalid_mcp_arguments"))
+			Expect(tool.Count("tools/call")).To(BeZero())
+
+			r = run(failingReader{}, "demo", "lookup", "--body", `{"key":"value"}`)
+			Expect(r.exit).To(Equal(0), r.stderr)
+			Expect(tool.CallArguments()).To(HaveKeyWithValue("key", "value"))
+		})
+
 		It("rejects a missing tool without calling", func() {
 			r := run(failingReader{}, "demo", "missing", "--body", "{}")
 			Expect(r.exit).To(Equal(1))

@@ -430,6 +430,35 @@ var _ = Describe("Session", func() {
 			)
 		}
 
+		DescribeTable("tracks calls with maximum-depth arguments",
+			func(reply fakeReply, unknown bool) {
+				body := strings.Repeat(`{"x":`, 128) + "1" + strings.Repeat("}", 128)
+				arguments, err := mcpclient.DecodeObject([]byte(body))
+				Expect(err).NotTo(HaveOccurred())
+				fake.Handle = func(method string, _ json.RawMessage) fakeReply {
+					if method == "tools/call" {
+						return reply
+					}
+					return fakeReply{}
+				}
+				session := connect(ctx, loadServer(fake.URL, ""))
+				Expect(session.Connect(ctx)).To(Succeed())
+				callCtx, cancel := context.WithTimeout(ctx, time.Second)
+				defer cancel()
+				outcome, err := session.CallTool(callCtx, "echo", arguments)
+				Expect(fake.Count("tools/call")).To(Equal(1))
+				Expect(outcome.ExecutionUnknown).To(Equal(unknown))
+				if unknown {
+					expectError(err, mcpclient.CodeTimeout)
+				} else {
+					Expect(err).NotTo(HaveOccurred())
+					Expect(outcome.Result).To(HaveKey("content"))
+				}
+			},
+			Entry("success", fakeReply{Result: `{"content":[]}`}, false),
+			Entry("lost result", fakeReply{Hang: true}, true),
+		)
+
 		It("sends arguments and returns the result losslessly", func() {
 			outcome, err := callWith(fakeReply{}, 0)
 			Expect(err).NotTo(HaveOccurred())
@@ -523,6 +552,22 @@ var _ = Describe("Session", func() {
 			)
 			Expect(outcome.ExecutionUnknown).To(BeFalse())
 		})
+
+		It(
+			"retains the interaction and marks execution unknown when the SSE stream ends without a result",
+			func() {
+				request := `{"jsonrpc":"2.0","id":"srv-1","method":"sampling/createMessage","params":{}}`
+				outcome, err := callWith(fakeReply{RawSSE: "data: " + request + "\n\n"}, time.Second)
+				failure := expectError(err, mcpclient.CodeCapabilityUnsupported)
+				Expect(
+					failure.Data["unsupported_request"],
+				).To(
+					HaveKeyWithValue("method", "sampling/createMessage"),
+				)
+				Expect(outcome.ExecutionUnknown).To(BeTrue())
+				Expect(fake.Count("tools/call")).To(Equal(1))
+			},
+		)
 
 		It("marks a lost response as unknown and never resends the call", func() {
 			outcome, err := callWith(fakeReply{Hang: true}, 300*time.Millisecond)

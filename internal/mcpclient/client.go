@@ -219,7 +219,9 @@ func (s *Session) CallTool(ctx context.Context, name string, arguments map[strin
 	s.wire.begin()
 	_, callErr := s.session.CallTool(ctx, &mcp.CallToolParams{Name: name, Arguments: json.RawMessage(encoded)})
 	response, received := s.wire.response("tools/call")
+	var isRPCError bool
 	if received {
+		_, isRPCError = response.message["error"].(map[string]any)
 		if result, ok := response.message["result"].(map[string]any); ok && wellFormed(result) {
 			outcome, err := judgeResult(result)
 			if err != nil {
@@ -238,10 +240,10 @@ func (s *Session) CallTool(ctx context.Context, name string, arguments map[strin
 			"Nothing was answered or retried; inspect data.unsupported_request",
 		)
 		failure.Data = map[string]any{"unsupported_request": request}
-		return &CallResult{}, failure
+		return &CallResult{ExecutionUnknown: !isRPCError && s.wire.toolCallSent()}, failure
 	}
 	if received {
-		if _, isRPCError := response.message["error"].(map[string]any); isRPCError {
+		if isRPCError {
 			return &CallResult{}, s.wire.classify(ctx, callErr, "tools/call")
 		}
 		// A response arrived, but it is not a tool result that can be judged.

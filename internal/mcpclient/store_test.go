@@ -19,14 +19,78 @@
 package mcpclient_test
 
 import (
+	"context"
+	"errors"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
 	"github.com/TencentBlueKing/bk-cli/internal/mcpclient"
 )
+
+// TestMCPConfigWriteProcess runs a single mutation in a separate process for
+// the concurrent writer tests.
+func TestMCPConfigWriteProcess(t *testing.T) {
+	if len(os.Args) < 6 || os.Args[2] != "--" {
+		t.Skip("subprocess only")
+	}
+	action, path, name := os.Args[3], os.Args[4], os.Args[5]
+	var err error
+	switch action {
+	case "remove":
+		_, err = mcpclient.RemoveServer(path, name)
+	case "add":
+		_, _, err = mcpclient.AddServer(path, name, "https://d.example/mcp", nil)
+	default:
+		t.Fatalf("unknown action: %q", action)
+	}
+	var failure *mcpclient.Error
+	switch {
+	case err == nil:
+		fmt.Println("config result: ok")
+	case errors.As(err, &failure):
+		fmt.Println("config result:", failure.Code)
+	default:
+		t.Fatal(err)
+	}
+}
+
+func concurrentConfigWrites(ctx context.Context, updates ...[3]string) []string {
+	GinkgoHelper()
+	executable, err := os.Executable()
+	Expect(err).NotTo(HaveOccurred())
+	outputs := make([][]byte, len(updates))
+	errs := make([]error, len(updates))
+	var group sync.WaitGroup
+	for i, update := range updates {
+		group.Go(func() {
+			args := []string{"-test.run=^TestMCPConfigWriteProcess$", "--"}
+			cmd := exec.CommandContext(ctx, executable, append(args, update[:]...)...)
+			outputs[i], errs[i] = cmd.CombinedOutput()
+		})
+	}
+	group.Wait()
+	results := make([]string, len(updates))
+	for i, err := range errs {
+		Expect(err).NotTo(HaveOccurred(), string(outputs[i]))
+		for line := range strings.Lines(string(outputs[i])) {
+			if result, found := strings.CutPrefix(line, "config result: "); found {
+				results[i] = strings.TrimSpace(result)
+				break
+			}
+		}
+		Expect(results[i]).NotTo(BeEmpty(), string(outputs[i]))
+	}
+	return results
+}
 
 var _ = Describe("Configuration writes", func() {
 	const existing = `{"mcpServers":{"other":{"type":"http","url":"https://o.example/mcp",
@@ -38,6 +102,45 @@ var _ = Describe("Configuration writes", func() {
 		Expect(err).NotTo(HaveOccurred())
 		Expect(string(after)).To(Equal(before))
 	}
+
+	Describe("concurrent writers", func() {
+		var target, link string
+
+		BeforeEach(func() {
+			// Keep each read/modify/write transaction busy long enough to overlap.
+			// The unsupported entry also exercises preservation of shared config.
+			target = writeConfig(`{"mcpServers":{"old":{"type":"http","url":"https://o.example"},` +
+				`"local":{"command":"example","args":["` + strings.Repeat("x", 2<<20) + `"]}}}`)
+			link = filepath.Join(GinkgoT().TempDir(), "mcp.json")
+			Expect(os.Symlink(target, link)).To(Succeed())
+		})
+
+		It("keeps successful adds and removes through a symlink and its target", func(ctx SpecContext) {
+			results := concurrentConfigWrites(ctx,
+				[3]string{"add", target, "first"},
+				[3]string{"add", link, "second"},
+				[3]string{"remove", link, "old"},
+			)
+			Expect(results).To(Equal([]string{"ok", "ok", "ok"}))
+
+			cfg, err := mcpclient.LoadConfig(target)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(cfg.Servers).To(HaveLen(2))
+			_, err = cfg.Server("first")
+			Expect(err).NotTo(HaveOccurred())
+			_, err = cfg.Server("second")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(cfg.Unsupported).To(HaveLen(1))
+		}, SpecTimeout(30*time.Second))
+
+		It("allows only one successful add for the same name", func(ctx SpecContext) {
+			results := concurrentConfigWrites(ctx,
+				[3]string{"add", target, "same"},
+				[3]string{"add", link, "same"},
+			)
+			Expect(results).To(ConsistOf("ok", mcpclient.CodeServerExists))
+		}, SpecTimeout(30*time.Second))
+	})
 
 	Describe("AddServer", func() {
 		It("creates a missing file with owner-only permissions", func() {
@@ -80,14 +183,55 @@ var _ = Describe("Configuration writes", func() {
 			target := writeConfig(existing)
 			link := filepath.Join(GinkgoT().TempDir(), "mcp.json")
 			Expect(os.Symlink(target, link)).To(Succeed())
-			_, _, err := mcpclient.AddServer(link, "demo", "https://d.example/mcp", nil)
+			server, path, err := mcpclient.AddServer(link, "demo", "https://d.example/mcp", nil)
 			Expect(err).NotTo(HaveOccurred())
+			Expect(path).To(Equal(link))
+			Expect(server.ConfigFile).To(Equal(link))
 			info, err := os.Lstat(link)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(info.Mode() & os.ModeSymlink).NotTo(BeZero())
 			cfg, err := mcpclient.LoadConfig(target)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(cfg.Servers).To(HaveLen(2))
+		})
+
+		It("preserves a dangling configuration symlink", func() {
+			dir := GinkgoT().TempDir()
+			target := filepath.Join(dir, "absent.json")
+			link := filepath.Join(dir, "mcp.json")
+			Expect(os.Symlink(target, link)).To(Succeed())
+			_, _, err := mcpclient.AddServer(link, "demo", "https://d.example/mcp", nil)
+			expectError(err, mcpclient.CodeInvalidConfig)
+			Expect(os.Readlink(link)).To(Equal(target))
+			Expect(target).NotTo(BeAnExistingFile())
+		})
+
+		It("leaves the configuration intact when its lock cannot be opened", func() {
+			path := writeConfig(existing)
+			Expect(os.Mkdir(path+".lock", 0o700)).To(Succeed())
+			_, _, err := mcpclient.AddServer(path, "demo", "https://d.example/mcp", nil)
+			failure := expectError(err, mcpclient.CodeInvalidConfig)
+			Expect(failure.Message).To(ContainSubstring("cannot lock"))
+			unchanged(path, existing)
+		})
+
+		It("does not create a file through a dangling lock symlink", func() {
+			path := writeConfig(existing)
+			target := filepath.Join(GinkgoT().TempDir(), "absent")
+			Expect(os.Symlink(target, path+".lock")).To(Succeed())
+			_, _, err := mcpclient.AddServer(path, "demo", "https://d.example/mcp", nil)
+			expectError(err, mcpclient.CodeInvalidConfig)
+			Expect(target).NotTo(BeAnExistingFile())
+			unchanged(path, existing)
+		})
+
+		It("does not use another configuration as its lock file", func() {
+			path := writeConfig(existing)
+			Expect(os.WriteFile(path+".lock", []byte(existing), 0o600)).To(Succeed())
+			_, _, err := mcpclient.AddServer(path, "demo", "https://d.example/mcp", nil)
+			expectError(err, mcpclient.CodeInvalidConfig)
+			unchanged(path, existing)
+			unchanged(path+".lock", existing)
 		})
 
 		It("refuses to replace an existing server", func() {
@@ -135,6 +279,23 @@ var _ = Describe("Configuration writes", func() {
 			Expect(string(after)).To(ContainSubstring("1.50"))
 		})
 
+		It("preserves the existing configuration when the encoded result exceeds the read limit", func() {
+			const prefix = `{"mcpServers":{"local":{"command":"example","args":["`
+			const suffix = `"]}}}`
+			shared := prefix + strings.Repeat(
+				"x",
+				mcpclient.MaxResponseBytes-len(prefix)-len(suffix),
+			) + suffix
+			path := writeConfig(shared)
+			_, err := mcpclient.LoadConfig(path)
+			Expect(err).NotTo(HaveOccurred())
+
+			_, _, err = mcpclient.AddServer(path, "demo", "https://d.example/mcp", nil)
+			failure := expectError(err, mcpclient.CodeInvalidConfig)
+			Expect(failure.Message).To(ContainSubstring("exceeds"))
+			unchanged(path, shared)
+		})
+
 		It("does not overwrite an invalid file", func() {
 			broken := `{"servers":{"old":{"type":"http"}}}`
 			path := writeConfig(broken)
@@ -164,11 +325,19 @@ var _ = Describe("Configuration writes", func() {
 			unchanged(path, existing)
 		})
 
+		It("leaves the directory untouched when the config parent is absent", func() {
+			dir := filepath.Join(GinkgoT().TempDir(), "absent")
+			_, err := mcpclient.RemoveServer(filepath.Join(dir, "mcp.json"), "demo")
+			expectError(err, mcpclient.CodeConfigNotFound)
+			Expect(dir).NotTo(BeADirectory())
+		})
+
 		It("reports a missing file without creating it", func() {
 			path := filepath.Join(GinkgoT().TempDir(), "mcp.json")
 			_, err := mcpclient.RemoveServer(path, "demo")
 			expectError(err, mcpclient.CodeConfigNotFound)
 			Expect(path).NotTo(BeAnExistingFile())
+			Expect(path + ".lock").NotTo(BeAnExistingFile())
 		})
 	})
 })

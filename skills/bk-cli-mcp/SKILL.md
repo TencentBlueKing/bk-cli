@@ -27,6 +27,7 @@ bk-cli mcp remove demo
 
 - `--header 'Name: value'` 可重复；同名 server 已存在时报 `mcp_server_exists`，需先 `remove`。
 - 命令行里的 token 可能留在 shell 历史中；介意时直接编辑配置文件。
+- `add` 和 `remove` 会在配置文件旁保留一个空的 `.lock` 文件，用于协调多个 bk-cli 进程。请勿在命令运行时删除它。新配置超过 16 MiB 时，命令会报错并保留原文件。
 - `add`、`remove` 是保留名，不能作为 server 名。
 
 也可以直接编辑配置文件。只读取一个文件，不合并、不自动扫描其他客户端配置：
@@ -97,6 +98,7 @@ bk-cli mcp demo search --body @arguments.json --dry-run
 - 具名参数直接使用 Schema 里的字段原名，大小写敏感：`string` 原样传递；`integer`/`number` 写 JSON 数字；布尔值写成 `--name=true` 或 `--name=false`；数组和对象写 JSON（如 `--ids '[1,2]'`），不支持逗号分隔；以 `-` 开头的参数值写成 `--name=value`（如 `--keyword=-h`、`--limit=-1`），`--body -` 仍表示 stdin。
 - 只发送显式传入的值，不注入 Schema 默认值；`"00123"` 这类字符串保持字符串，大整数和高精度小数不会丢失精度。
 - `--body` 是完整的 arguments 对象（不是 JSON-RPC 报文），顶层必须是对象，会完全替代具名参数，不做合并。
+- 如果 Schema 的 `required` 列出了某个字段，但 `properties` 没有定义它，请用 `--body` 提供该字段。缺少必填字段时命令会在本地退出，不调用工具。
 - 字段名与 CLI 选项冲突（如 `body`、`config`、`help`），或 Schema 不是单一基础类型（联合类型、`anyOf`、可为 null 等）时，只能通过 `--body` 传入；`<tool> --help` 会列出这些字段。
 - 必填项、基础类型和 enum 在调用前本地校验；其他约束由服务端校验。
 - `--check`、`--tools` 和工具调用互斥；`--dry-run` 只接受完整 `--body`，不接受具名参数。
@@ -137,6 +139,7 @@ bk-cli mcp demo search --body @arguments.json --dry-run
 - `mcp_server_not_found`：server 名大小写敏感，用 `bk-cli mcp --list` 核对。
 - `mcp_server_exists`：`add` 不覆盖已有 server，先 `bk-cli mcp remove <name>`。
 - `mcp_connection_error`：检查 URL、网络和证书；重定向不会被跟随，请直接配置最终 endpoint。
+- `mcp_capability_unsupported` 返回 `data.unsupported_request` 时，检查是否同时有 `data.execution_state: "unknown"`。如果有，先核实业务状态再决定是否重试。
 - `mcp_timeout`：服务较慢时加大 `--timeout`；如果发生在调用阶段，会同时标记 `execution_state: "unknown"`。
 - `mcp_response_too_large` / `mcp_discovery_incomplete`：单个响应或 SSE 事件超过 16 MiB、工具目录累计超过 32 MiB，或分页超过 100 页、游标重复；不会截断后返回成功。
 - 需要看请求过程时加 `-v`，诊断输出到 stderr，所有配置的 header 值都显示为 `***`。

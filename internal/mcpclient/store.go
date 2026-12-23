@@ -33,13 +33,18 @@ const addHint = "Run 'bk-cli mcp add --help' for usage"
 // AddServer adds a new server to the configuration file, creating the file
 // when it does not exist. The existing file must be valid, the name must be
 // new, and the new entry must pass the same checks as loading, including its
-// authentication headers; otherwise nothing is written.
+// authentication headers; otherwise the configuration is unchanged.
 func AddServer(explicit, name, endpoint string, headers map[string]string) (*Server, string, error) {
-	cfg, document, err := loadDocument(explicit, true)
+	write, err := beginConfigWrite(explicit, true)
 	if err != nil {
 		return nil, "", err
 	}
-	path := cfg.File
+	defer func() { _ = write.lock.Close() }()
+	_, document, err := loadDocument(write.target, true)
+	if err != nil {
+		return nil, "", err
+	}
+	path := write.path
 	entries, _ := document["mcpServers"].(map[string]any)
 	if _, exists := entries[name]; exists {
 		return nil, path, newError(
@@ -70,16 +75,21 @@ func AddServer(explicit, name, endpoint string, headers map[string]string) (*Ser
 	}
 	server.ConfigFile = path
 	entries[name] = entry
-	return server, path, writeDocument(path, document)
+	return server, path, writeDocument(write.target, document)
 }
 
 // RemoveServer deletes a server from an existing, valid configuration file.
 func RemoveServer(explicit, name string) (string, error) {
-	cfg, document, err := loadDocument(explicit, false)
+	write, err := beginConfigWrite(explicit, false)
 	if err != nil {
 		return "", err
 	}
-	path := cfg.File
+	defer func() { _ = write.lock.Close() }()
+	_, document, err := loadDocument(write.target, false)
+	if err != nil {
+		return "", err
+	}
+	path := write.path
 	entries, _ := document["mcpServers"].(map[string]any)
 	if _, exists := entries[name]; !exists {
 		return path, newError(
@@ -89,11 +99,90 @@ func RemoveServer(explicit, name string) (string, error) {
 		)
 	}
 	delete(entries, name)
-	return path, writeDocument(path, document)
+	return path, writeDocument(write.target, document)
 }
 
-// writeDocument replaces the file atomically with owner-only permissions. A
-// symlinked configuration file is updated at its target.
+type configWrite struct {
+	path   string   // user-selected path, for output
+	target string   // resolved path, for the entire read/modify/write transaction
+	lock   *os.File // closing the handle releases the lock
+}
+
+func beginConfigWrite(explicit string, create bool) (*configWrite, error) {
+	path, err := configPath(explicit)
+	if err != nil {
+		return nil, err
+	}
+	target, err := configWriteTarget(path, create)
+	if err != nil {
+		if !create && errors.Is(err, fs.ErrNotExist) {
+			return nil, configNotFound(path)
+		}
+		return nil, configError("cannot resolve " + path)
+	}
+
+	// The lock must survive atomic replacement of the configuration. Keep its
+	// path stable so every process waiting on it uses the same file.
+	lock, err := openConfigLock(target + ".lock")
+	if err != nil {
+		return nil, configError(fmt.Sprintf("cannot lock %s: %v", path, err))
+	}
+	if err := lockConfigFile(lock); err != nil {
+		_ = lock.Close()
+		return nil, configError(fmt.Sprintf("cannot lock %s: %v", path, err))
+	}
+	return &configWrite{path: path, target: target, lock: lock}, nil
+}
+
+// openConfigLock creates a new sidecar exclusively. Never create a file
+// through a dangling link or use an unrelated configuration as the lock.
+func openConfigLock(path string) (*os.File, error) {
+	lock, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0o600)
+	if !errors.Is(err, fs.ErrExist) {
+		return lock, err
+	}
+	info, err := os.Lstat(path)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() || info.Size() != 0 {
+		return nil, errors.New("expected an empty regular lock file")
+	}
+	lock, err = os.OpenFile(path, os.O_RDWR, 0)
+	if err != nil {
+		return nil, err
+	}
+	opened, err := lock.Stat()
+	if err != nil || !os.SameFile(info, opened) {
+		_ = lock.Close()
+		return nil, errors.New("lock file changed while opening")
+	}
+	return lock, nil
+}
+
+func configWriteTarget(path string, create bool) (string, error) {
+	// Lstat distinguishes a missing file from a dangling symlink. The latter
+	// must be reported instead of replacing the link itself.
+	_, err := os.Lstat(path)
+	if err == nil {
+		return filepath.EvalSymlinks(path)
+	}
+	if !create || !errors.Is(err, fs.ErrNotExist) {
+		return "", err
+	}
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", err
+	}
+	targetDir, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(targetDir, filepath.Base(path)), nil
+}
+
+// writeDocument replaces the resolved file atomically with owner-only permissions.
+// The caller must hold its configuration lock.
 func writeDocument(path string, document map[string]any) error {
 	var buffer bytes.Buffer
 	encoder := json.NewEncoder(&buffer)
@@ -102,16 +191,10 @@ func writeDocument(path string, document map[string]any) error {
 	if err := encoder.Encode(document); err != nil {
 		return configError("cannot encode the MCP configuration")
 	}
-	if target, err := filepath.EvalSymlinks(path); err == nil {
-		path = target
-	} else if !errors.Is(err, fs.ErrNotExist) {
-		return configError("cannot resolve " + path)
+	if buffer.Len() > MaxResponseBytes {
+		return configError(fmt.Sprintf("updated configuration exceeds %d bytes: %s", MaxResponseBytes, path))
 	}
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return configError("cannot create " + dir)
-	}
-	temp, err := os.CreateTemp(dir, ".mcp-*.json")
+	temp, err := os.CreateTemp(filepath.Dir(path), ".mcp-*.json")
 	if err != nil {
 		return configError("cannot write " + path)
 	}

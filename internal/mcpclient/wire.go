@@ -139,7 +139,7 @@ func (w *wire) RoundTrip(request *http.Request) (*http.Response, error) {
 		}
 		w.toolCalls++
 	}
-	if id != "" {
+	if method != "" && id != "" {
 		w.pending[id] = method
 	}
 	w.mu.Unlock()
@@ -208,14 +208,24 @@ func requestIdentity(request *http.Request) (method, id string, err error) {
 	if err != nil {
 		return "", "", err
 	}
-	request.Body = io.NopCloser(bytes.NewReader(data))
-	// A body that is not a JSON-RPC message is sent unchanged and unrecorded.
-	if message, decodeErr := decodeJSON(data, false); decodeErr == nil {
-		object, _ := message.(map[string]any)
-		method, _ = object["method"].(string)
-		id = messageID(object["id"])
+	// SDK framing adds depth around already validated arguments. Only decode
+	// the envelope here, without applying the input depth limit a second time.
+	var message struct {
+		Method string `json:"method"`
+		ID     any    `json:"id"`
 	}
-	return method, id, nil
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.UseNumber()
+	if err := decoder.Decode(&message); err != nil {
+		return "", "", errors.New("invalid outgoing MCP message")
+	}
+	id = messageID(message.ID)
+	// Notifications have no ID, and replies to server requests have no method.
+	if (message.Method == "" || message.Method == "tools/call") && id == "" {
+		return "", "", errors.New("missing outgoing MCP message ID")
+	}
+	request.Body = io.NopCloser(bytes.NewReader(data))
+	return message.Method, id, nil
 }
 
 // messageID canonicalizes a JSON-RPC ID so requests and responses match.

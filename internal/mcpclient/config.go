@@ -91,18 +91,18 @@ func configPath(explicit string) (string, error) {
 // LoadConfig reads and structurally validates the selected file. Credentials
 // are validated later, and only for the server actually used.
 func LoadConfig(explicit string) (*Config, error) {
-	cfg, _, err := loadDocument(explicit, false)
+	path, err := configPath(explicit)
+	if err != nil {
+		return nil, err
+	}
+	cfg, _, err := loadDocument(path, false)
 	return cfg, err
 }
 
 // loadDocument also returns the raw document, so add and remove can rewrite it
 // with unsupported entries kept exactly as decoded. With allowMissing, a
 // missing file is an empty configuration.
-func loadDocument(explicit string, allowMissing bool) (*Config, map[string]any, error) {
-	path, err := configPath(explicit)
-	if err != nil {
-		return nil, nil, err
-	}
+func loadDocument(path string, allowMissing bool) (*Config, map[string]any, error) {
 	data, err := readConfigFile(path)
 	var failure *Error
 	if allowMissing && errors.As(err, &failure) && failure.Code == CodeConfigNotFound {
@@ -125,14 +125,18 @@ func loadDocument(explicit string, allowMissing bool) (*Config, map[string]any, 
 	return &Config{File: path, Servers: servers, Unsupported: unsupported}, document, nil
 }
 
+func configNotFound(path string) *Error {
+	return newError(
+		CodeConfigNotFound,
+		"MCP configuration file not found: "+path,
+		"Create the file with an mcpServers object, or pass --config <path>",
+	)
+}
+
 func readConfigFile(path string) ([]byte, error) {
 	file, err := os.Open(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, newError(
-			CodeConfigNotFound,
-			"MCP configuration file not found: "+path,
-			"Create the file with an mcpServers object, or pass --config <path>",
-		)
+		return nil, configNotFound(path)
 	}
 	if err != nil {
 		return nil, configError("cannot read " + path)

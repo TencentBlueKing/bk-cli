@@ -133,6 +133,22 @@ var _ = Describe("Configuration", func() {
 			expectError(err, mcpclient.CodeServerNotFound)
 		})
 
+		It("rejects truncated JSON without echoing credentials", func() {
+			_, err := mcpclient.LoadConfig(
+				writeConfig(`{"mcpServers":{"a":{"headers":{"X":"` + secret + `"}`),
+			)
+			failure := expectError(err, mcpclient.CodeInvalidConfig)
+			// Decoder.Token reports EOF on Go 1.25 and a syntax error on Go 1.27.
+			Expect(
+				failure.Message,
+			).To(
+				Or(
+					ContainSubstring("incomplete JSON"),
+					ContainSubstring("invalid JSON at byte offset"),
+				),
+			)
+		})
+
 		DescribeTable(
 			"rejects unusable files without echoing their content",
 			func(content, fragment string) {
@@ -140,7 +156,6 @@ var _ = Describe("Configuration", func() {
 				failure := expectError(err, mcpclient.CodeInvalidConfig)
 				Expect(failure.Message).To(ContainSubstring(fragment))
 			},
-			Entry("malformed JSON", `{"mcpServers":{"a":{"headers":{"X":"`+secret+`"}`, "incomplete JSON"),
 			Entry("invalid JSON", `{"mcpServers": `+secret+`}`, "invalid JSON"),
 			Entry(
 				"duplicate keys",

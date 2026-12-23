@@ -139,7 +139,11 @@ MCP_TEXT_SCHEMA = {
 MCP_TOOLS = [
     {"name": "echo", "description": "Echo the arguments", "inputSchema": MCP_TEXT_SCHEMA},
     {"name": "fail", "description": "Report a tool error", "inputSchema": MCP_TEXT_SCHEMA},
-    {"name": "rpc_error", "description": "Answer with a JSON-RPC error", "inputSchema": MCP_TEXT_SCHEMA},
+    {
+        "name": "rpc_error",
+        "description": "Answer with a JSON-RPC error",
+        "inputSchema": {"type": "object", "required": ["text"]},
+    },
     {"name": "needs_input", "description": "Ask for more input", "inputSchema": MCP_TEXT_SCHEMA},
     {"name": "slow", "description": "Answer after one second", "inputSchema": MCP_TEXT_SCHEMA},
 ]

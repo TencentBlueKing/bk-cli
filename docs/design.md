@@ -331,11 +331,11 @@ dry-run 只做参数和来源形态校验：Hub 来源走共享请求预览，�
 
 `bk-cli mcp` 连接 `mcp.json` 中配置的远程 MCP server（Streamable HTTP），完成工具发现、帮助和单次调用。它注册在 root，不属于 public system。
 
-**与 context 隔离。** 认证只来自所选 server 的 `headers`，值按字面发送；不加载 context、凭据、tenant 或 stage，显式 `--context` 报 `unsupported_option`。配置只读一个文件（`--config`，否则 `config.BaseDirectory()/mcp.json`），所有展示位置的 header 值都显示为 `***`。文件级结构错误使整个文件不可用；单个条目不合法（如 stdio 或其他客户端的扩展字段）只在被选中时报错，便于复用其他客户端的 `mcp.json`。`type` 接受 `http` 和 `streamable-http`。`mcp add/remove` 是唯一的写入路径：先校验文件和新条目（含认证 header），再以 0600 原子替换，不覆盖同名 server，不认识的条目原样保留。
+**与 context 隔离。** 认证只来自所选 server 的 `headers`，值按字面发送；不加载 context、凭据、tenant 或 stage，显式 `--context` 报 `unsupported_option`。配置只读一个文件（`--config`，否则 `config.BaseDirectory()/mcp.json`），所有展示位置的 header 值都显示为 `***`。文件级结构错误使整个文件不可用；单个条目不合法（如 stdio 或其他客户端的扩展字段）只在被选中时报错，便于复用其他客户端的 `mcp.json`。`type` 接受 `http` 和 `streamable-http`。`mcp add/remove` 是唯一的写入路径：按配置文件实际路径使用同目录的 `.lock` 文件加跨进程排他锁，覆盖读取、校验和 0600 原子替换全过程。拒绝覆盖同名 server，保留不认识的条目，编码后超过读取上限 16 MiB 时保留原文件。
 
 **协议交给官方 SDK。** 使用 `github.com/modelcontextprotocol/go-sdk`，由它负责版本协商、会话和 SSE；关闭 SDK 的重连重试和多轮补充输入。SDK 会把数字解码为 float64，且无法在 `mcp.Connection` 层包装，因此 `internal/mcpclient` 在 HTTP 层（`http.RoundTripper`）补上 SDK 提供不了的保证：附加配置 headers、不跟随重定向、读取时限制响应大小、按 JSON-RPC id 保留原始响应（输出用 `json.Number` 无损解码），以及记录 HTTP 状态用于错误分类。
 
-**单次调用。** 每次执行最多发出一次 `tools/call`，任何路径都不重发。调用前必须完成全部分页发现，参数在本地按 Schema 做必填、类型和 enum 校验，失败属于本地错误（退出码 1），不会发出调用。调用已发出但没有拿到可判定的响应时（超时、网络中断、5xx、超大或畸形结果），输出 `data.execution_state: "unknown"`，提示调用方先核实再决定是否重跑。
+**单次调用。** 每次执行最多发出一次 `tools/call`，任何路径都不重发。调用前必须完成全部分页发现，参数在本地按 Schema 做必填、类型和 enum 校验，失败属于本地错误（退出码 1），不会发出调用。调用已发出但没有拿到可判定的响应时（超时、网络中断、5xx、超大或畸形结果），输出 `data.execution_state: "unknown"`，提示调用方先核实再决定是否重跑。如果只收到服务端交互请求，未收到可判定的最终响应，同时保留 `data.unsupported_request` 和未知执行状态。
 
 **输出。** 本地错误写 stderr，退出码 1；远端失败输出 `ok:false` envelope 到 stdout，保留已完成阶段和脱敏后的响应 headers，退出码 2；最终 envelope 走共享 `--jq`。`--dry-run` 不发出任何请求。错误码和参数规则见 `skills/bk-cli-mcp/SKILL.md`。
 

@@ -27,8 +27,14 @@ steps:
       checks:
         - {path: error.code, equals: mcp_tool_error}
         - {path: data.result.isError, equals: true}
+  - name: required keys without properties are checked before calling
+    command: [mcp, fixture, rpc_error, --body, "{}"]
+    expect:
+      exit_code: 1
+      checks:
+        - {path: error.code, equals: invalid_mcp_arguments}
   - name: JSON-RPC error is reported
-    command: [mcp, fixture, rpc_error, --text, x]
+    command: [mcp, fixture, rpc_error, --body, '{"text":"x"}']
     expect:
       exit_code: 2
       checks:

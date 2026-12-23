@@ -65,7 +65,7 @@ type Parameter struct {
 	BodyOnly string
 }
 
-// Parameters lists the properties of an input schema, required ones first.
+// Parameters lists schema properties and required keys, required ones first.
 func Parameters(schema map[string]any) []Parameter {
 	properties, _ := schema["properties"].(map[string]any)
 	required := map[string]bool{}
@@ -96,6 +96,15 @@ func Parameters(schema map[string]any) []Parameter {
 			parameter.BodyOnly = "the schema is not a single basic type"
 		}
 		parameters = append(parameters, parameter)
+	}
+	// JSON Schema allows required keys without a corresponding property.
+	// There is no type to infer for an option, so only --body can supply them.
+	for name := range required {
+		if _, defined := properties[name]; !defined {
+			parameters = append(parameters, Parameter{
+				Name: name, Required: true, BodyOnly: "the schema does not define this property",
+			})
+		}
 	}
 	sort.Slice(parameters, func(i, j int) bool {
 		if parameters[i].Required != parameters[j].Required {
