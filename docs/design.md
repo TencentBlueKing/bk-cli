@@ -338,13 +338,13 @@ dry-run 只做参数和来源形态校验：Hub 来源走共享请求预览，�
 
 **生命周期。** `context init/create` 不创建 MCP 文件。首次 `mcp add` 创建文件，`context delete` 连同目录一起删除。已有 context 缺少该文件时，`mcp --list` 返回空列表，调用工具则报 `mcp_config_not_found`。显式 `--config` 指定的文件缺失时，读取始终报错。
 
-**认证隔离。** 认证只来自所选 server 的 `headers`，值按字面发送。不加载 context 凭据、tenant 或 stage，`auth login/logout` 不改变 MCP 配置。所有展示位置的 header 值都显示为 `***`。文件级结构错误使整个文件不可用；单个条目不合法（如 stdio 或其他客户端的扩展字段）只在被选中时报错，便于复用其他客户端的 `mcp.json`。`type` 接受 `http` 和 `streamable-http`。`mcp add/remove` 是唯一的写入路径：按配置文件实际路径使用同目录的 `.lock` 文件加跨进程排他锁，覆盖读取、校验和 0600 原子替换全过程。拒绝覆盖同名 server，保留不认识的条目，编码后超过读取上限 16 MiB 时保留原文件。
+**认证隔离。** 认证只来自所选 server 的 `headers`，值按字面发送。不加载 context 凭据、tenant 或 stage，`auth login/logout` 不改变 MCP 配置。所有展示位置的 header 值都显示为 `***`。文件级结构错误使整个文件不可用；单个条目不合法（如 stdio 或其他客户端的扩展字段）只在被选中时报错，便于复用其他客户端的 `mcp.json`。`type` 接受 `http` 和 `streamable-http`。`mcp add/remove` 是唯一的写入路径：按配置文件实际路径使用同目录的 `.lock` 文件加跨进程排他锁，覆盖读取、校验和原子替换全过程。Unix 临时文件权限为 `0600`，Windows 创建临时文件时限制为仅当前用户可访问，文件系统不支持持久化 ACL 时拒绝写入。拒绝覆盖同名 server，保留不认识的条目，编码后超过读取上限 16 MiB 时保留原文件。
 
 **协议交给官方 SDK。** 使用 `github.com/modelcontextprotocol/go-sdk`，由它负责版本协商、会话和 SSE；关闭 SDK 的重连重试和多轮补充输入。SDK 会把数字解码为 float64，且无法在 `mcp.Connection` 层包装，因此 `internal/mcpclient` 在 HTTP 层（`http.RoundTripper`）补上 SDK 提供不了的保证：附加配置 headers、不跟随重定向、读取时限制响应大小、按 JSON-RPC id 保留原始响应（输出用 `json.Number` 无损解码），以及记录 HTTP 状态用于错误分类。
 
-**单次调用。** 每次执行最多发出一次 `tools/call`，任何路径都不重发。调用前必须完成全部分页发现，参数在本地按 Schema 做必填、类型和 enum 校验，失败属于本地错误（退出码 1），不会发出调用。调用已发出但没有拿到可判定的响应时（超时、网络中断、5xx、超大或畸形结果），输出 `data.execution_state: "unknown"`，提示调用方先核实再决定是否重跑。如果只收到服务端交互请求，未收到可判定的最终响应，同时保留 `data.unsupported_request` 和未知执行状态。
+**单次调用。** 每次执行最多发出一次 `tools/call`，调用后禁止 SDK 隐式刷新目录或重发请求。调用前必须完成全部分页发现，参数在本地按 Schema 做必填、类型和 enum 校验，失败属于本地错误（退出码 1），不会发出调用。调用已发出但没有拿到可判定的响应时（超时、网络中断、5xx、超大或畸形结果），输出 `data.execution_state: "unknown"`，提示调用方先核实再决定是否重跑。如果只收到服务端交互请求，未收到可判定的最终响应，同时保留 `data.unsupported_request` 和未知执行状态。
 
-**错误提示。** 按 context 选择文件后，错误提示沿用本次解析出的环境名和路径，不重新读取 `current`，不扫描其他环境。找不到服务或认证失败时给出只读核对命令。执行状态未知时优先提醒核实结果。独立文件模式不提示切换 context。
+**错误提示。** 按 context 选择文件后，错误提示沿用本次解析出的环境名和路径，不重新读取 `current`，不扫描其他环境。找不到服务或认证失败时给出只读核对命令。执行状态未知时优先提醒核实结果。独立文件模式的认证错误给出实际配置路径及同文件核对命令，不提示切换 context。协议错误不直接回显可能包含会话 ID 的 SDK 错误文本。
 
 **输出。** 本地错误写 stderr，退出码 1；远端失败输出 `ok:false` envelope 到 stdout，保留已完成阶段和脱敏后的响应 headers，退出码 2；最终 envelope 走共享 `--jq`。`--dry-run` 不发出任何请求。错误码和参数规则见 `skills/bk-cli-mcp/SKILL.md`。
 

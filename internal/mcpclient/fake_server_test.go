@@ -131,13 +131,13 @@ func (s *fakeServer) serve(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		return
 	}
-	if message.ID == nil { // notification
-		w.WriteHeader(http.StatusAccepted)
-		return
-	}
 	reply := fakeReply{}
 	if s.Handle != nil {
 		reply = s.Handle(message.Method, message.Params)
+	}
+	if message.ID == nil && reply.isEmpty() { // notification
+		w.WriteHeader(http.StatusAccepted)
+		return
 	}
 	if reply.isEmpty() {
 		reply = s.defaultReply(message.Method, message.Params)

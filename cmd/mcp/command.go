@@ -105,6 +105,7 @@ func (r *runner) run() error {
 	if err != nil {
 		return r.localFailure(err)
 	}
+	inv.configPath = cfg.File
 	server, err := cfg.Server(inv.server)
 	if err != nil {
 		return r.localFailure(err)
@@ -417,6 +418,7 @@ func (r *runner) remoteFailure(session *mcpclient.Session, data map[string]any, 
 		failure = &mcpclient.Error{Code: mcpclient.CodeProtocolError, Message: err.Error()}
 	}
 	maps.Copy(data, failure.Data)
+	data["config_file"] = r.inv.configPath
 	hint := r.failureHint(failure)
 	if data["execution_state"] == "unknown" {
 		hint = "The server may have executed the tool. Verify the result before calling it again."
@@ -438,6 +440,13 @@ func (r *runner) remoteFailure(session *mcpclient.Session, data map[string]any, 
 func (r *runner) failureHint(failure *mcpclient.Error) string {
 	name := r.selectedContext
 	if name == "" {
+		if r.inv != nil && r.inv.given["config"] &&
+			(failure.Code == mcpclient.CodeAuthRequired || failure.Code == mcpclient.CodePermissionDenied) {
+			return fmt.Sprintf(
+				"%s. Run bk-cli mcp --list --config %s to check the selected file.",
+				failure.Hint, shellArgument(r.inv.configPath),
+			)
+		}
 		return failure.Hint
 	}
 	source := fmt.Sprintf("Using context '%s'. ", name)

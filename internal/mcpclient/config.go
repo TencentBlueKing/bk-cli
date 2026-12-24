@@ -326,7 +326,7 @@ func validateEndpoint(endpoint string) error {
 		}
 	}
 	parsed, err := url.Parse(endpoint)
-	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
+	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Hostname() == "" {
 		return errors.New(`"url" must be an absolute http or https URL`)
 	}
 	if parsed.User != nil {

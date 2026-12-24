@@ -22,6 +22,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"regexp"
 	"sort"
 	"strings"
 	"text/tabwriter"
@@ -80,6 +81,10 @@ Examples:
   bk-cli mcp demo search --keyword 'gateway error' --limit 20 --enabled=true
   bk-cli mcp demo search --body @arguments.json
   bk-cli mcp demo search --body '{}' --dry-run
+  bk-cli mcp demo --help -- --check  # Help for a tool named --check
+  bk-cli mcp demo --body '{}' -- --check
+
+Put all options before -- when a tool name starts with a dash.
 
 Each invocation sends at most one tools/call and never retries it. Tools may
 have side effects; a successful discovery does not prove business permissions.
@@ -127,14 +132,14 @@ URL:       %[3]s
 Headers:   %[4]s
 
 Usage:
-  bk-cli mcp %[1]s --check               Check connection, protocol and full tool discovery
-  bk-cli mcp %[1]s --tools               List all tools with their schemas
-  bk-cli mcp %[1]s <tool> --help         Show a tool's options
-  bk-cli mcp %[1]s <tool> [--name value ...] | --body '<json>'
+  bk-cli mcp %[5]s --check               Check connection, protocol and full tool discovery
+  bk-cli mcp %[5]s --tools               List all tools with their schemas
+  bk-cli mcp %[5]s <tool> --help         Show a tool's options
+  bk-cli mcp %[5]s <tool> [--name value ...] | --body '<json>'
 
 Repeat any --context or --config option when running these examples.
 This help is local: the server was not contacted.
-`, server.Name, server.ConfigFile, server.URL, headers)
+`, server.Name, server.ConfigFile, server.URL, headers, shellArgument(server.Name))
 	return err
 }
 
@@ -147,8 +152,14 @@ func writeToolHelp(w io.Writer, server string, tool mcpclient.Tool) error {
 	if description, ok := tool.Descriptor["description"].(string); ok && description != "" {
 		fmt.Fprintf(&b, "\n%s\n", strings.TrimSpace(description))
 	}
-	fmt.Fprintf(&b, "\nUsage:\n  bk-cli mcp %s %s [options]\n", server, tool.Name)
-	fmt.Fprintf(&b, "  bk-cli mcp %s %s --body '<arguments JSON>' | --body @file | --body -\n", server, tool.Name)
+	command := "bk-cli mcp " + shellArgument(server)
+	toolArg := shellArgument(tool.Name)
+	prefix, suffix := command+" "+toolArg, ""
+	if looksLikeOption(tool.Name) {
+		prefix, suffix = command, " -- "+toolArg
+	}
+	fmt.Fprintf(&b, "\nUsage:\n  %s [options]%s\n", prefix, suffix)
+	fmt.Fprintf(&b, "  %s --body '<arguments JSON>'%s\n", prefix, suffix)
 
 	var options, bodyOnly []mcpclient.Parameter
 	for _, parameter := range mcpclient.Parameters(tool.InputSchema) {
@@ -182,19 +193,27 @@ func writeToolHelp(w io.Writer, server string, tool mcpclient.Tool) error {
 	b.WriteString(`
 Notes:
   Repeat any --context or --config option when calling this tool.
+  Put all options before -- when a tool name starts with a dash.
   --body is the complete arguments object and replaces all named options.
+  Pass it as inline JSON, @file, or - (stdin).
   Booleans are written --name=true or --name=false; arrays and objects take JSON.
   Required fields, basic types and enums are checked locally; the server
   validates everything else.
 `)
-	fmt.Fprintf(
-		&b,
-		"  Full input schema: bk-cli mcp %s --tools --jq '.data.tools[] | select(.name == %q) | .inputSchema'\n",
-		server,
-		tool.Name,
-	)
+	query := ".data.tools[] | select(.name == " + compactJSON(tool.Name) + ") | .inputSchema"
+	fmt.Fprintf(&b, "  Full input schema: %s --tools --jq %s\n", command, shellArgument(query))
 	_, err := io.WriteString(w, b.String())
 	return err
+}
+
+var simpleShellArgument = regexp.MustCompile(`^[A-Za-z0-9_./-]+$`)
+
+// shellArgument renders a single argument in a POSIX shell example.
+func shellArgument(value string) string {
+	if simpleShellArgument.MatchString(value) {
+		return value
+	}
+	return "'" + strings.ReplaceAll(value, "'", `'"'"'`) + "'"
 }
 
 func optionUsage(parameter mcpclient.Parameter) string {

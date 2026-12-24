@@ -51,3 +51,21 @@ steps:
       checks:
         - {path: error.code, equals: mcp_capability_unsupported}
         - {path: data.result.resultType, equals: input_required}
+  - name: reject an array outside the allowed enum
+    command: [mcp, fixture, echo, --text, x, --modes, '["apply"]']
+    expect:
+      exit_code: 1
+      checks:
+        - {path: error.code, equals: invalid_mcp_arguments}
+  - name: configure a server that returns an invalid legacy result
+    command: [mcp, add, malformed, "${MOCK_API_BASE_URL}/mcp", --header, "Authorization: Bearer integration-mcp", --header, "X-Mock-Scenario: MCP-003-invalid-result"]
+    expect:
+      exit_code: 0
+  - name: a malformed result leaves execution unknown even with jq
+    command: [mcp, malformed, echo, --text, x, --jq, .data.result]
+    expect:
+      exit_code: 2
+      checks:
+        - {path: ok, equals: false}
+        - {path: error.code, equals: mcp_protocol_error}
+        - {path: data.execution_state, equals: unknown}

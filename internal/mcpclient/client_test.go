@@ -176,6 +176,25 @@ var _ = Describe("Session", func() {
 			Expect(headers).To(HaveKeyWithValue("X-Request-Id", "req-1"))
 		})
 
+		It("keeps mismatched session IDs out of protocol errors", func() {
+			fake.Handle = func(method string, _ json.RawMessage) fakeReply {
+				if method == "tools/list" {
+					return fakeReply{
+						Header: map[string]string{"Mcp-Session-Id": "replacement-secret"},
+						Result: `{"tools":[]}`,
+					}
+				}
+				return fakeReply{}
+			}
+			session := connect(ctx, loadServer(fake.URL, ""))
+			Expect(session.Connect(ctx)).To(Succeed())
+			_, err := session.ListTools(ctx)
+			failure := expectError(err, mcpclient.CodeProtocolError)
+			Expect(failure.Message).NotTo(ContainSubstring("session-secret-1"))
+			Expect(failure.Message).NotTo(ContainSubstring("replacement-secret"))
+			Expect(session.ResponseHeaders()).To(HaveKeyWithValue("Mcp-Session-Id", "***"))
+		})
+
 		It("does not let auxiliary notifications overwrite operation response headers", func() {
 			session := connect(ctx, loadServer(fake.URL, ""))
 			Expect(session.Connect(ctx)).To(Succeed())
@@ -185,6 +204,27 @@ var _ = Describe("Session", func() {
 	})
 
 	Describe("HTTP failures", func() {
+		DescribeTable("reports failed initialization notifications",
+			func(status int, code string) {
+				fake.Handle = func(method string, _ json.RawMessage) fakeReply {
+					if method == "notifications/initialized" {
+						return fakeReply{
+							Status: status,
+							Header: map[string]string{"X-Request-Id": "notify"},
+						}
+					}
+					return fakeReply{}
+				}
+				session := connect(ctx, loadServer(fake.URL, ""))
+				failure := expectError(session.Connect(ctx), code)
+				Expect(failure.Data).To(HaveKeyWithValue("http_status", status))
+				Expect(session.ResponseHeaders()).To(HaveKeyWithValue("X-Request-Id", "notify"))
+				Expect(fake.Count("notifications/initialized")).To(Equal(1))
+			},
+			Entry("401", http.StatusUnauthorized, mcpclient.CodeAuthRequired),
+			Entry("403", http.StatusForbidden, mcpclient.CodePermissionDenied),
+		)
+
 		DescribeTable("classifies statuses without retrying",
 			func(status int, code string) {
 				fake.Handle = func(method string, _ json.RawMessage) fakeReply {
@@ -429,6 +469,47 @@ var _ = Describe("Session", func() {
 				map[string]any{"id": json.Number("123456789012345678901234567890")},
 			)
 		}
+
+		It("keeps the session ID out of interrupted SSE errors", func() {
+			outcome, err := callWith(fakeReply{RawSSE: "id: 123\ndata: \n\n"}, 3*time.Second)
+			failure := expectError(err, mcpclient.CodeProtocolError)
+			Expect(failure.Message).NotTo(ContainSubstring("session-secret-1"))
+			Expect(outcome.ExecutionUnknown).To(BeTrue())
+			Expect(fake.Count("tools/call")).To(Equal(1))
+		})
+
+		It("preserves a header mismatch without an implicit catalog refresh", func() {
+			fake.Handle = func(method string, _ json.RawMessage) fakeReply {
+				switch method {
+				case "server/discover":
+					return fakeReply{
+						Result: `{"supportedVersions":["2026-07-28"],"capabilities":{"tools":{}}}`,
+					}
+				case "tools/list":
+					if fake.Count("tools/list") > 1 {
+						return fakeReply{Status: http.StatusUnauthorized}
+					}
+				case "tools/call":
+					return fakeReply{
+						Error:  `{"code":-32020,"message":"header mismatch"}`,
+						Header: map[string]string{"X-Request-Id": "call"},
+					}
+				}
+				return fakeReply{}
+			}
+			session := connect(ctx, loadServer(fake.URL, ""))
+			Expect(session.Connect(ctx)).To(Succeed())
+			Expect(session.ProtocolVersion()).To(Equal("2026-07-28"))
+			_, err := session.ListTools(ctx)
+			Expect(err).NotTo(HaveOccurred())
+			outcome, err := session.CallTool(ctx, "echo", map[string]any{})
+			Expect(fake.Count("tools/list")).To(Equal(1))
+			Expect(fake.Count("tools/call")).To(Equal(1))
+			failure := expectError(err, mcpclient.CodeProtocolError)
+			Expect(failure.Data["rpc_error"]).To(HaveKeyWithValue("code", json.Number("-32020")))
+			Expect(session.ResponseHeaders()).To(HaveKeyWithValue("X-Request-Id", "call"))
+			Expect(outcome.ExecutionUnknown).To(BeFalse())
+		})
 
 		DescribeTable("tracks calls with maximum-depth arguments",
 			func(reply fakeReply, unknown bool) {

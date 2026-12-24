@@ -110,6 +110,34 @@ var _ = Describe("Arguments", func() {
 			Expect(encoded).To(Equal(`{"keyword":"","limit":0}`))
 		})
 
+		It("matches identical nested numbers without expanding their exponents", func() {
+			spec := decodeSchema(`{"properties":{"ids":{"type":"array","enum":[[1e-10001]]}}}`)
+			_, err := mcpclient.BuildArguments(spec, nil, decodeSchema(`{"ids":[1e-10001]}`))
+			Expect(err).NotTo(HaveOccurred())
+		})
+
+		It("compares array and object enum values recursively", func() {
+			spec := decodeSchema(`{"properties":{
+				"mode":{"type":"array","enum":[["preview","read"]]},
+				"filter":{"type":"object","enum":[{"id":9007199254740993,"values":[1,null]}]}
+			}}`)
+			_, err := mcpclient.BuildArguments(spec, []mcpclient.NamedArgument{
+				arg("mode", `["read","preview"]`),
+			}, nil)
+			expectError(err, mcpclient.CodeInvalidArguments)
+			_, err = mcpclient.BuildArguments(spec, nil,
+				decodeSchema(`{"filter":{"values":[1,null],"id":9007199254740992}}`))
+			expectError(err, mcpclient.CodeInvalidArguments)
+			_, err = mcpclient.BuildArguments(
+				spec,
+				nil,
+				decodeSchema(
+					`{"mode":["preview","read"],"filter":{"values":[1.0,null],"id":9007199254740993}}`,
+				),
+			)
+			Expect(err).NotTo(HaveOccurred())
+		})
+
 		It("accepts enum values by JSON value", func() {
 			encoded, err := build(
 				[]mcpclient.NamedArgument{

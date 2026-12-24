@@ -191,9 +191,9 @@ func writeDocument(path string, document map[string]any) error {
 	if buffer.Len() > MaxResponseBytes {
 		return configError(fmt.Sprintf("updated configuration exceeds %d bytes: %s", MaxResponseBytes, path))
 	}
-	temp, err := os.CreateTemp(filepath.Dir(path), ".mcp-*.json")
+	temp, err := createConfigTemp(filepath.Dir(path))
 	if err != nil {
-		return configError("cannot write " + path)
+		return configError(fmt.Sprintf("cannot create a private temporary file for %s: %v", path, err))
 	}
 	defer func() { _ = os.Remove(temp.Name()) }()
 	_, writeErr := temp.Write(buffer.Bytes())

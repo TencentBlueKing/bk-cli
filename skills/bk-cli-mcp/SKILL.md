@@ -38,7 +38,7 @@ bk-cli mcp --list --context test        # 仅本次使用已有的 test 环境
 bk-cli mcp --list --config ./mcp.json   # 独立文件，无需 context
 ```
 
-`add` 校验 URL 和认证 header，文件不存在时自动创建（权限 0600）。
+`add` 校验 URL 和认证 header，文件不存在时自动创建。Unix 文件权限为 `0600`。Windows 仅允许当前用户访问配置文件，写入时要求文件系统支持持久化 ACL。
 
 ```bash
 bk-cli mcp add demo https://mcp.example.com/demo/mcp/ --header 'Authorization: Bearer <personal-token>'
@@ -114,6 +114,13 @@ bk-cli mcp demo search --body @arguments.json --dry-run
 
 ## 参数规则
 
+工具名以连字符开头时，把所有选项放在 `--` 前，工具名放在 `--` 后。例如，下面两条命令分别查看名为 `--check` 的工具帮助和调用该工具。
+
+```bash
+bk-cli mcp demo --help -- --check
+bk-cli mcp demo --body '{}' -- --check
+```
+
 - 具名参数直接使用 Schema 里的字段原名，大小写敏感：`string` 原样传递；`integer`/`number` 写 JSON 数字；布尔值写成 `--name=true` 或 `--name=false`；数组和对象写 JSON（如 `--ids '[1,2]'`），不支持逗号分隔；以 `-` 开头的参数值写成 `--name=value`（如 `--keyword=-h`、`--limit=-1`），`--body -` 仍表示 stdin。
 - 只发送显式传入的值，不注入 Schema 默认值；`"00123"` 这类字符串保持字符串，大整数和高精度小数不会丢失精度。
 - `--body` 是完整的 arguments 对象（不是 JSON-RPC 报文），顶层必须是对象，会完全替代具名参数，不做合并。
@@ -158,7 +165,7 @@ bk-cli mcp demo search --body @arguments.json --dry-run
 
 - `context_not_found` 时先运行 `bk-cli context list`。已有环境可用 `--context` 临时指定，没有环境时用 `bk-cli context init` 初始化，或用 `--config` 指定独立文件。
 - `mcp_config_not_found` 表示选定文件不存在。新环境的 `--list` 返回空列表，确认环境后用 `mcp add` 创建配置。显式指定文件时先核对 `--config` 路径。
-- 遇到 401 或 403，先用 `bk-cli mcp demo --context test` 确认地址，再检查该服务的 headers 和授权。`auth login` 不更新 MCP 票据。
+- 遇到 401 或 403，先核对 `data.config_file`，再检查该服务的 headers 和授权。使用独立配置时，可运行错误提示里的 `bk-cli mcp --list --config …` 查看实际使用的文件。`auth login` 不更新 MCP 票据。
 - `invalid_mcp_config`：按错误信息修正字段；错误信息只包含 server 名和 header 名，不回显 header 值。
 - `mcp_server_not_found`：server 名大小写敏感，用 `bk-cli mcp --list` 核对，保留原命令中的 `--context` 或 `--config`。
 - `mcp_server_exists`：`add` 不覆盖已有 server，替换前先确认目标文件，再执行 `bk-cli mcp remove <name>`，保留原命令中的 `--context` 或 `--config`。

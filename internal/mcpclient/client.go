@@ -32,7 +32,9 @@ import (
 
 // supportedProtocolVersions are the MCP versions this CLI accepts after
 // negotiation. The SDK may know older versions; they are rejected.
-var supportedProtocolVersions = []string{"2026-07-28", "2025-11-25", "2025-06-18", "2025-03-26"}
+var supportedProtocolVersions = []string{protocolWithAnyStructuredContent, "2025-11-25", "2025-06-18", "2025-03-26"}
+
+const protocolWithAnyStructuredContent = "2026-07-28"
 
 // Options configure one session.
 type Options struct {
@@ -221,8 +223,11 @@ func (s *Session) CallTool(ctx context.Context, name string, arguments map[strin
 	response, received := s.wire.response("tools/call")
 	var isRPCError bool
 	if received {
-		_, isRPCError = response.message["error"].(map[string]any)
-		if result, ok := response.message["result"].(map[string]any); ok && wellFormed(result) {
+		_, isRPCError = validRPCError(response.message)
+		_, hasError := response.message["error"]
+		result, hasResult := response.message["result"].(map[string]any)
+		if isRPCResponse(response.message) && !hasError && hasResult &&
+			wellFormed(result, s.ProtocolVersion()) {
 			outcome, err := judgeResult(result)
 			if err != nil {
 				return outcome, err
@@ -246,25 +251,61 @@ func (s *Session) CallTool(ctx context.Context, name string, arguments map[strin
 		if isRPCError {
 			return &CallResult{}, s.wire.classify(ctx, callErr, "tools/call")
 		}
-		// A response arrived, but it is not a tool result that can be judged.
+		// A response arrived, but its result or error cannot be interpreted.
 		return &CallResult{ExecutionUnknown: true},
-			newError(CodeProtocolError, "The tools/call response is not a valid tool result", "")
+			newError(
+				CodeProtocolError,
+				"The tools/call response does not contain a valid result or JSON-RPC error",
+				"",
+			)
 	}
 	failure := s.wire.classify(ctx, callErr, "tools/call")
 	return &CallResult{ExecutionUnknown: s.mayHaveExecuted(failure)}, failure
 }
 
+// isRPCResponse checks the shared framing. The wire already matched the
+// response ID to the pending request.
+func isRPCResponse(message map[string]any) bool {
+	_, hasMethod := message["method"]
+	return message["jsonrpc"] == "2.0" && !hasMethod
+}
+
+// validRPCError verifies that the matching response contains a JSON-RPC error.
+// A malformed error object does not establish that the server rejected a call.
+func validRPCError(message map[string]any) (map[string]any, bool) {
+	_, hasResult := message["result"]
+	rpcError, ok := message["error"].(map[string]any)
+	if !isRPCResponse(message) || hasResult || !ok {
+		return nil, false
+	}
+	code, hasCode := rpcError["code"].(json.Number)
+	_, hasMessage := rpcError["message"].(string)
+	if !hasCode || !hasMessage {
+		return nil, false
+	}
+	if _, err := code.Int64(); err != nil {
+		return nil, false
+	}
+	return rpcError, true
+}
+
 // wellFormed reports whether a tools/call result can be judged: incomplete
 // results, or content or structuredContent with an optional boolean isError.
-func wellFormed(result map[string]any) bool {
+func wellFormed(result map[string]any, protocolVersion string) bool {
 	if incomplete(result) {
 		return true
+	}
+	structured, hasStructured := result["structuredContent"]
+	if hasStructured && protocolVersion < protocolWithAnyStructuredContent {
+		if _, ok := structured.(map[string]any); !ok {
+			return false
+		}
 	}
 	if content, present := result["content"]; present {
 		if _, ok := content.([]any); !ok {
 			return false
 		}
-	} else if _, structured := result["structuredContent"]; !structured {
+	} else if !hasStructured {
 		return false
 	}
 	if value, present := result["isError"]; present {

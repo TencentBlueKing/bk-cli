@@ -134,6 +134,7 @@ MCP_TEXT_SCHEMA = {
         "text": {"type": "string"},
         "count": {"type": "integer"},
         "loud": {"type": "boolean"},
+        "modes": {"type": "array", "enum": [["preview"]]},
     },
 }
 MCP_TOOLS = [
@@ -180,6 +181,8 @@ def mcp_reply(rpc: dict[str, Any], sse: bool) -> Response:
                 message["result"]["nextCursor"] = str(start + 2)
         else:
             message["result"] = {"tools": MCP_TOOLS}
+    elif method == "tools/call" and request.headers.get("X-Mock-Scenario") == "MCP-003-invalid-result":
+        message["result"] = {"structuredContent": None}
     elif method == "tools/call" and params.get("name") == "rpc_error":
         message["error"] = {"code": -32602, "message": "Synthetic invalid params"}
     elif method == "tools/call":
