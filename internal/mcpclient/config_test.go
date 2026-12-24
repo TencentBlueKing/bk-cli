@@ -195,6 +195,11 @@ var _ = Describe("Configuration", func() {
 				`unsupported type "stdio"`,
 			),
 			Entry(
+				"URL without a hostname", "a",
+				`{"mcpServers":{"a":{"type":"http","url":"http://:8080/mcp"}}}`,
+				"absolute http or https URL",
+			),
+			Entry(
 				"relative URL", "a",
 				`{"mcpServers":{"a":{"type":"http","url":"/mcp"}}}`,
 				"absolute http or https URL",

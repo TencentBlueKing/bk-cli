@@ -46,7 +46,7 @@ const (
 
 var (
 	errResponseTooLarge = errors.New("MCP response exceeds the size limit")
-	errToolCallReplay   = errors.New("refusing to send a second tools/call in one invocation")
+	errToolCallReplay   = errors.New("refusing to refresh or replay after tools/call")
 )
 
 // alwaysMasked response headers carry credentials or session secrets.
@@ -132,11 +132,13 @@ func (w *wire) RoundTrip(request *http.Request) (*http.Response, error) {
 		(method != "server/discover" && method != "initialize" &&
 			method != "tools/list" && method != "tools/call")
 	w.mu.Lock()
+	// The SDK can refresh the catalog on a header mismatch before retrying.
+	// Keep the first call's response intact and all discovery under ListTools.
+	if w.toolCalls > 0 && (method == "tools/list" || method == "tools/call") {
+		w.mu.Unlock()
+		return nil, errToolCallReplay
+	}
 	if method == "tools/call" {
-		if w.toolCalls > 0 {
-			w.mu.Unlock()
-			return nil, errToolCallReplay
-		}
 		w.toolCalls++
 	}
 	if method != "" && id != "" {
@@ -157,7 +159,7 @@ func (w *wire) RoundTrip(request *http.Request) (*http.Response, error) {
 	if err != nil {
 		release()
 		w.logf("mcp: %s %s failed: network error", request.Method, describe(method))
-		if !auxiliary {
+		if !auxiliary || method == "notifications/initialized" {
 			w.mu.Lock()
 			w.op.netErr = err
 			w.mu.Unlock()
@@ -166,7 +168,9 @@ func (w *wire) RoundTrip(request *http.Request) (*http.Response, error) {
 	}
 	w.logf("mcp: %s %s -> %d", request.Method, describe(method), response.StatusCode)
 	success := response.StatusCode >= 200 && response.StatusCode < 300
-	if !auxiliary {
+	// A failed initialized notification fails Connect. A successful one
+	// must leave the initialize response visible.
+	if !auxiliary || (method == "notifications/initialized" && !success) {
 		w.mu.Lock()
 		w.op.status, w.op.header = response.StatusCode, response.Header.Clone()
 		w.reached = w.reached || success
@@ -365,7 +369,7 @@ func (w *wire) classify(ctx context.Context, err error, method string) *Error {
 		), op.status)
 	}
 	if response, ok := op.responses[method]; ok {
-		if rpcError, ok := response.message["error"].(map[string]any); ok {
+		if rpcError, ok := validRPCError(response.message); ok {
 			failure := newError(CodeProtocolError, "The MCP server returned a JSON-RPC error", "")
 			failure.Data = map[string]any{"rpc_error": rpcError}
 			return failure
@@ -385,10 +389,8 @@ func (w *wire) classify(ctx context.Context, err error, method string) *Error {
 			"Check the endpoint URL, network and TLS settings",
 		)
 	}
-	if err == nil {
-		return newError(CodeProtocolError, "Invalid MCP response", "")
-	}
-	return newError(CodeProtocolError, "Invalid MCP response: "+err.Error(), "")
+	// SDK errors may include session IDs, even when response headers are masked.
+	return newError(CodeProtocolError, "Invalid MCP response during "+method, "")
 }
 
 func withStatus(err *Error, status int) *Error {

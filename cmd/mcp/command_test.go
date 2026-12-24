@@ -490,7 +490,57 @@ var _ = Describe("bk-cli mcp", func() {
 		})
 	})
 
+	DescribeTable("identifies the standalone configuration after remote auth rejection",
+		func(status int, code string, args []string) {
+			path := filepath.Join(GinkgoT().TempDir(), "standalone config.json")
+			document := `{"mcpServers":{` + server("demo", fake.URL, "") + `}}`
+			Expect(os.WriteFile(path, []byte(document), 0o600)).To(Succeed())
+			fake.reject = func(method string, w http.ResponseWriter) bool {
+				if method != "tools/list" {
+					return false
+				}
+				w.WriteHeader(status)
+				return true
+			}
+
+			r := run(failingReader{}, append(args, "--config", path)...)
+			Expect(r.exit).To(Equal(2))
+			Expect(r.stderr).To(BeEmpty())
+			envelope := r.json(r.stdout)
+			Expect(envelope["data"]).To(HaveKeyWithValue("config_file", path))
+			failure := envelope["error"].(map[string]any)
+			Expect(failure["code"]).To(Equal(code))
+			Expect(failure["hint"]).To(ContainSubstring("bk-cli mcp --list --config '" + path + "'"))
+			Expect(failure["hint"]).NotTo(ContainSubstring("--context"))
+			Expect(fake.Count("tools/call")).To(BeZero())
+		},
+		Entry("401 during --tools", http.StatusUnauthorized, "mcp_auth_required", []string{"demo", "--tools"}),
+		Entry("403 during a call", http.StatusForbidden, "mcp_permission_denied", []string{"demo", "search"}),
+	)
+
 	Describe("tool help", func() {
+		It("shows usable help for a tool name that looks like an option", func() {
+			fake = newTestServer(`[{"name":"--check","inputSchema":{"type":"object"}}]`)
+			writeConfig(server("team's", fake.URL, ""))
+			serverHelp := run(failingReader{}, "team's")
+			Expect(serverHelp.stdout).To(ContainSubstring(`bk-cli mcp 'team'"'"'s' --check`))
+
+			r := run(failingReader{}, "team's", "--help", "--", "--check")
+			Expect(r.exit).To(Equal(0), r.stderr)
+			Expect(r.stdout).To(ContainSubstring(`bk-cli mcp 'team'"'"'s' [options] -- --check`))
+			Expect(
+				r.stdout,
+			).To(
+				ContainSubstring(`bk-cli mcp 'team'"'"'s' --body '<arguments JSON>' -- --check`),
+			)
+			Expect(fake.Count("tools/call")).To(BeZero())
+
+			call := run(failingReader{}, "team's", "--body", "{}", "--", "--check")
+			Expect(call.exit).To(Equal(0), call.stdout)
+			Expect(call.json(call.stdout)["data"]).To(HaveKeyWithValue("tool", "--check"))
+			Expect(fake.Count("tools/call")).To(Equal(1))
+		})
+
 		It("reads the schema without calling the tool or reading stdin", func() {
 			r := run(failingReader{}, "demo", "search", "--help", "--body", "-")
 			Expect(r.exit).To(Equal(0), r.stderr)

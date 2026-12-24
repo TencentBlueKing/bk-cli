@@ -25,6 +25,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -166,9 +167,11 @@ var _ = Describe("Configuration writes", func() {
 			Expect(path).To(Equal(file))
 			Expect(server.MaskedHeaders()).To(HaveKeyWithValue("Authorization", "***"))
 
-			info, err := os.Stat(path)
-			Expect(err).NotTo(HaveOccurred())
-			Expect(info.Mode().Perm()).To(Equal(os.FileMode(0o600)))
+			if runtime.GOOS != "windows" {
+				info, err := os.Stat(path)
+				Expect(err).NotTo(HaveOccurred())
+				Expect(info.Mode().Perm()).To(Equal(os.FileMode(0o600)))
+			}
 			cfg, err := mcpclient.LoadConfig(path)
 			Expect(err).NotTo(HaveOccurred())
 			loaded, err := cfg.Server("demo")
@@ -255,7 +258,8 @@ var _ = Describe("Configuration writes", func() {
 			unchanged(path, existing)
 		})
 
-		DescribeTable("validates the new entry before writing",
+		DescribeTable(
+			"validates the new entry before writing",
 			func(name, endpoint string, headers map[string]string, code string) {
 				path := writeConfig(existing)
 				_, _, err := mcpclient.AddServer(path, name, endpoint, headers)
@@ -263,6 +267,13 @@ var _ = Describe("Configuration writes", func() {
 				unchanged(path, existing)
 			},
 			Entry("relative URL", "demo", "/mcp", nil, mcpclient.CodeInvalidArguments),
+			Entry(
+				"URL without a hostname",
+				"demo",
+				"http://:8080/mcp",
+				nil,
+				mcpclient.CodeInvalidArguments,
+			),
 			Entry("malformed BlueKing authorization", "demo", "https://d.example/mcp",
 				map[string]string{"X-Bkapi-Authorization": `{"bk_token":"` + secret + `"}`},
 				mcpclient.CodeInvalidArguments),

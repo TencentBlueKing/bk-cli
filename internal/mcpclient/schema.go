@@ -21,8 +21,10 @@ package mcpclient
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"math/big"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -254,23 +256,27 @@ func matchesType(kind string, value any) bool {
 	return true // unknown keywords are left to the server
 }
 
-// enumContains compares scalar values; numbers compare by numeric value. Array
-// and object values are left to the server, like other complex constraints.
 func enumContains(enum []any, value any) bool {
-	switch value.(type) {
-	case []any, map[string]any:
-		return true
+	return slices.ContainsFunc(enum, func(candidate any) bool {
+		return equalJSON(value, candidate)
+	})
+}
+
+// JSON objects are unordered, arrays are ordered and numbers compare by value.
+func equalJSON(left, right any) bool {
+	switch v := left.(type) {
+	case json.Number:
+		n, ok := right.(json.Number)
+		return ok && (v == n || sameNumber(v, n))
+	case []any:
+		items, ok := right.([]any)
+		return ok && slices.EqualFunc(v, items, equalJSON)
+	case map[string]any:
+		fields, ok := right.(map[string]any)
+		return ok && maps.EqualFunc(v, fields, equalJSON)
+	default:
+		return left == right
 	}
-	for _, candidate := range enum {
-		if number, ok := value.(json.Number); ok {
-			if other, ok := candidate.(json.Number); ok && sameNumber(number, other) {
-				return true
-			}
-		} else if candidate == value {
-			return true
-		}
-	}
-	return false
 }
 
 func sameNumber(left, right json.Number) bool {

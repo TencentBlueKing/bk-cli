@@ -35,6 +35,14 @@ steps:
         - {path: error.hint, contains: "context 'test'"}
         - {path: error.hint, contains: "--context NAME"}
         - {path: data.checks.connection, equals: failed}
+  - name: a rejected standalone configuration identifies the selected file
+    command: [mcp, fixture, --tools, --config, "${BK_CLI_CONFIG_DIR}/contexts/test/mcp.json"]
+    expect:
+      exit_code: 2
+      checks:
+        - {path: error.code, equals: mcp_auth_required}
+        - {path: data.config_file, contains: /contexts/test/mcp.json}
+        - {path: error.hint, contains: "mcp --list --config"}
   - name: the default context is still active and sends only its server headers
     command: [mcp, fixture, echo, --text, isolated]
     expect:
