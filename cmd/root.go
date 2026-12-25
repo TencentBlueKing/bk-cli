@@ -165,9 +165,11 @@ Examples:
 	cmd.AddCommand(markRootCommand(authcmd.NewAuthCmd()))
 	cmd.AddCommand(markRootCommand(apicmd.NewAPICmd(GetContext, IsDryRun, IsVerbose, IsInsecure)))
 	cmd.AddCommand(markRootCommand(ctxcmd.NewContextCmd()))
-	cmd.AddCommand(markRootCommand(newSkillsCmd(systemcmd.BuildDeps{
+	marketDeps := systemcmd.BuildDeps{
 		GetContext: GetContext, IsDryRun: IsDryRun, IsVerbose: IsVerbose, IsInsecure: IsInsecure,
-	})))
+	}
+	cmd.AddCommand(markRootCommand(newMCPCmd(marketDeps)))
+	cmd.AddCommand(markRootCommand(newSkillsCmd(marketDeps)))
 	cmd.AddCommand(markRootCommand(updatecmd.NewUpdateCmd(GetVersion, IsDryRun)))
 
 	// Register YAML-driven system subcommands

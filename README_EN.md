@@ -50,6 +50,18 @@ The default and `--agent codex`, `--agent cursor`, `--agent gemini-cli`, and `--
 
 Each invocation installs one skill; use `--skill` when a source offers multiple choices. Marketplace search and download require no API permission application; check the skill's `related_gateways` permissions separately before running it. For parameters, replacement rules, and troubleshooting, see the [Skill usage guide](skills/bk-cli-skills/SKILL.md), also available through `bk-cli skills read bk-cli-skills`.
 
+### Search public MCP servers
+
+Configure a context and log in using the [shared usage guide](skills/bk-cli-shared/SKILL.md). Search requires application authentication only. No API permission request is needed.
+
+```bash
+bk-cli mcp search
+bk-cli mcp search --keyword cmdb --category official \
+  --jq '.data.data.results[] | {name, protocol_type, url, install}'
+```
+
+Omit filters to browse the first page. Search preserves any installation guidance returned by the gateway without installing or calling servers. See the [MCP guide](skills/bk-cli-mcp/SKILL.md) for pagination and setup details.
+
 For developers:
 
 - [Development Environment Setup](docs/develop-environment-guide.md)

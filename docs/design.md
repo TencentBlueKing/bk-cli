@@ -327,6 +327,10 @@ dry-run 只做参数和来源形态校验：Hub 来源走共享请求预览，�
 
 `skills search/download/install` 支持内置 `--jq`，`skills list/read` 不支持。`skills search --jq '.data.data.results[] | {skill_id, version, related_gateways}'` 投影市场列表；`skills download --jq '.data.path'` 投影最终落地路径；install 投影最终安装或 dry-run 计划 envelope。投影失败时下载或安装可能已完成，先检查保留的结果和目标，不自动重试。通用投影契约见 7.5。
 
+### 5.11 根级 `mcp search`
+
+`mcp search` 与 `skills search` 共用市场搜索逻辑，使用所选 context 的应用认证访问 `bk-apigateway` 的 `GET /api/v2/open/mcp-servers/`。只发送显式指定的 `--keyword`、`--category`、`--limit` 和 `--offset`。每次读取一页，保留 `.data.data.results[]` 中服务端提供的 `install` 等字段，不执行安装指引或读取本地 MCP 配置。
+
 ## 6. Agent-Friendly 设计优化
 
 bk-cli 针对 Agent 和自动化场景做了多项约束型优化，这些不是"附加体验"，而是主设计目标。
@@ -335,7 +339,7 @@ bk-cli 针对 Agent 和自动化场景做了多项约束型优化，这些不是
 
 默认情况下，执行型命令成功时，stdout 必须输出带 `ok` 字段的结构化 JSON，而不是任意文本。这样 Agent 可以只依赖字段而不是依赖字符串文案。
 
-这里的"执行型命令"包括 `version`、`doctor`、`context`、`auth`、`api`、`skills` 以及 `bk-cli {system} [{subsystem}] {action}`。Cobra 内建的 `help` / `completion` 仍属于文本帮助面，不在统一 JSON envelope 契约内。
+这里的"执行型命令"包括 `version`、`doctor`、`context`、`auth`、`api`、`mcp search`、`skills` 以及 `bk-cli {system} [{subsystem}] {action}`。Cobra 内建的 `help` / `completion` 仍属于文本帮助面，不在统一 JSON envelope 契约内。
 
 当前 CLI 默认输出为 `json`。
 
@@ -397,7 +401,7 @@ CLI 级错误不混入 stdout，而是输出到 stderr，格式固定为：
 
 ### 7.2 API 响应输出
 
-原始 API 调用、system action 或根级 `skills` 市场命令返回 API 响应时，输出结构为：
+原始 API 调用、system action、`mcp search` 或根级 `skills` 市场命令返回 API 响应时，输出结构为：
 
 ```json
 {
@@ -485,7 +489,7 @@ CLI 级错误输出到 stderr：
 
 ### 7.5 内置 `--jq` 结果投影
 
-`api`、YAML action、Go action 和 `cmdb list_biz_hosts_all` 支持独立的本地 `--jq '<expression>'`。该 flag 只在支持的执行命令注册，不是 root persistent flag；context、auth、doctor、version、update 等命令显式使用时返回 unknown flag。帮助仍走原帮助路径，不执行请求。
+`api`、`mcp search`、`skills search/download/install`、YAML action 和 Go action 支持独立的本地 `--jq '<expression>'`。该 flag 只在支持的执行命令注册，不是 root persistent flag；context、auth、doctor、version、update 等命令显式使用时返回 unknown flag。帮助仍走原帮助路径，不执行请求。
 
 - 根输入为完整最终 envelope（包括 `.ok`、`.status`、`.headers`、`.data` 或 `.request`），聚合结束后执行一次。未传 flag 时保持原有输出与退出判定。
 - 每个结果输出一行紧凑 JSON，字符串带引号并转义，多个结果形成 JSON Lines；`null` / `false` 不改变原命令退出码，`empty` 不输出字节。不提供外部 jq 的 `-r` / `-e` 或命令行选项。

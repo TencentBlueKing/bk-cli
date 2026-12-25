@@ -131,6 +131,8 @@ Rules that should stay true:
 | `cmd/context` | Context lifecycle commands |
 | `cmd/doctor.go` | Root-level environment diagnostics command |
 | `cmd/update` | Self-update command |
+| `cmd/mcp.go` | Root `mcp search` for public MCP servers |
+| `cmd/market.go` | Shared API Gateway marketplace requests and search flags for MCP and Skills |
 | `cmd/skills*.go` | Root `skills list/read/search/download/install`; embedded guidance, marketplace requests, and installation orchestration |
 | `cmd/system` | Public system commands plus YAML/Go action registration |
 | `cmd/system/testutil` | Shared helpers for system command tests |
@@ -145,6 +147,7 @@ Rules that should stay true:
 - `context`
 - `doctor`
 - `help`
+- `mcp` (`search` remote catalog)
 - `skills` (`list/read` embedded guidance; `search/download` marketplace; `install` SkillHub/GitHub/local sources)
 - `update`
 - `version`
@@ -185,7 +188,7 @@ The flow is:
 
 A system with no subcommands is skipped instead of being added as an empty parent.
 
-`skills` is registered directly under the root, not in `systemCatalog()` and not through `actions.yaml`. Its marketplace requests reuse the shared runtime and request executor. Source acquisition and package installation live in `internal/skillsource` and `internal/skillpkg`; their contracts are described in `docs/design.md`.
+`mcp` and `skills` are registered directly under the root, outside `systemCatalog()` and `actions.yaml`. Their marketplace requests reuse the shared runtime and request executor. Source acquisition and package installation live in `internal/skillsource` and `internal/skillpkg`; their contracts are described in `docs/design.md`.
 
 ### Embedded YAML loading
 
@@ -328,7 +331,7 @@ When a Go-implemented action supports both named flags and raw `--body`, treat `
 
 ## Final result projection
 
-`api`, public system actions, and `skills search/download/install` register `output.AddJQFlag(cmd)` locally. Go actions inherit it through `AddCommonRequestFlags` / `AddCommonRequestFlagsWithoutBody`; YAML actions register it in their builder. `skills list/read` keep their existing output and do not support `--jq`. `jq` is reserved for generated flags.
+`api`, public system actions, `mcp search`, and `skills search/download/install` register `output.AddJQFlag(cmd)` locally. Go actions inherit it through `AddCommonRequestFlags` / `AddCommonRequestFlagsWithoutBody`; YAML actions register it in their builder. `skills list/read` keep their existing output and do not support `--jq`. `jq` is reserved for generated flags.
 
 Write final request results through `output.WriteCommandEnvelope(cmd, env)` (or `WriteCommandEnvelopeWithMetadata` for command-local provenance), after any result checks, redaction, response mutation, or pagination aggregation. Keep intermediate requests in the shared request layer without projecting them. The output helper compiles during flag parsing, buffers JSON Lines with finite execution/output budgets, bypasses failed envelopes, and preserves completed request results on projection failures. Keep unsupported commands explicit instead of adding a root flag that can be silently ignored. Detailed semantics are defined in `docs/design.md`.
 

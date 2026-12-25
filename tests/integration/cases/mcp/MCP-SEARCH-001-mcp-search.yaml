@@ -1,0 +1,20 @@
+id: MCP-SEARCH-001
+name: search public MCP servers with app identity and preserve installation guidance
+steps:
+  - name: initialize context
+    command: [context, init, --bk_api_url_tmpl, '${MOCK_API_BASE_URL}/{gateway_name}']
+    expect: {exit_code: 0}
+  - name: login with application and user credentials
+    command: [auth, login, --bk_app_code, demo, --bk_app_secret, demo-secret, --bk_token, unused-user-token]
+    expect: {exit_code: 0}
+  - name: search the remote catalog
+    command: [mcp, search, --keyword, cmdb, --category, official, --limit, '5', --offset, '0', --header, 'X-Mock-Scenario:MCP-SEARCH-001']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: true}
+        - {path: status, equals: 200}
+        - {path: data.data.count, equals: 1}
+        - {path: data.data.results.0.name, equals: bk-cmdb}
+        - {path: data.data.results.0.install.prompt, equals: 'Confirm the tenant before installation.'}
+        - {path: data.data.results.0.install.headers.X-Bk-Tenant-Id, equals: demo}
