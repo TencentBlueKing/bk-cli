@@ -16,7 +16,7 @@ For the full design contract, see [docs/design.md](docs/design.md).
 - **Multi-context support**: manage credentials for multiple BlueKing deployments
 - **Environment diagnostics**: use `bk-cli doctor` to check contexts, credentials, URL rendering, and gateway connectivity, with credential values masked
 - **Automation-friendly output**: JSON envelopes with an `ok` field, machine-readable errors, and predictable exit codes; API responses preserve JSON number precision
-- **Built-in result filtering**: `api`, `mcp`, and system actions accept `--jq '<expression>'` over the complete final envelope, emitting one JSON value per line without an external jq installation
+- **Built-in result filtering**: `api`, MCP subcommands, `skills search/download/install`, and system actions accept `--jq '<expression>'` over the complete final envelope, emitting one JSON value per line without an external jq installation
 - **Flexible request body input**: `--body` supports inline JSON, `@file` file reads, and stdin
 - **Rich system commands**: built-in BlueKing system subcommands, with raw `api` calls kept as a fallback
 - **Embedded agent skills**: inspect version-matched usage guidance for bk-cli itself and its system commands with `bk-cli skills list` and `bk-cli skills read <name>`; use `skills read --raw` for raw Markdown
@@ -24,7 +24,7 @@ For the full design contract, see [docs/design.md](docs/design.md).
 - **Personal token login**: `bk-cli auth login --personal_token='<personal-token>'` uses a token from the personal center to call APIs that support Bearer authentication
 - **Encrypted credential storage**: AES-256-GCM encryption per context
 - **Single binary**: with no runtime dependencies
-- **[Remote MCP tools](skills/bk-cli-mcp/SKILL.md)**: select a per-context `mcp.json` or a standalone file with `--config`. Streamable HTTP servers use only their configured headers for authentication. List servers, check connections, discover tools, view schema-based help, call a tool once, or preview offline
+- **MCP tool calls**: configure Streamable HTTP MCP servers, discover tools, inspect their parameters, and call a tool once. See the [MCP guide](skills/bk-cli-mcp/SKILL.md).
 
 ## Quick Start
 
@@ -50,6 +50,29 @@ You can also install complete skills from GitHub or a local directory/zip, for e
 The default and `--agent codex`, `--agent cursor`, `--agent gemini-cli`, and `--agent github-copilot` all copy into `.agents/skills/<name>/` in the current project; adding `--global` uses `~/.agents/skills/<name>/`. `--agent claude-code` uses `.claude/skills/<name>/` in the project; adding `--global` uses `~/.claude/skills/<name>/`. `--dir <parent>` sets a custom destination that cannot be combined with agent/global options. Installation always copies the complete directory.
 
 Each invocation installs one skill; use `--skill` when a source offers multiple choices. Marketplace search and download require no API permission application; check the skill's `related_gateways` permissions separately before running it. For parameters, replacement rules, and troubleshooting, see the [Skill usage guide](skills/bk-cli-skills/SKILL.md), also available through `bk-cli skills read bk-cli-skills`.
+
+### Search and use MCP servers
+
+Configure a context and log in using the [shared usage guide](skills/bk-cli-shared/SKILL.md). Search and detail requests require application authentication only. No API permission request is needed.
+
+```bash
+bk-cli mcp search
+bk-cli mcp search --keyword cmdb --is_official=true \
+  --jq '.data.data.results[] | {id, name, is_official, protocol_type, url, install}'
+bk-cli mcp get --id 42
+```
+
+Use `--is_official=true` for official servers or `--is_official=false` for non-official servers. Omit this filter to include both. Replace `42` with an `id` from the results to see server details and tools. Search preserves any installation guidance returned by the gateway. Neither command installs or invokes servers.
+
+Once you have configured a service, use its local name to inspect and check it.
+
+```bash
+bk-cli mcp show demo
+bk-cli mcp check demo
+bk-cli mcp call demo search --help
+```
+
+`show` reads the configuration file offline. Connections and tool calls use only the selected server's configured headers. See the [MCP guide](skills/bk-cli-mcp/SKILL.md) for pagination, setup, and tool call examples.
 
 For developers:
 

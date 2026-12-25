@@ -304,6 +304,33 @@ var _ = Describe("Configuration writes", func() {
 			Expect(string(after)).To(ContainSubstring("1.50"))
 		})
 
+		It("adds a server when indentation would expand a compact shared config past the read limit", func() {
+			nested := strings.Repeat(
+				"[",
+				100,
+			) + strings.Repeat(
+				"0,",
+				89_999,
+			) + "0" + strings.Repeat(
+				"]",
+				100,
+			)
+			shared := `{"mcpServers":{"local":{"command":"example","args":` + nested + `}}}`
+			path := writeConfig(shared)
+
+			_, _, err := mcpclient.AddServer(path, "demo", "https://d.example/mcp", nil)
+			Expect(err).NotTo(HaveOccurred())
+
+			cfg, err := mcpclient.LoadConfig(path)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(cfg.Servers).To(HaveLen(1))
+			Expect(cfg.Servers[0].Name).To(Equal("demo"))
+			Expect(cfg.Unsupported).To(HaveLen(1))
+			data, err := os.ReadFile(path)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(string(data)).To(ContainSubstring(nested))
+		})
+
 		It("preserves the existing configuration when the encoded result exceeds the read limit", func() {
 			const prefix = `{"mcpServers":{"local":{"command":"example","args":["`
 			const suffix = `"]}}}`

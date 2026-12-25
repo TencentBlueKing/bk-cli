@@ -9,7 +9,7 @@ steps:
     expect:
       exit_code: 0
   - name: a context with no MCP file has an empty list
-    command: [mcp, --list]
+    command: [mcp, list]
     expect:
       exit_code: 0
       checks:
@@ -17,7 +17,7 @@ steps:
         - {path: data.server_count, equals: 0}
         - {path: data.servers, equals: []}
   - name: calling a tool with no MCP file reports the missing configuration
-    command: [mcp, fixture, echo, --text, missing]
+    command: [mcp, call, fixture, echo, --text, missing]
     expect:
       exit_code: 1
       checks:
@@ -42,7 +42,7 @@ steps:
       checks:
         - {path: data.server, equals: fixture}
   - name: the server is gone
-    command: [mcp, --list]
+    command: [mcp, list]
     expect:
       exit_code: 0
       checks:

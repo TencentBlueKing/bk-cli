@@ -19,66 +19,222 @@
 package mcp
 
 import (
+	"errors"
 	"fmt"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 
 	"github.com/TencentBlueKing/bk-cli/internal/config"
 	"github.com/TencentBlueKing/bk-cli/internal/mcpclient"
+	"github.com/TencentBlueKing/bk-cli/internal/output"
 )
 
-// invocation is one parsed `bk-cli mcp ...` command line.
 type invocation struct {
-	// action is "add" or "remove" for the configuration subcommands; server
-	// is then the server being added or removed.
-	action       string
-	server, tool string
-	url          string
-	headers      []string // raw --header values for add, in order
-	given        map[string]bool
-
-	configPath  string
-	contextName string
-	body        string
-	bodySet     bool
-	timeout     time.Duration
-
-	list, check, tools, help, dryRun, verbose, insecure bool
-
-	named []mcpclient.NamedArgument
+	server, tool, url               string
+	headers                         []string
+	configPath, contextName, body   string
+	configSet, bodySet              bool
+	timeout                         time.Duration
+	help, dryRun, verbose, insecure bool
+	named                           []mcpclient.NamedArgument
 }
 
-var shortOptions = map[string]string{"h": "help", "v": "verbose"}
+// AddLocalCommands registers commands that use a local MCP configuration.
+// Gateway catalog flags and credentials belong only to search and get.
+func AddLocalCommands(parent *cobra.Command, getVersion func() string) {
+	add := &cobra.Command{
+		Use:   "add <name> <url>",
+		Short: "Add a Streamable HTTP server to the local configuration",
+		Long: `Create the file with owner-only permissions if missing. To replace an entry,
+remove it first from the same context or file. Header values are stored literally
+and may remain in your shell history.`,
+		Example: `  bk-cli mcp add demo https://mcp.example.com/demo/mcp/ --header 'Authorization: Bearer <token>'`,
+	}
+	show := &cobra.Command{
+		Use:   "show <name>",
+		Short: "Show a local server by name offline, with header values masked",
+		Example: `  bk-cli mcp show demo
+  bk-cli mcp show search --config ./mcp.json
+  # For a remote catalog ID use bk-cli mcp get --id 42`,
+	}
+	call := &cobra.Command{
+		Use:   "call <name> <tool> [--option value ...]",
+		Short: "Call a tool once, or read its schema with <name> <tool> --help",
+		Long: `Discover a tool on the configured server and call it at most once, without retries.
+Use --help after the tool name to fetch its schema without calling it.
+A complete --body replaces named arguments. Offline --dry-run requires --body.
+For tool names starting with a dash, put all options before -- and the tool name after it.`,
+		Example: `  bk-cli mcp call demo search --help
+  bk-cli mcp call demo search --keyword cmdb --limit 10
+  bk-cli mcp call demo search --body '{"keyword":"cmdb"}'
+  bk-cli mcp call demo search --body @arguments.json --dry-run
+  bk-cli mcp call demo --help -- --check`,
+		DisableFlagParsing: true,
+	}
+	for _, cmd := range []*cobra.Command{
+		add, show, call,
+		{Use: "remove <name>", Short: "Remove a server from the local configuration"},
+		{Use: "list", Short: "List configured servers offline, with header values masked"},
+		{Use: "check <name>", Short: "Check connection, protocol and complete tool discovery"},
+		{Use: "tools <name>", Short: "List all tools and schemas on a configured server"},
+	} {
+		inv := &invocation{}
+		flags := cmd.Flags()
+		selectorFlag(flags, "config", "Standalone MCP file `path` (excludes --context)", &inv.configPath)
+		selectorFlag(flags, "context", "Select context by `name` for this invocation only", &inv.contextName)
+		output.AddJQFlag(cmd)
+		switch cmd.Name() {
+		case "add":
+			flags.StringArrayVar(&inv.headers, "header", nil, "Server header 'Name: value' (repeatable)")
+		case "check", "tools", "call":
+			flags.DurationVar(
+				&inv.timeout,
+				"timeout",
+				config.DefaultTimeout,
+				"Total time for connection, discovery and invocation",
+			)
+		}
+		if cmd == call {
+			flags.StringVar(&inv.body, "body", "", "Complete tool arguments as JSON, @file or - (stdin)")
+		}
+		cmd.SetFlagErrorFunc(func(cmd *cobra.Command, err error) error {
+			return (&runner{cmd: cmd}).localFailure(flagError(err))
+		})
+		cmd.RunE = func(cmd *cobra.Command, args []string) error {
+			r := &runner{cmd: cmd, inv: inv, version: getVersion()}
+			if err := inv.parse(cmd, args); err != nil {
+				return r.localFailure(err)
+			}
+			if inv.help && inv.tool == "" {
+				return cmd.Help()
+			}
+			return r.run()
+		}
+		parent.AddCommand(cmd)
+	}
+}
 
-// parseInvocation parses arguments by hand: tool options are only known after
-// remote discovery, so unknown long options are collected as tool arguments.
-// --jq is compiled here, before any configuration, stdin or network access.
-func parseInvocation(cmd *cobra.Command, args []string) (*invocation, error) {
-	inv := &invocation{timeout: config.DefaultTimeout, given: map[string]bool{}}
-	switches := inv.switches()
+// A repeated selector must not silently redirect an add or remove to another file.
+func selectorFlag(flags *pflag.FlagSet, name, usage string, target *string) {
+	flags.Func(name, usage, func(value string) error {
+		if flags.Changed(name) {
+			return fmt.Errorf("--%s may be specified only once", name)
+		}
+		if strings.TrimSpace(value) == "" || looksLikeOption(value) {
+			return fmt.Errorf("--%s requires a value", name)
+		}
+		*target = value
+		return nil
+	})
+}
+
+func flagError(err error) error {
+	var invalid *pflag.InvalidValueError
+	if errors.As(err, &invalid) && invalid.GetFlag().Name == "jq" {
+		return &mcpclient.Error{Code: "command_error", Message: err.Error(), Hint: "Fix the --jq expression"}
+	}
+	var unknown *pflag.NotExistError
+	if errors.As(err, &unknown) {
+		return unsupported(err.Error())
+	}
+	return usageError(err.Error())
+}
+
+func (inv *invocation) parse(cmd *cobra.Command, args []string) error {
+	if cmd.Name() == "call" {
+		var err error
+		args, err = inv.parseCall(cmd, args)
+		if err != nil {
+			return err
+		}
+	}
+	f := cmd.Flags()
+	inv.configSet = f.Changed("config")
+
+	inv.dryRun, _ = f.GetBool("dry-run")
+	inv.verbose, _ = f.GetBool("verbose")
+	inv.insecure, _ = f.GetBool("insecure")
+	inv.bodySet = f.Changed("body")
+	inv.help, _ = f.GetBool("help")
+	switch {
+	case inv.configSet && f.Changed("context"):
+		return usageError("--context and --config are mutually exclusive")
+	case f.Changed("timeout") && inv.timeout <= 0:
+		return usageError("--timeout expects a positive duration such as 30s or 2m")
+	case inv.dryRun && cmd.Name() != "call":
+		return usageError("--dry-run is only supported by mcp call")
+	case inv.dryRun && inv.help:
+		return usageError("--dry-run cannot be combined with --help")
+	case inv.dryRun && (len(inv.named) > 0 || !inv.bodySet):
+		return usageError("--dry-run requires a complete --body object without named options")
+	case inv.help && len(args) < 2:
+		return nil
+	}
+	want := 1
+	switch cmd.Name() {
+	case "list":
+		want = 0
+	case "add", "call":
+		want = 2
+	}
+	if len(args) != want {
+		return usageError("usage: bk-cli mcp " + cmd.Use)
+	}
+	if want > 0 {
+		inv.server = args[0]
+	}
+	switch cmd.Name() {
+	case "add":
+		inv.url = args[1]
+	case "call":
+		inv.tool = args[1]
+		if inv.tool == "" {
+			return usageError("a tool name is required")
+		}
+	}
+	return nil
+}
+
+// Only call accepts flags not known until discovery. Set registered options
+// through pflag so durations, booleans and jq compile before any I/O.
+func (inv *invocation) parseCall(cmd *cobra.Command, args []string) ([]string, error) {
 	var positionals []string
+	seen := map[string]bool{}
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
 		if arg == "--" {
-			positionals = append(positionals, args[i+1:]...)
-			break
+			return append(positionals, args[i+1:]...), nil
 		}
-		if arg == "-" || !strings.HasPrefix(arg, "-") {
+		if !looksLikeOption(arg) {
 			positionals = append(positionals, arg)
 			continue
 		}
-		name, value, hasValue, err := splitOption(arg)
-		if err != nil {
-			return nil, err
+		name, value, hasValue := strings.Cut(arg[1:], "=")
+		switch {
+		case strings.HasPrefix(name, "-"):
+			name = name[1:]
+		case name == "h":
+			name = "help"
+		case name == "v":
+			name = "verbose"
+		default:
+			return nil, unsupported("unknown short option; tool options use the --name form")
 		}
-		if switches[name] == nil {
-			if inv.given[name] && name != "header" {
-				return nil, usageError(fmt.Sprintf("--%s is given more than once", name))
-			}
-			if !hasValue {
+		if name == "" || seen[name] {
+			return nil, usageError("invalid or repeated option --" + name)
+		}
+		seen[name] = true
+		flag := cmd.Flags().Lookup(name)
+		if flag == nil && mcpclient.ReservedOption(name) {
+			return nil, unsupported(fmt.Sprintf("--%s is not supported by mcp call", name))
+		}
+		if !hasValue {
+			if flag != nil && flag.NoOptDefVal != "" {
+				value = flag.NoOptDefVal
+			} else {
 				if i+1 >= len(args) || looksLikeOption(args[i+1]) {
 					return nil, usageError(
 						fmt.Sprintf("--%s requires a value; use --%s=<value>", name, name),
@@ -88,199 +244,16 @@ func parseInvocation(cmd *cobra.Command, args []string) (*invocation, error) {
 				value = args[i]
 			}
 		}
-		inv.given[name] = true
-		if err := inv.apply(cmd, switches[name], name, value, hasValue); err != nil {
-			return nil, err
+		if flag == nil {
+			inv.named = append(inv.named, mcpclient.NamedArgument{Name: name, Value: value})
+		} else if err := cmd.Flags().Set(name, value); err != nil {
+			return nil, flagError(err)
 		}
 	}
-	if err := inv.setPositionals(positionals); err != nil {
-		return nil, err
-	}
-	return inv, inv.validate()
+	return positionals, nil
 }
 
-func looksLikeOption(arg string) bool {
-	return len(arg) > 1 && strings.HasPrefix(arg, "-")
-}
-
-func splitOption(arg string) (name, value string, hasValue bool, err error) {
-	if strings.HasPrefix(arg, "--") {
-		name, value, hasValue = strings.Cut(arg[2:], "=")
-		if name == "" {
-			return "", "", false, usageError(fmt.Sprintf("invalid option %q", arg))
-		}
-		return name, value, hasValue, nil
-	}
-	short, value, hasValue := strings.Cut(arg[1:], "=")
-	long, ok := shortOptions[short]
-	if !ok {
-		return "", "", false, unsupported(
-			fmt.Sprintf("unknown short option %q; tool options use the --name form", "-"+short),
-		)
-	}
-	return long, value, hasValue, nil
-}
-
-// switches maps each boolean option to the field it sets.
-func (inv *invocation) switches() map[string]*bool {
-	return map[string]*bool{
-		"list": &inv.list, "check": &inv.check, "tools": &inv.tools, "help": &inv.help,
-		"dry-run": &inv.dryRun, "verbose": &inv.verbose, "insecure": &inv.insecure,
-	}
-}
-
-func (inv *invocation) apply(cmd *cobra.Command, target *bool, name, value string, hasValue bool) error {
-	if target != nil {
-		enabled := true
-		if hasValue {
-			parsed, err := strconv.ParseBool(value)
-			if err != nil {
-				return usageError(fmt.Sprintf("--%s expects true or false", name))
-			}
-			enabled = parsed
-		}
-		*target = enabled
-		return nil
-	}
-	// Every CLI option must be reserved, so a tool property can never take it.
-	if !mcpclient.ReservedOption(name) {
-		inv.named = append(inv.named, mcpclient.NamedArgument{Name: name, Value: value})
-		return nil
-	}
-	switch name {
-	case "config":
-		if strings.TrimSpace(value) == "" {
-			return usageError("--config requires a non-empty path")
-		}
-		inv.configPath = value
-	case "body":
-		inv.body, inv.bodySet = value, true
-	case "header":
-		inv.headers = append(inv.headers, value)
-	case "timeout":
-		timeout, err := time.ParseDuration(value)
-		if err != nil || timeout <= 0 {
-			return usageError("--timeout expects a positive duration such as 30s or 2m")
-		}
-		inv.timeout = timeout
-	case "jq":
-		if err := cmd.Flags().Set("jq", value); err != nil {
-			return &mcpclient.Error{
-				Code:    "command_error",
-				Message: err.Error(),
-				Hint:    "Fix the --jq expression",
-			}
-		}
-	case "context":
-		if strings.TrimSpace(value) == "" {
-			return usageError("--context requires a non-empty name")
-		}
-		inv.contextName = value
-	default:
-		return unsupported(fmt.Sprintf("--%s is not supported by mcp", name))
-	}
-	return nil
-}
-
-func (inv *invocation) setPositionals(positionals []string) error {
-	if len(positionals) > 0 && mcpclient.ReservedServerName(positionals[0]) {
-		return inv.setActionPositionals(positionals)
-	}
-	if len(positionals) > 2 {
-		return usageError(
-			fmt.Sprintf("unexpected argument %q; expected at most <server> <tool>", positionals[2]),
-		)
-	}
-	if len(positionals) > 0 {
-		inv.server = positionals[0]
-	}
-	if len(positionals) > 1 {
-		inv.tool = positionals[1]
-	}
-	return nil
-}
-
-// actionUsage lists the arguments and options each subcommand accepts.
-var actionUsage = map[string]struct {
-	arguments string
-	options   map[string]bool
-}{
-	"add": {
-		"<name> <url>",
-		map[string]bool{"header": true, "config": true, "context": true, "jq": true, "help": true},
-	},
-	"remove": {"<name>", map[string]bool{"config": true, "context": true, "jq": true, "help": true}},
-}
-
-func (inv *invocation) setActionPositionals(positionals []string) error {
-	inv.action = positionals[0]
-	arguments := positionals[1:]
-	want := 1
-	if inv.action == "add" {
-		want = 2
-	}
-	if len(arguments) > want || (len(arguments) < want && !inv.help) {
-		return usageError(fmt.Sprintf(
-			"usage: bk-cli mcp %s %s", inv.action, actionUsage[inv.action].arguments,
-		))
-	}
-	if len(arguments) > 0 {
-		inv.server = arguments[0]
-	}
-	if len(arguments) > 1 {
-		inv.url = arguments[1]
-	}
-	return nil
-}
-
-// validate rejects ambiguous combinations before anything is read or sent.
-func (inv *invocation) validate() error {
-	if inv.given["context"] && inv.given["config"] {
-		return usageError("--context and --config are mutually exclusive")
-	}
-	if inv.action != "" {
-		for name := range inv.given {
-			if !actionUsage[inv.action].options[name] {
-				return usageError(
-					fmt.Sprintf("--%s cannot be used with 'bk-cli mcp %s'", name, inv.action),
-				)
-			}
-		}
-		return nil
-	}
-	if len(inv.headers) > 0 {
-		return unsupported(
-			"--header is only supported by 'bk-cli mcp add'; calls send only the server's configured headers",
-		)
-	}
-	call := inv.tool != ""
-	modes := 0
-	for _, enabled := range []bool{inv.check, inv.tools, call} {
-		if enabled {
-			modes++
-		}
-	}
-	toolInput := inv.bodySet || len(inv.named) > 0 || inv.dryRun
-	switch {
-	case inv.list && (inv.server != "" || modes > 0 || toolInput):
-		return usageError("--list takes no server, tool or execution options")
-	case modes > 1:
-		return usageError("--check, --tools and a tool call are mutually exclusive")
-	case inv.server == "" && modes > 0:
-		return usageError("a server name is required")
-	case !call && toolInput:
-		return usageError("--body, --dry-run and tool options require a tool name")
-	case inv.dryRun && inv.help:
-		return usageError("--dry-run cannot be combined with --help")
-	case inv.dryRun && len(inv.named) > 0:
-		return usageError("--dry-run accepts only a complete --body; named tool options need the remote schema")
-	case inv.dryRun && !inv.bodySet:
-		return usageError(
-			"--dry-run requires a complete --body object; use --body '{}' for a tool without arguments",
-		)
-	}
-	return nil
-}
+func looksLikeOption(arg string) bool { return len(arg) > 1 && strings.HasPrefix(arg, "-") }
 
 func usageError(message string) *mcpclient.Error {
 	return &mcpclient.Error{Code: mcpclient.CodeInvalidArguments, Message: message}

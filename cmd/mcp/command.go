@@ -16,7 +16,7 @@
  * to the current version of the project delivered to anyone in the future.
  */
 
-// Package mcp implements `bk-cli mcp`: discovery and invocation of tools on
+// Package mcp implements local configuration, discovery and invocation of tools on
 // configured remote MCP servers. Only the selected server supplies authentication.
 package mcp
 
@@ -40,52 +40,17 @@ import (
 	"github.com/TencentBlueKing/bk-cli/internal/requestexec"
 )
 
-// NewMCPCmd builds the mcp command. Construction reads no configuration and
-// contacts no server.
-func NewMCPCmd(getVersion func() string) *cobra.Command {
-	cmd := &cobra.Command{
-		Use:   "mcp [add|remove|<server> [<tool>]] [options]",
-		Short: "Discover and call tools of configured remote MCP servers",
-		// Tool options come from remote schemas, so arguments are parsed by
-		// parseInvocation instead of Cobra.
-		DisableFlagParsing: true,
-		SilenceUsage:       true,
-		SilenceErrors:      true,
-		RunE: func(cmd *cobra.Command, args []string) error {
-			inv, err := parseInvocation(cmd, args)
-			r := &runner{cmd: cmd, inv: inv}
-			if err != nil {
-				return r.localFailure(err)
-			}
-			r.version = getVersion()
-			return r.run()
-		},
-	}
-	output.AddJQFlag(cmd)
-	cmd.SetHelpFunc(func(cmd *cobra.Command, _ []string) {
-		_, _ = io.WriteString(cmd.OutOrStdout(), generalHelp)
-	})
-	return cmd
-}
-
 type runner struct {
 	cmd             *cobra.Command
 	inv             *invocation
 	version         string
 	selectedContext string
+	callAttempted   bool
 }
 
 func (r *runner) run() error {
 	inv := r.inv
-	if inv.action != "" && inv.help {
-		_, err := io.WriteString(r.cmd.OutOrStdout(), actionHelp[inv.action])
-		return err
-	}
-	if inv.action == "" && inv.server == "" && (!inv.list || inv.help) {
-		_, err := io.WriteString(r.cmd.OutOrStdout(), generalHelp)
-		return err
-	}
-	if !inv.given["config"] {
+	if !inv.configSet {
 		name, path, err := mcpclient.ResolveContextConfig(inv.contextName)
 		if err != nil {
 			return r.localFailure(err)
@@ -93,12 +58,12 @@ func (r *runner) run() error {
 		r.selectedContext = name
 		inv.configPath = path
 	}
-	switch {
-	case inv.action == "add":
+	switch r.cmd.Name() {
+	case "add":
 		return r.addServer()
-	case inv.action == "remove":
+	case "remove":
 		return r.removeServer()
-	case inv.list:
+	case "list":
 		return r.listServers()
 	}
 	cfg, err := mcpclient.LoadConfig(inv.configPath)
@@ -110,8 +75,8 @@ func (r *runner) run() error {
 	if err != nil {
 		return r.localFailure(err)
 	}
-	if inv.tool == "" && (inv.help || (!inv.check && !inv.tools)) {
-		return writeServerHelp(r.cmd.OutOrStdout(), server)
+	if r.cmd.Name() == "show" {
+		return r.writeServer(server, cfg.File)
 	}
 	headers, err := server.RequestHeaders()
 	if err != nil {
@@ -135,7 +100,7 @@ func (r *runner) listServers() error {
 		// A new context has no MCP file until the first add. A missing
 		// explicitly selected file still signals a configuration error.
 		var failure *mcpclient.Error
-		if r.inv.given["config"] || !errors.As(err, &failure) || failure.Code != mcpclient.CodeConfigNotFound {
+		if r.inv.configSet || !errors.As(err, &failure) || failure.Code != mcpclient.CodeConfigNotFound {
 			return r.localFailure(err)
 		}
 		cfg = &mcpclient.Config{File: r.inv.configPath}
@@ -148,7 +113,7 @@ func (r *runner) listServers() error {
 	for _, entry := range cfg.Unsupported {
 		unsupported = append(unsupported, map[string]any{"name": entry.Name, "reason": entry.Reason})
 	}
-	return output.WriteCommandEnvelope(r.cmd, output.SuccessData(map[string]any{
+	return r.write(output.SuccessData(map[string]any{
 		"config_file":         cfg.File,
 		"server_count":        len(servers),
 		"servers":             servers,
@@ -161,7 +126,7 @@ func (r *runner) addServer() error {
 	if err != nil {
 		return r.localFailure(err)
 	}
-	if r.inv.given["config"] {
+	if r.inv.configSet {
 		dir := filepath.Dir(r.inv.configPath)
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return r.localFailure(&mcpclient.Error{
@@ -174,7 +139,11 @@ func (r *runner) addServer() error {
 	if err != nil {
 		return r.localFailure(err)
 	}
-	return output.WriteCommandEnvelope(r.cmd, output.SuccessData(map[string]any{
+	return r.writeServer(server, path)
+}
+
+func (r *runner) writeServer(server *mcpclient.Server, path string) error {
+	return r.write(output.SuccessData(map[string]any{
 		"config_file": path,
 		"server":      serverSummary(server),
 	}))
@@ -194,8 +163,7 @@ func (r *runner) removeServer() error {
 	if err != nil {
 		return r.localFailure(err)
 	}
-	return output.WriteCommandEnvelope(
-		r.cmd,
+	return r.write(
 		output.SuccessData(map[string]any{"config_file": path, "server": r.inv.server}),
 	)
 }
@@ -252,7 +220,7 @@ func (r *runner) dryRun(server *mcpclient.Server, arguments map[string]any) erro
 			"business permissions",
 		},
 	}
-	return output.WriteCommandEnvelope(r.cmd, env)
+	return r.write(env)
 }
 
 func (r *runner) remote(server *mcpclient.Server, headers http.Header, body map[string]any) error {
@@ -272,10 +240,10 @@ func (r *runner) remote(server *mcpclient.Server, headers http.Header, body map[
 	})
 	defer session.Close()
 
-	switch {
-	case r.inv.check:
+	switch r.cmd.Name() {
+	case "check":
 		return r.checkServer(ctx, server, session)
-	case r.inv.tools:
+	case "tools":
 		return r.listTools(ctx, server, session)
 	default:
 		return r.callTool(ctx, server, session, body)
@@ -319,7 +287,7 @@ func (r *runner) checkServer(ctx context.Context, server *mcpclient.Server, sess
 	data["authentication"] = map[string]any{"source": source, "discovery_accepted": true}
 	data["tool_count"] = len(tools)
 	data["complete"] = true
-	return output.WriteCommandEnvelope(r.cmd, output.SuccessData(data))
+	return r.write(output.SuccessData(data))
 }
 
 func (r *runner) listTools(ctx context.Context, server *mcpclient.Server, session *mcpclient.Session) error {
@@ -335,7 +303,7 @@ func (r *runner) listTools(ctx context.Context, server *mcpclient.Server, sessio
 	data["tools"] = descriptors
 	data["tool_count"] = len(tools)
 	data["complete"] = true
-	return output.WriteCommandEnvelope(r.cmd, output.SuccessData(data))
+	return r.write(output.SuccessData(data))
 }
 
 func (r *runner) callTool(
@@ -359,8 +327,8 @@ func (r *runner) callTool(
 				server.Name,
 			),
 			Hint: fmt.Sprintf(
-				"Run 'bk-cli mcp %s --tools' with the same --config path. Names are case-sensitive",
-				server.Name,
+				"Run 'bk-cli mcp tools %s' with the same --config path. Names are case-sensitive",
+				shellArgument(server.Name),
 			),
 		})
 	}
@@ -371,6 +339,7 @@ func (r *runner) callTool(
 	if err != nil {
 		return r.localFailure(err)
 	}
+	r.callAttempted = true
 	outcome, err := session.CallTool(ctx, tool.Name, arguments)
 	if outcome.Result != nil {
 		data["result"] = outcome.Result
@@ -381,7 +350,7 @@ func (r *runner) callTool(
 		}
 		return r.remoteFailure(session, data, err)
 	}
-	return output.WriteCommandEnvelope(r.cmd, output.SuccessData(data))
+	return r.write(output.SuccessData(data))
 }
 
 // discover connects and lists the complete catalog for tools, help and calls.
@@ -429,10 +398,35 @@ func (r *runner) remoteFailure(session *mcpclient.Session, data map[string]any, 
 	env := output.Err(failure.Code, failure.Message, hint)
 	env.Data = data
 	env.Headers = session.ResponseHeaders()
-	if err := output.WriteCommandEnvelope(r.cmd, env); err != nil {
+	if err := r.write(env); err != nil {
 		return err
 	}
 	return &output.CLIError{ExitCode: output.ExitCodeSystemError, Code: failure.Code, Message: failure.Message}
+}
+
+// A display failure must never turn a completed operation into a usage error.
+func (r *runner) write(env *output.Envelope) error {
+	err := output.WriteCommandEnvelope(r.cmd, env)
+	var cliErr *output.CLIError
+	if err == nil || errors.As(err, &cliErr) {
+		return err
+	}
+	const code = "mcp_output_error"
+	message := "Cannot write MCP output: " + err.Error()
+	if env.Error != nil {
+		message += " (" + env.Error.Code + ")"
+	}
+	hint := "Check the output destination before retrying."
+	switch {
+	case r.callAttempted && env.OK:
+		hint = "The tool call completed. Verify the result before calling it again."
+	case r.callAttempted:
+		hint = "A tool call was attempted. Verify the result before calling it again."
+	case r.cmd.Name() == "add" || r.cmd.Name() == "remove":
+		hint = "The configuration was updated. Check it with mcp list before retrying."
+	}
+	_ = output.Err(code, message, hint).WriteJSON(r.cmd.ErrOrStderr())
+	return &output.CLIError{ExitCode: output.ExitCodeSystemError, Code: code, Message: message}
 }
 
 // failureHint uses the selection made before the request. The active context
@@ -440,10 +434,10 @@ func (r *runner) remoteFailure(session *mcpclient.Session, data map[string]any, 
 func (r *runner) failureHint(failure *mcpclient.Error) string {
 	name := r.selectedContext
 	if name == "" {
-		if r.inv != nil && r.inv.given["config"] &&
+		if r.inv != nil && r.inv.configSet &&
 			(failure.Code == mcpclient.CodeAuthRequired || failure.Code == mcpclient.CodePermissionDenied) {
 			return fmt.Sprintf(
-				"%s. Run bk-cli mcp --list --config %s to check the selected file.",
+				"%s. Run bk-cli mcp list --config %s to check the selected file.",
 				failure.Hint, shellArgument(r.inv.configPath),
 			)
 		}
@@ -453,7 +447,7 @@ func (r *runner) failureHint(failure *mcpclient.Error) string {
 	if !strings.Contains(failure.Message, r.inv.configPath) {
 		source = fmt.Sprintf("Using context '%s' (%s). ", name, r.inv.configPath)
 	}
-	const checkContext = "Run 'bk-cli context list' and 'bk-cli mcp --list --context NAME' " +
+	const checkContext = "Run 'bk-cli context list' and 'bk-cli mcp list --context NAME' " +
 		"to check the target environment."
 	switch failure.Code {
 	case mcpclient.CodeConfigNotFound:
@@ -463,13 +457,13 @@ func (r *runner) failureHint(failure *mcpclient.Error) string {
 		return source + checkContext + " Server names are case-sensitive."
 	case mcpclient.CodeServerExists:
 		return source + fmt.Sprintf(
-			"Choose another name or confirm the entry with 'bk-cli mcp --list --context %s' "+
+			"Choose another name or confirm the entry with 'bk-cli mcp list --context %s' "+
 				"before using 'bk-cli mcp remove' with the same --context.",
 			name,
 		)
 	case mcpclient.CodeToolNotFound:
-		return source + fmt.Sprintf("Run 'bk-cli mcp %s --tools --context %s' to check tool names. "+
-			"Use --context NAME for another environment.", r.inv.server, name)
+		return source + fmt.Sprintf("Run 'bk-cli mcp tools %s --context %s' to check tool names. "+
+			"Use --context NAME for another environment.", shellArgument(r.inv.server), name)
 	case mcpclient.CodeAuthRequired, mcpclient.CodePermissionDenied, mcpclient.CodeConnectionError:
 		return source + checkContext + " " + failure.Hint
 	default:

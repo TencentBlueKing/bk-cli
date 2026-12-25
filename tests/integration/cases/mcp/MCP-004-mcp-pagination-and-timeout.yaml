@@ -13,20 +13,20 @@ steps:
     expect:
       exit_code: 0
   - name: discovery follows every SSE page
-    command: [mcp, paged, --tools]
+    command: [mcp, tools, paged]
     expect:
       exit_code: 0
       checks:
         - {path: data.tool_count, equals: 5}
         - {path: data.tools.4.name, equals: slow}
   - name: tool on the last page is callable
-    command: [mcp, paged, slow, --text, x]
+    command: [mcp, call, paged, slow, --text, x]
     expect:
       exit_code: 0
       checks:
         - {path: data.result.structuredContent.arguments.text, equals: x}
   - name: a lost result is reported as unknown
-    command: [mcp, paged, slow, --text, x, --timeout, 300ms]
+    command: [mcp, call, paged, slow, --text, x, --timeout, 300ms]
     expect:
       exit_code: 2
       checks:

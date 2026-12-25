@@ -16,7 +16,7 @@
 - **多上下文支持**: 管理多个 BlueKing 部署的凭据
 - **环境自检**: 使用 `bk-cli doctor` 检查 context、凭据、URL 渲染和网关连通性，凭据值脱敏显示
 - **自动化友好的输出**: 带 `ok` 字段的 JSON 信封、机器可读错误、可预测的退出码；API 响应保留 JSON 数字精度
-- **内置结果筛选**: `api`、`mcp` 和 system action 支持 `--jq '<表达式>'`，以完整最终 envelope 为输入，每个结果输出一行 JSON；无需安装外部 jq
+- **内置结果筛选**: `api`、MCP 子命令、`skills search/download/install` 和 system action 支持 `--jq '<表达式>'`，以完整最终 envelope 为输入，每个结果输出一行 JSON；无需安装外部 jq
 - **灵活请求体输入**: `--body` 支持内联 JSON、`@file` 文件读取和 stdin 输入
 - **丰富的系统命令**: 内置多个 BlueKing system 子命令，也保留原始 `api` 调用作为兜底能力
 - **内置 Agent Skills**: 可通过 `bk-cli skills list` 和 `bk-cli skills read <name>` 查看随当前版本打包的 bk-cli 本身及系统命令使用指引，`skills read --raw` 可输出原始 Markdown
@@ -24,7 +24,7 @@
 - **个人 token 登录**: `bk-cli auth login --personal_token='<personal-token>'`，使用个人中心生成的 token 调用支持 Bearer 鉴权的 API
 - **加密凭据存储**: 每个上下文使用 AES-256-GCM 加密
 - **单一二进制文件**: 无运行时依赖
-- **[远程 MCP 工具](skills/bk-cli-mcp/SKILL.md)**: 按 context 选择 `mcp.json`，也可用 `--config` 指定外部文件。仅使用所选服务的 headers 认证，连接 Streamable HTTP MCP 服务，支持服务列表、连接检查、工具发现、按 Schema 生成参数帮助、单次工具调用和离线预览
+- **MCP 工具调用**: 配置并连接 Streamable HTTP MCP 服务，发现工具、查看参数并单次调用。详见 [MCP 使用指引](skills/bk-cli-mcp/SKILL.md)。
 
 ## 快速开始
 
@@ -50,6 +50,29 @@ bk-cli skills install skillhub:p_bk-apigateway-skill-creator --agent codex
 默认及 `--agent codex`、`--agent cursor`、`--agent gemini-cli`、`--agent github-copilot` 均复制到当前项目的 `.agents/skills/<name>/`，加 `--global` 使用 `~/.agents/skills/<name>/`。`--agent claude-code` 使用项目的 `.claude/skills/<name>/`，加 `--global` 使用 `~/.claude/skills/<name>/`。`--dir <父目录>` 自定义目标且不能与 agent/global 选项组合，安装始终复制完整目录。
 
 每次安装一个 Skill；来源有多个候选时用 `--skill` 选择。市场搜索和下载无需申请接口权限，运行 Skill 所需的 `related_gateways` 权限需另行检查。完整参数、覆盖规则和排障见[Skill 使用指引](skills/bk-cli-skills/SKILL.md)，也可用 `bk-cli skills read bk-cli-skills` 查看。
+
+### 搜索和使用 MCP Server
+
+按[共享使用指引](skills/bk-cli-shared/SKILL.md)配置 context 并登录。搜索和查看详情仅需应用认证，无需申请接口权限。
+
+```bash
+bk-cli mcp search
+bk-cli mcp search --keyword cmdb --is_official=true \
+  --jq '.data.data.results[] | {id, name, is_official, protocol_type, url, install}'
+bk-cli mcp get --id 42
+```
+
+`--is_official=true` 只看官方服务，`--is_official=false` 只看非官方服务，省略时两者都可见。将 `42` 替换为搜索结果中的 `id`，即可查看服务详情和工具列表。搜索结果保留网关返回的安装指引。两个命令都不会安装或调用服务。
+
+服务配置完成后，用本地配置名查看和检查服务。
+
+```bash
+bk-cli mcp show demo
+bk-cli mcp check demo
+bk-cli mcp call demo search --help
+```
+
+`show` 离线读取配置文件。连接和调用只使用所选服务配置的 headers。分页、配置和调用示例见 [MCP 使用指引](skills/bk-cli-mcp/SKILL.md)。
 
 开发者：
 

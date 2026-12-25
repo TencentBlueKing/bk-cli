@@ -295,7 +295,7 @@ var _ = Describe("Session", func() {
 			fake.Pages = []string{
 				`[{"name":"a","inputSchema":{"type":"object","properties":{"n":{"type":"integer","maximum":123456789012345678901234567890}}},"_meta":{"v":1.000000000000000000001}}]`,
 				`[]`,
-				`[{"name":"b","inputSchema":{"type":"object"},"annotations":{"readOnlyHint":true}}]`,
+				`[{"name":"b","inputSchema":{"type":["object","null"]},"annotations":{"readOnlyHint":true}}]`,
 			}
 			session := connect(ctx, loadServer(fake.URL, ""))
 			Expect(session.Connect(ctx)).To(Succeed())
@@ -361,16 +361,44 @@ var _ = Describe("Session", func() {
 			expectError(err, mcpclient.CodeConnectionError)
 		})
 
-		DescribeTable("rejects invalid catalogs",
-			func(page string) {
+		DescribeTable(
+			"rejects invalid catalogs",
+			func(page string, modern bool) {
+				if modern {
+					fake.Handle = func(method string, _ json.RawMessage) fakeReply {
+						if method == "server/discover" {
+							return fakeReply{
+								Result: `{"supportedVersions":["2026-07-28"],"capabilities":{"tools":{}}}`,
+							}
+						}
+						return fakeReply{}
+					}
+				}
 				fake.Pages = []string{page}
 				session := connect(ctx, loadServer(fake.URL, ""))
 				Expect(session.Connect(ctx)).To(Succeed())
-				_, err := session.ListTools(ctx)
+				tools, err := session.ListTools(ctx)
 				expectError(err, mcpclient.CodeProtocolError)
+				Expect(tools).To(BeEmpty())
+				Expect(fake.Count("tools/call")).To(BeZero())
 			},
-			Entry("duplicate tool names", `[{"name":"a","inputSchema":{}},{"name":"a","inputSchema":{}}]`),
-			Entry("missing input schema", `[{"name":"a"}]`),
+			Entry(
+				"duplicate tool names",
+				`[{"name":"a","inputSchema":{}},{"name":"a","inputSchema":{}}]`,
+				false,
+			),
+			Entry("missing input schema", `[{"name":"a"}]`, false),
+			Entry("non-object input schema", `[{"name":"a","inputSchema":{"type":"string"}}]`, false),
+			Entry(
+				"non-object input type union",
+				`[{"name":"a","inputSchema":{"type":["string","null"]}}]`,
+				false,
+			),
+			Entry(
+				"SDK rejected header annotation",
+				`[{"name":"a","inputSchema":{"type":"object","properties":{"tag":{"type":"string","x-mcp-header":"not valid"}}}}]`,
+				true,
+			),
 		)
 
 		It("bounds a single oversized response", func() {
@@ -478,6 +506,28 @@ var _ = Describe("Session", func() {
 			Expect(fake.Count("tools/call")).To(Equal(1))
 		})
 
+		DescribeTable("keeps the first matching SSE response",
+			func(singleWrite bool) {
+				first := `{"jsonrpc":"2.0","id":{{id}},"result":{"content":[],"isError":true}}`
+				const success = `{"content":[{"type":"text","text":"late duplicate"}]}`
+				reply := fakeReply{Before: []string{first}, Result: success}
+				if singleWrite {
+					reply = fakeReply{
+						RawSSE: "data: " + first + "\n\ndata: " +
+							`{"jsonrpc":"2.0","id":{{id}},"result":` + success + "}\n\n",
+					}
+				}
+				fake.SSE = true
+				outcome, err := callWith(reply, 3*time.Second)
+				expectError(err, mcpclient.CodeToolError)
+				Expect(outcome.Result).To(HaveKeyWithValue("isError", true))
+				Expect(outcome.ExecutionUnknown).To(BeFalse())
+				Expect(fake.Count("tools/call")).To(Equal(1))
+			},
+			Entry("single write", true),
+			Entry("separate writes with flushes", false),
+		)
+
 		It("preserves a header mismatch without an implicit catalog refresh", func() {
 			fake.Handle = func(method string, _ json.RawMessage) fakeReply {
 				switch method {
@@ -566,6 +616,21 @@ var _ = Describe("Session", func() {
 			Expect(outcome.ExecutionUnknown).To(BeFalse())
 		})
 
+		It("preserves valid text, media and resource content", func() {
+			const result = `{"content":[
+				{"type":"text","text":""},
+				{"type":"image","mimeType":"image/png","data":"eA=="},
+				{"type":"audio","mimeType":"audio/wav","data":"eA=="},
+				{"type":"resource_link","uri":"test://link","name":"link"},
+				{"type":"resource","resource":{"uri":"test://embedded","text":""}},
+				{"type":"resource","resource":{"uri":"test://binary","blob":"eA=="}}
+			]}`
+			outcome, err := callWith(fakeReply{Result: result}, 0)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(marshal(outcome.Result)).To(MatchJSON(result))
+			Expect(outcome.ExecutionUnknown).To(BeFalse())
+		})
+
 		It("reports a JSON-RPC error as a known protocol failure", func() {
 			outcome, err := callWith(fakeReply{Error: `{"code":-32602,"message":"Unknown tool"}`}, 0)
 			expectError(err, mcpclient.CodeProtocolError)
@@ -600,9 +665,16 @@ var _ = Describe("Session", func() {
 			},
 			Entry(
 				"input_required",
-				`{"resultType":"input_required","inputRequests":{"a":{"method":"elicitation/create"}}}`,
+				`{"resultType":"input_required","inputRequests":{"a":{"method":"elicitation/create","params":{"message":"Confirm","requestedSchema":{"type":"object"}}}}}`,
 			),
-			Entry("requestState without resultType", `{"content":[],"requestState":"pending"}`),
+			Entry(
+				"input_required with state only",
+				`{"resultType":"input_required","content":null,"requestState":"pending"}`,
+			),
+			Entry(
+				"input_required asks the client to wait",
+				`{"resultType":"input_required","inputRequests":{}}`,
+			),
 			Entry("task", `{"content":[],"task":{"taskId":"t-1"}}`),
 			Entry("taskId without task", `{"content":[],"taskId":"t-1"}`),
 		)

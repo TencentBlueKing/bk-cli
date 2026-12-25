@@ -11,7 +11,7 @@ steps:
     expect:
       exit_code: 0
   - name: list configured servers without connecting
-    command: [mcp, --list]
+    command: [mcp, list]
     expect:
       exit_code: 0
       checks:
@@ -22,17 +22,20 @@ steps:
         - {path: data.servers.1.headers.X-API-Key, equals: "***"}
         - {path: data.unsupported_servers.0.name, equals: local}
   - name: selecting an unsupported server explains why
-    command: [mcp, local, --check]
+    command: [mcp, check, local]
     expect:
       exit_code: 1
       checks:
         - {path: error.code, equals: invalid_mcp_config}
-  - name: server help is local
-    command: [mcp, offline]
+  - name: show masked server details offline
+    command: [mcp, show, offline]
     expect:
       exit_code: 0
+      checks:
+        - {path: data.server.name, equals: offline}
+        - {path: data.server.headers.X-API-Key, equals: "***"}
   - name: check connection, protocol and discovery
-    command: [mcp, fixture, --check]
+    command: [mcp, check, fixture]
     expect:
       exit_code: 0
       checks:
@@ -44,18 +47,18 @@ steps:
         - {path: data.tool_count, equals: 5}
         - {path: data.complete, equals: true}
   - name: list tools with schemas
-    command: [mcp, fixture, --tools]
+    command: [mcp, tools, fixture]
     expect:
       exit_code: 0
       checks:
         - {path: data.tools, kind: list, length_at_least: 5}
         - {path: data.tools.0.inputSchema.required.0, equals: text}
   - name: tool help reads the schema only
-    command: [mcp, fixture, echo, --help]
+    command: [mcp, call, fixture, echo, --help]
     expect:
       exit_code: 0
   - name: call with named options
-    command: [mcp, fixture, echo, --text, 网关错误, --count, "20", --loud=false]
+    command: [mcp, call, fixture, echo, --text, 网关错误, --count, "20", --loud=false]
     expect:
       exit_code: 0
       checks:
@@ -65,7 +68,7 @@ steps:
         - {path: data.result.structuredContent.arguments.count, equals: 20}
         - {path: data.result.structuredContent.arguments.loud, equals: false}
   - name: call with a complete body
-    command: [mcp, fixture, echo, --body, '{"text":"from-body","count":1}']
+    command: [mcp, call, fixture, echo, --body, '{"text":"from-body","count":1}']
     expect:
       exit_code: 0
       checks:

@@ -104,6 +104,12 @@ var _ = Describe("Arguments", func() {
 				`"ratio":1.10000000000000000000001e-3}`))
 		})
 
+		It("preserves Unicode strings in named arguments", func() {
+			encoded, err := build([]mcpclient.NamedArgument{arg("keyword", "蓝鲸 🐋")}, nil)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(encoded).To(Equal(`{"keyword":"蓝鲸 🐋"}`))
+		})
+
 		It("keeps empty strings and zero values distinct from missing ones", func() {
 			encoded, err := build([]mcpclient.NamedArgument{arg("keyword", ""), arg("limit", "0")}, nil)
 			Expect(err).NotTo(HaveOccurred())
@@ -162,6 +168,11 @@ var _ = Describe("Arguments", func() {
 				"missing required",
 				[]mcpclient.NamedArgument{arg("limit", "1")},
 				"missing required arguments: keyword",
+			),
+			Entry(
+				"invalid UTF-8 string",
+				[]mcpclient.NamedArgument{arg("keyword", "search\xff")},
+				"--keyword: expected valid UTF-8",
 			),
 			Entry(
 				"unknown option",

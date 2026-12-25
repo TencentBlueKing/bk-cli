@@ -20,6 +20,7 @@ package mcpclient
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"math/big"
@@ -28,6 +29,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // Numeric validation bounds prevent unbounded big.Rat allocations from huge
@@ -40,9 +42,9 @@ const (
 // reservedOptions are CLI option names that tool properties can never use.
 // Single letters cover the -h/-v short options.
 var reservedOptions = map[string]bool{
-	"body": true, "check": true, "config": true, "context": true, "dry-run": true,
+	"body": true, "config": true, "context": true, "dry-run": true,
 	"format": true, "h": true, "header": true, "help": true, "insecure": true, "jq": true,
-	"list": true, "timeout": true, "tools": true, "v": true, "verbose": true,
+	"timeout": true, "v": true, "verbose": true,
 }
 
 // ReservedOption reports whether name belongs to the CLI rather than a tool.
@@ -173,6 +175,9 @@ func BuildArguments(schema map[string]any, named []NamedArgument, body map[strin
 func parseOptionValue(kind, raw string) (any, error) {
 	switch kind {
 	case "string":
+		if !utf8.ValidString(raw) {
+			return nil, errors.New("expected valid UTF-8")
+		}
 		return raw, nil
 	case "boolean":
 		switch raw {

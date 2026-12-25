@@ -30,7 +30,8 @@ import (
 )
 
 var _ = Describe("Tool response validation", func() {
-	DescribeTable("reports an unknown execution state for an invalid response",
+	DescribeTable(
+		"reports an unknown execution state for an invalid response",
 		func(reply fakeReply) {
 			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 			defer cancel()
@@ -51,6 +52,34 @@ var _ = Describe("Tool response validation", func() {
 		},
 		Entry("legacy structured null", fakeReply{Result: `{"structuredContent":null}`}),
 		Entry("legacy structured array", fakeReply{Result: `{"content":[],"structuredContent":[]}`}),
+		Entry("null content block", fakeReply{Result: `{"content":[null]}`}),
+		Entry("text block without text", fakeReply{Result: `{"content":[{"type":"text"}]}`}),
+		Entry(
+			"image block without data",
+			fakeReply{Result: `{"content":[{"type":"image","mimeType":"image/png"}]}`},
+		),
+		Entry("malformed audio data", fakeReply{
+			Result: `{"content":[{"type":"audio","mimeType":"audio/wav","data":"not base64"}]}`,
+		}),
+		Entry(
+			"resource link without name",
+			fakeReply{Result: `{"content":[{"type":"resource_link","uri":"test://one"}]}`},
+		),
+		Entry(
+			"resource without text or blob",
+			fakeReply{Result: `{"content":[{"type":"resource","resource":{"uri":"test://one"}}]}`},
+		),
+		Entry("null result type", fakeReply{Result: `{"resultType":null}`}),
+		Entry("unrecognized result type", fakeReply{Result: `{"resultType":"pending","content":[]}`}),
+		Entry("empty task", fakeReply{Result: `{"task":{}}`}),
+		Entry("empty task ID", fakeReply{Result: `{"taskId":"  ","content":[]}`}),
+		Entry(
+			"request state without result type",
+			fakeReply{Result: `{"requestState":"pending","content":[]}`},
+		),
+		Entry("malformed input request", fakeReply{
+			Result: `{"resultType":"input_required","inputRequests":{"request":null}}`,
+		}),
 		Entry("incomplete error", fakeReply{Error: `{}`}),
 		Entry("string error code", fakeReply{Error: `{"code":"unknown","message":"invalid"}`}),
 		Entry("fractional error code", fakeReply{Error: `{"code":-1.5,"message":"invalid"}`}),

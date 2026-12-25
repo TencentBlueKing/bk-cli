@@ -181,10 +181,10 @@ func configWriteTarget(path string, create bool) (string, error) {
 // writeDocument replaces the resolved file atomically with owner-only permissions.
 // The caller must hold its configuration lock.
 func writeDocument(path string, document map[string]any) error {
+	// Keep the encoding compact so nesting cannot amplify its size through indentation.
 	var buffer bytes.Buffer
 	encoder := json.NewEncoder(&buffer)
 	encoder.SetEscapeHTML(false)
-	encoder.SetIndent("", "  ")
 	if err := encoder.Encode(document); err != nil {
 		return configError("cannot encode the MCP configuration")
 	}

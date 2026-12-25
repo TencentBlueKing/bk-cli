@@ -49,6 +49,20 @@ var _ = Describe("mcp root wiring", func() {
 				return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: "ok"}}}, nil
 			},
 		)
+		sdk.AddTool(
+			&mcp.Tool{
+				Name: "search",
+				InputSchema: json.RawMessage(
+					`{"type":"object","properties":{"limit":{"type":"integer"},"stage":{"type":"string"},"tenant":{"type":"string"}}}`,
+				),
+			},
+			func(_ context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+				return &mcp.CallToolResult{
+					Content:           []mcp.Content{},
+					StructuredContent: req.Params.Arguments,
+				}, nil
+			},
+		)
 		handler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return sdk }, nil)
 		requests.Store(0)
 		fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -58,7 +72,10 @@ var _ = Describe("mcp root wiring", func() {
 		DeferCleanup(fake.Close)
 		dir := GinkgoT().TempDir()
 		GinkgoT().Setenv("BK_CLI_CONFIG_DIR", dir)
-		config := fmt.Sprintf(`{"mcpServers":{"demo":{"type":"http","url":%q}}}`, fake.URL)
+		config := fmt.Sprintf(
+			`{"mcpServers":{"demo":{"type":"http","url":%[1]q},"search":{"type":"http","url":%[1]q}}}`,
+			fake.URL,
+		)
 		prod := filepath.Join(dir, "contexts", "prod")
 		Expect(os.MkdirAll(prod, 0o700)).To(Succeed())
 		path = filepath.Join(prod, "mcp.json")
@@ -80,7 +97,41 @@ var _ = Describe("mcp root wiring", func() {
 	It("registers mcp as a root command", func() {
 		stdout, _, err := execute("--help")
 		Expect(err).NotTo(HaveOccurred())
-		Expect(stdout).To(MatchRegexp(`mcp\s+\[root\] Discover and call tools`))
+		Expect(stdout).To(MatchRegexp(`mcp\s+\[root\] Search the API Gateway catalog`))
+	})
+
+	It("keeps the search server and tool distinct from catalog pagination", func() {
+		stdout, stderr, err := execute(
+			"--context",
+			"prod",
+			"mcp",
+			"call",
+			"search",
+			"search",
+			"--limit",
+			"10",
+			"--stage",
+			"dev",
+			"--tenant",
+			"test",
+			"--jq",
+			".data.result.structuredContent",
+		)
+		Expect(err).NotTo(HaveOccurred(), stderr)
+		Expect(stdout).To(MatchJSON(`{"limit":10,"stage":"dev","tenant":"test"}`))
+	})
+
+	It("shows remote IDs and local names in the same help without I/O", func() {
+		for _, args := range [][]string{{"mcp"}, {"mcp", "-h"}} {
+			stdout, _, err := execute(args...)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(stdout).To(ContainSubstring("mcp get --id 42"))
+			Expect(stdout).To(ContainSubstring("mcp show demo"))
+		}
+		stdout, _, err := execute("mcp", "call", "--help")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(stdout).To(ContainSubstring("mcp call demo search --help"))
+		Expect(requests.Load()).To(BeZero())
 	})
 
 	It("bypasses a broken active context with --config", func() {
@@ -88,19 +139,34 @@ var _ = Describe("mcp root wiring", func() {
 		_, _, err := execute("api", "demo", "GET", "/x", "--dry-run")
 		Expect(err).To(HaveOccurred())
 
-		stdout, stderr, err := execute("mcp", "demo", "--check", "--config", path)
+		stdout, stderr, err := execute("mcp", "check", "demo", "--config", path)
 		Expect(err).NotTo(HaveOccurred(), stderr)
 		Expect(stdout).To(ContainSubstring(`"tools": "passed"`))
 	})
 
 	It("accepts global flags placed before mcp", func() {
-		_, stderr, err := execute("-v", "--context", "prod", "mcp", "demo", "--check")
+		_, stderr, err := execute("-v", "--context", "prod", "mcp", "check", "demo")
 		Expect(err).NotTo(HaveOccurred())
 		Expect(stderr).To(ContainSubstring("mcp: server=demo"))
 	})
 
+	It("rejects repeated selectors before changing either configuration", func() {
+		before, err := os.ReadFile(path)
+		Expect(err).NotTo(HaveOccurred())
+		for _, args := range [][]string{
+			{"--context", "missing", "mcp", "remove", "demo", "--context=prod"},
+			{"mcp", "remove", "demo", "--config=missing", "--config", path},
+		} {
+			stdout, stderr, err := execute(args...)
+			Expect(err).To(HaveOccurred())
+			Expect(stdout).To(BeEmpty())
+			Expect(stderr).To(ContainSubstring("invalid_mcp_arguments"))
+			Expect(os.ReadFile(path)).To(Equal(before))
+		}
+	})
+
 	It("rejects a root --context combined with --config", func() {
-		_, stderr, err := execute("--context", "prod", "mcp", "demo", "--check", "--config", path)
+		_, stderr, err := execute("--context", "prod", "mcp", "check", "demo", "--config", path)
 		var cliErr *output.CLIError
 		Expect(errors.As(err, &cliErr)).To(BeTrue())
 		Expect(cliErr.ExitCode).To(Equal(1))

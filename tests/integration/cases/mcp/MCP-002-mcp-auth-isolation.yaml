@@ -27,7 +27,7 @@ steps:
       checks:
         - {path: data.config_file, contains: /contexts/test/mcp.json}
   - name: explicit context selects its server headers
-    command: [mcp, fixture, --check, --context, test]
+    command: [mcp, check, fixture, --context, test]
     expect:
       exit_code: 2
       checks:
@@ -36,15 +36,15 @@ steps:
         - {path: error.hint, contains: "--context NAME"}
         - {path: data.checks.connection, equals: failed}
   - name: a rejected standalone configuration identifies the selected file
-    command: [mcp, fixture, --tools, --config, "${BK_CLI_CONFIG_DIR}/contexts/test/mcp.json"]
+    command: [mcp, tools, fixture, --config, "${BK_CLI_CONFIG_DIR}/contexts/test/mcp.json"]
     expect:
       exit_code: 2
       checks:
         - {path: error.code, equals: mcp_auth_required}
         - {path: data.config_file, contains: /contexts/test/mcp.json}
-        - {path: error.hint, contains: "mcp --list --config"}
+        - {path: error.hint, contains: "mcp list --config"}
   - name: the default context is still active and sends only its server headers
-    command: [mcp, fixture, echo, --text, isolated]
+    command: [mcp, call, fixture, echo, --text, isolated]
     expect:
       exit_code: 0
       checks:
@@ -54,7 +54,7 @@ steps:
     expect:
       exit_code: 0
   - name: the MCP server is still usable after logout
-    command: [mcp, fixture, --check]
+    command: [mcp, check, fixture]
     expect:
       exit_code: 0
   - name: switch to the test context
@@ -62,7 +62,7 @@ steps:
     expect:
       exit_code: 0
   - name: an implicit call now uses the test configuration
-    command: [mcp, fixture, --check]
+    command: [mcp, check, fixture]
     expect:
       exit_code: 2
       checks:
@@ -79,13 +79,13 @@ steps:
     expect:
       exit_code: 0
   - name: the deleted context cannot be selected
-    command: [mcp, --list, --context, test]
+    command: [mcp, list, --context, test]
     expect:
       exit_code: 1
       checks:
         - {path: error.code, equals: context_not_found}
   - name: deleting the context removed its MCP configuration
-    command: [mcp, --list, --config, "${BK_CLI_CONFIG_DIR}/contexts/test/mcp.json"]
+    command: [mcp, list, --config, "${BK_CLI_CONFIG_DIR}/contexts/test/mcp.json"]
     expect:
       exit_code: 1
       checks:

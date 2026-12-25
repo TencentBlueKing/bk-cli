@@ -271,7 +271,11 @@ func (w *wire) observe(data []byte) {
 		}
 		return
 	}
-	if method, ok := w.pending[messageID(message["id"])]; ok {
+	id := messageID(message["id"])
+	if method, ok := w.pending[id]; ok {
+		// The SDK uses the first matching response, even if a read contains
+		// several events for the same request.
+		delete(w.pending, id)
 		w.op.responses[method] = &rawResponse{message: message, size: len(data)}
 	}
 }

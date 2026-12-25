@@ -48,7 +48,8 @@ type fakeReply struct {
 	// Result is a raw JSON result object, Error a raw JSON-RPC error object.
 	Result string
 	Error  string
-	// Before are raw JSON-RPC messages streamed before the response (SSE only).
+	// Before are raw JSON-RPC messages streamed before the response (SSE only),
+	// with "{{id}}" replaced by the JSON-RPC request ID.
 	Before []string
 	// Hang blocks until the client gives up, simulating a lost response.
 	Hang bool
@@ -237,7 +238,11 @@ func (s *fakeServer) write(w http.ResponseWriter, r *http.Request, id json.RawMe
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.WriteHeader(http.StatusOK)
 	for _, message := range append(append([]string(nil), reply.Before...), response) {
-		_, _ = fmt.Fprintf(w, "event: message\r\ndata: %s\r\n\r\n", message)
+		_, _ = fmt.Fprintf(
+			w,
+			"event: message\r\ndata: %s\r\n\r\n",
+			strings.ReplaceAll(message, "{{id}}", string(id)),
+		)
 		flush(w)
 	}
 }

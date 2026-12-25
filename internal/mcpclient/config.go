@@ -40,7 +40,7 @@ import (
 // configFileName is local to one bk-cli context.
 const configFileName = "mcp.json"
 
-const listHint = "Run 'bk-cli mcp --list' with the same --config path"
+const listHint = "Run 'bk-cli mcp list' with the same --config path"
 
 // TransportHTTP is the only supported transport: MCP Streamable HTTP. Entries
 // may also spell it "streamable-http", as some other clients do.
@@ -305,9 +305,6 @@ func validateServerName(name string) error {
 	if strings.HasPrefix(name, "-") {
 		return fmt.Errorf("server name %q must not start with '-'", name)
 	}
-	if ReservedServerName(name) {
-		return fmt.Errorf("server name %q is reserved for the 'bk-cli mcp %s' command", name, name)
-	}
 	for _, r := range name {
 		if unicode.IsSpace(r) || unicode.IsControl(r) {
 			return fmt.Errorf("server name %q must not contain whitespace or control characters", name)
@@ -315,9 +312,6 @@ func validateServerName(name string) error {
 	}
 	return nil
 }
-
-// ReservedServerName reports whether name is an mcp subcommand.
-func ReservedServerName(name string) bool { return name == "add" || name == "remove" }
 
 func validateEndpoint(endpoint string) error {
 	for _, r := range endpoint {

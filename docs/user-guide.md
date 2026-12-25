@@ -10,7 +10,7 @@
 
 1. 直接调用任意网关接口：`bk-cli api ...`
 2. 使用已经封装好的高层命令：`bk-cli apigateway ...`、`bk-cli cmdb ...`、`bk-cli job ...`
-3. 发现并调用远程 MCP 工具：`bk-cli mcp <server> ...`，按 context 选择配置文件，认证独立于 `auth login`
+3. 发现并调用远程 MCP 工具。用 `bk-cli mcp search` 浏览公开目录，配置好服务后用 `bk-cli mcp call <name> <tool>` 调用工具。
 
 如果你是第一次接触，建议先记住这几个点：
 
@@ -483,9 +483,11 @@ bk-cli paas create_cloud_native_app -h --body-schema
 
 ### 调用远程 MCP 工具
 
-每个 context 都有自己的 `~/.bk-cli/contexts/<name>/mcp.json`。`BK_CLI_CONFIG_DIR` 可以替换路径中的 `~/.bk-cli`。切换 context 会切换服务地址和对应的 headers。MCP 只使用所选服务的 headers 认证，`auth login` 和 `auth logout` 都不会修改它们。
+已有服务地址时，可以直接配置。需要发现公开服务时，先用 `bk-cli mcp search` 搜索，再把结果中的 ID 传给 `bk-cli mcp get --id <id>` 查看接入指引。这两条命令使用所选 context 的应用认证。按接入指引配置后，使用本地配置名查看和调用服务。
 
-先在当前 context 添加一个服务。首次添加会创建文件，添加前执行 `mcp --list` 会得到空列表。
+每个 context 都有自己的 `~/.bk-cli/contexts/<name>/mcp.json`。`BK_CLI_CONFIG_DIR` 可以替换路径中的 `~/.bk-cli`。切换 context 会切换服务地址和对应的 headers。连接和调用只使用所选服务的 headers 认证，`auth login` 和 `auth logout` 都不会修改它们。
+
+先在当前 context 添加一个服务。首次添加会创建文件，添加前执行 `mcp list` 会得到空列表。
 
 ```bash
 bk-cli mcp add demo https://mcp.example.com/demo/mcp/ --header 'Authorization: Bearer your-personal-token'
@@ -494,11 +496,11 @@ bk-cli mcp add demo https://mcp.example.com/demo/mcp/ --header 'Authorization: B
 如果已有 `test` 环境，可以临时指定它。下面的第二条命令仍会列出当前环境的服务。要切换后续命令的默认环境，可以执行 `bk-cli context use test`。
 
 ```bash
-bk-cli mcp --list --context test
-bk-cli mcp --list
+bk-cli mcp list --context test
+bk-cli mcp list
 ```
 
-删除 context 会一并删除其目录内的 `mcp.json`。没有选定环境时，先用 `context init` 初始化或用 `context use` 选择已有环境。也可以直接运行 `bk-cli mcp --list --config ./mcp.json` 使用外部文件，无需初始化 context。`--config` 和 `--context` 互斥。CLI 不自动读取或迁移旧的全局文件。
+删除 context 会一并删除其目录内的 `mcp.json`。没有选定环境时，先用 `context init` 初始化或用 `context use` 选择已有环境。也可以直接运行 `bk-cli mcp list --config ./mcp.json` 使用外部文件，无需初始化 context。`--config` 和 `--context` 互斥。CLI 不自动读取或迁移旧的全局文件。
 
 也可以直接编辑选中的文件。下面是一个示例。
 
@@ -517,11 +519,12 @@ bk-cli mcp --list
 header 值按原样发送，不展开环境变量。也可以用 `--config` 指向 Claude Code、Cursor 的 `mcp.json`，其中用不了的 server（如 stdio）会被跳过。使用蓝鲸认证时配置 `X-Bkapi-Authorization`，不要和 `Authorization` 同时配置。
 
 ```bash
-bk-cli mcp --list                    # 查看已配置的 server
-bk-cli mcp demo --check              # 检查连接和工具发现
-bk-cli mcp demo search --help        # 查看工具参数
-bk-cli mcp demo search --keyword '网关错误' --limit 20
-bk-cli mcp demo search --body @arguments.json
+bk-cli mcp list                              # 查看已配置的 server
+bk-cli mcp show demo                         # 查看单个服务的地址和脱敏 headers
+bk-cli mcp check demo                        # 检查连接和工具发现
+bk-cli mcp call demo search --help           # 查看工具参数
+bk-cli mcp call demo search --keyword '网关错误' --limit 20
+bk-cli mcp call demo search --body @arguments.json
 ```
 
 #### 找不到服务或怀疑选错了环境
@@ -529,15 +532,15 @@ bk-cli mcp demo search --body @arguments.json
 例如 `demo` 配在 `test`，当前环境却是 `prod`。如果 `prod` 中没有该服务，错误提示会标明本次使用的环境，报错中也会给出配置文件路径。如果两个环境有同名服务，命令可能成功访问另一个环境。写操作前先核对地址。
 
 ```bash
-bk-cli context list                    # data.active 是当前环境
-bk-cli mcp --list --context test       # 检查 data.config_file 和服务器列表
-bk-cli mcp demo --context test         # 在本地查看 URL 和脱敏的 headers
-bk-cli mcp demo --check --context test # 确认环境后再联网检查
+bk-cli context list                          # data.active 是当前环境
+bk-cli mcp list --context test               # 检查 data.config_file 和服务器列表
+bk-cli mcp show demo --context test          # 在本地查看 URL 和脱敏的 headers
+bk-cli mcp check demo --context test         # 确认环境后再联网检查
 ```
 
 临时选定环境时，每条命令都需带上 `--context test`。若返回 401 或 403，先核对所选服务的认证 headers 和权限。重新执行 `auth login` 不会更新 MCP 票据。
 
-如果失败结果里有 `"execution_state": "unknown"`，说明调用可能已经在服务端执行，请先确认业务状态，**不要直接重跑写操作**。参数规则、错误码和排障见 `bk-cli skills read bk-cli-mcp`。
+如果失败结果里有 `"execution_state": "unknown"`，说明调用可能已经在服务端执行，请先确认业务状态，**不要直接重跑写操作**。调用发出后若 stdout 写入失败，`mcp_output_error` 也会提示先核实业务结果。参数规则、错误码和排障见 `bk-cli skills read bk-cli-mcp`。
 
 ## 6. 这些参数很常用
 
@@ -609,7 +612,7 @@ bk-cli api bk-apigateway GET /api/v2/open/gateways/ | jq .
 
 ### 内置 jq 筛选
 
-raw API、MCP 和所有 system action 可以直接用 `--jq` 查询完整最终 envelope：
+raw API、MCP 子命令、`skills search/download/install` 和系统 action 可以直接用 `--jq` 查询完整最终 envelope：
 
 ```bash
 # 提取网关名称，每个名称是一行带引号的 JSON 字符串

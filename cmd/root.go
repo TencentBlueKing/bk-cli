@@ -31,7 +31,6 @@ import (
 	apicmd "github.com/TencentBlueKing/bk-cli/cmd/api"
 	authcmd "github.com/TencentBlueKing/bk-cli/cmd/auth"
 	ctxcmd "github.com/TencentBlueKing/bk-cli/cmd/context"
-	mcpcmd "github.com/TencentBlueKing/bk-cli/cmd/mcp"
 	syscmd "github.com/TencentBlueKing/bk-cli/cmd/system"
 	updatecmd "github.com/TencentBlueKing/bk-cli/cmd/update"
 	internalapi "github.com/TencentBlueKing/bk-cli/internal/api"
@@ -166,10 +165,11 @@ Examples:
 	cmd.AddCommand(markRootCommand(authcmd.NewAuthCmd()))
 	cmd.AddCommand(markRootCommand(apicmd.NewAPICmd(GetContext, IsDryRun, IsVerbose, IsInsecure)))
 	cmd.AddCommand(markRootCommand(ctxcmd.NewContextCmd()))
-	cmd.AddCommand(markRootCommand(mcpcmd.NewMCPCmd(GetVersion)))
-	cmd.AddCommand(markRootCommand(newSkillsCmd(systemcmd.BuildDeps{
+	marketDeps := systemcmd.BuildDeps{
 		GetContext: GetContext, IsDryRun: IsDryRun, IsVerbose: IsVerbose, IsInsecure: IsInsecure,
-	})))
+	}
+	cmd.AddCommand(markRootCommand(newMCPCmd(marketDeps)))
+	cmd.AddCommand(markRootCommand(newSkillsCmd(marketDeps)))
 	cmd.AddCommand(markRootCommand(updatecmd.NewUpdateCmd(GetVersion, IsDryRun)))
 
 	// Register YAML-driven system subcommands

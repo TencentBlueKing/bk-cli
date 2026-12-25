@@ -129,10 +129,13 @@ Rules that should stay true:
 | `cmd/root.go` | Root command, global flags, shared wiring |
 | `cmd/auth` | `auth login/status/check/logout` |
 | `cmd/api` | Raw API command |
-| `cmd/mcp` | Root `mcp` command: hand-parsed arguments, `add/remove` config writes, local help, discovery, single tool call and offline preview |
+| `cmd/mcp` | Local MCP configuration commands, discovery, single tool call and offline preview |
 | `cmd/context` | Context lifecycle commands |
 | `cmd/doctor.go` | Root-level environment diagnostics command |
 | `cmd/update` | Self-update command |
+| `cmd/mcp.go` | Root `mcp` command and subcommand registration |
+| `cmd/mcp_market.go` | Remote `mcp search/get` for public MCP servers |
+| `cmd/market.go` | Shared API Gateway marketplace requests and search flags for MCP and Skills |
 | `cmd/skills*.go` | Root `skills list/read/search/download/install`; embedded guidance, marketplace requests, and installation orchestration |
 | `cmd/system` | Public system commands plus YAML/Go action registration |
 | `cmd/system/testutil` | Shared helpers for system command tests |
@@ -147,7 +150,7 @@ Rules that should stay true:
 - `context`
 - `doctor`
 - `help`
-- `mcp`
+- `mcp` (`search/get` for the public catalog, `list/show/add/remove` for local configuration, `check/tools/call` for configured services)
 - `skills` (`list/read` embedded guidance; `search/download` marketplace; `install` SkillHub/GitHub/local sources)
 - `update`
 - `version`
@@ -188,7 +191,7 @@ The flow is:
 
 A system with no subcommands is skipped instead of being added as an empty parent.
 
-`skills` is registered directly under the root, not in `systemCatalog()` and not through `actions.yaml`. Its marketplace requests reuse the shared runtime and request executor. Source acquisition and package installation live in `internal/skillsource` and `internal/skillpkg`; their contracts are described in `docs/design.md`.
+`mcp` and `skills` are registered directly under the root, outside `systemCatalog()` and `actions.yaml`. Their marketplace requests reuse the shared runtime and request executor. Source acquisition and package installation live in `internal/skillsource` and `internal/skillpkg`; their contracts are described in `docs/design.md`.
 
 ### Embedded YAML loading
 
@@ -331,13 +334,13 @@ When a Go-implemented action supports both named flags and raw `--body`, treat `
 
 ## Final result projection
 
-`api`, `mcp`, public system actions, and `skills search/download/install` register `output.AddJQFlag(cmd)` locally. Go actions inherit it through `AddCommonRequestFlags` / `AddCommonRequestFlagsWithoutBody`; YAML actions register it in their builder. `skills list/read` keep their existing output and do not support `--jq`. `jq` is reserved for generated flags.
+`api`, public system actions, MCP subcommands, and `skills search/download/install` register `output.AddJQFlag(cmd)` locally. Go actions inherit it through `AddCommonRequestFlags` / `AddCommonRequestFlagsWithoutBody`; YAML actions register it in their builder. `skills list/read` keep their existing output and do not support `--jq`. `jq` is reserved for generated flags.
 
 Write final request results through `output.WriteCommandEnvelope(cmd, env)` (or `WriteCommandEnvelopeWithMetadata` for command-local provenance), after any result checks, redaction, response mutation, or pagination aggregation. Keep intermediate requests in the shared request layer without projecting them. The output helper compiles during flag parsing, buffers JSON Lines with finite execution/output budgets, bypasses failed envelopes, and preserves completed request results on projection failures. Keep unsupported commands explicit instead of adding a root flag that can be silently ignored. Detailed semantics are defined in `docs/design.md`.
 
 ## MCP command boundary
 
-`cmd/mcp` is a root command, not a public system. Use `--context` or the active context only to select `contexts/<name>/mcp.json`. Never select the first available context, write `current` or fall back to a global file. An explicit `--config` bypasses context selection and conflicts with `--context`. Only the selected server's literal headers supply authentication. Never load context credentials, tenant or stage. Keep protocol negotiation and sessions in the official SDK; `internal/mcpclient` only adds the HTTP-layer guarantees the SDK cannot provide (configured headers, at most one `tools/call`, read-time size limits, lossless raw responses and failure classification). Never replay `tools/call`. See `docs/design.md` section 5.11 for the full contract, `skills/bk-cli-mcp/SKILL.md` for usage and `tests/integration/cases/mcp/` for integration cases.
+`mcp search/get` use the selected context's application credentials through the shared gateway request layer. The `cmd/mcp` package registers fixed local-service subcommands under the same root `mcp` command. Only `call` parses dynamic tool options. For local-service commands, use `--context` or the active context to select `contexts/<name>/mcp.json`. Never select the first available context, write `current` or fall back to a global file. An explicit `--config` bypasses context selection and conflicts with `--context`. Only the selected server's literal headers supply authentication. Local-service commands never load context credentials, tenant or stage. Keep protocol negotiation and sessions in the official SDK. `internal/mcpclient` adds configured headers, at most one `tools/call`, read-time size limits, lossless raw responses and failure classification. Never replay `tools/call`. See `docs/design.md` section 5.11 for the full contract, `skills/bk-cli-mcp/SKILL.md` for usage and `tests/integration/cases/mcp/` for integration cases.
 
 ## Runtime, auth, and request behavior
 

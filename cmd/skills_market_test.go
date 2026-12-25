@@ -21,7 +21,6 @@ package cmd
 import (
 	"archive/zip"
 	"bytes"
-	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -31,7 +30,6 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
-	"github.com/spf13/cobra"
 
 	"github.com/TencentBlueKing/bk-cli/cmd/system/testutil"
 	"github.com/TencentBlueKing/bk-cli/internal/output"
@@ -56,19 +54,6 @@ func testSkillZip() []byte {
 	return buf.Bytes()
 }
 
-func runMarketCommand(cmd *cobra.Command, args ...string) (*output.Envelope, error) {
-	var buf bytes.Buffer
-	cmd.SetOut(&buf)
-	cmd.SetArgs(append([]string{}, args...))
-	err := cmd.Execute()
-	if err != nil {
-		return nil, err
-	}
-	var env output.Envelope
-	Expect(json.Unmarshal(buf.Bytes(), &env)).To(Succeed())
-	return &env, nil
-}
-
 var _ = Describe("marketplace skill commands", func() {
 	var dir string
 	BeforeEach(func() {
@@ -80,6 +65,10 @@ var _ = Describe("marketplace skill commands", func() {
 		old := os.Getenv("BK_CLI_CONFIG_DIR")
 		Expect(os.Setenv("BK_CLI_CONFIG_DIR", filepath.Join(dir, "config"))).To(Succeed())
 		DeferCleanup(func() { _ = os.Setenv("BK_CLI_CONFIG_DIR", old); _ = os.RemoveAll(dir) })
+	})
+	It("rejects the MCP-only official server filter", func() {
+		_, err := runMarketCommand(newSkillsSearchCmd(testutil.BuildDeps(false)), "--is_official=false")
+		Expect(err).To(MatchError(ContainSubstring("unknown flag: --is_official")))
 	})
 	It("sends only explicit query fields, preserves empty keyword and forwards future enum values", func() {
 		queries := []string{}

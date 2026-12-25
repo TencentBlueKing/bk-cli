@@ -20,12 +20,14 @@ package mcpclient
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
 	"slices"
+	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -146,7 +148,7 @@ func (s *Session) ListTools(ctx context.Context) ([]Tool, error) {
 	cursor, total := "", 0
 	for range MaxDiscoveryPages {
 		s.wire.begin()
-		_, err := s.session.ListTools(ctx, &mcp.ListToolsParams{Cursor: cursor})
+		accepted, err := s.session.ListTools(ctx, &mcp.ListToolsParams{Cursor: cursor})
 		if err != nil {
 			return nil, s.wire.classify(ctx, err, "tools/list")
 		}
@@ -162,7 +164,7 @@ func (s *Session) ListTools(ctx context.Context) ([]Tool, error) {
 			)
 		}
 		result, _ := response.message["result"].(map[string]any)
-		page, err := parseToolPage(result, names)
+		page, err := parseToolPage(result, names, accepted.Tools)
 		if err != nil {
 			return nil, err
 		}
@@ -184,18 +186,37 @@ func (s *Session) ListTools(ctx context.Context) ([]Tool, error) {
 	)
 }
 
-func parseToolPage(result map[string]any, names map[string]bool) ([]Tool, error) {
+func parseToolPage(result map[string]any, names map[string]bool, accepted []*mcp.Tool) ([]Tool, error) {
 	entries, ok := result["tools"].([]any)
 	if !ok {
 		return nil, newError(CodeProtocolError, `The tools/list result has no "tools" array`, "")
 	}
+	// The SDK filters invalid tools without returning an error. Match its
+	// accepted page before using raw descriptors to preserve JSON numbers.
+	if len(entries) != len(accepted) {
+		return nil, newError(CodeProtocolError, "The MCP SDK rejected one or more tools in the catalog", "")
+	}
 	tools := make([]Tool, 0, len(entries))
-	for _, entry := range entries {
+	for i, entry := range entries {
 		descriptor, _ := entry.(map[string]any)
 		name, _ := descriptor["name"].(string)
 		schema, hasSchema := descriptor["inputSchema"].(map[string]any)
 		if name == "" || !hasSchema {
 			return nil, newError(CodeProtocolError, "A discovered tool has no name or input schema", "")
+		}
+		if accepted[i].Name != name {
+			return nil, newError(
+				CodeProtocolError,
+				"The captured tool catalog differs from the SDK catalog",
+				"",
+			)
+		}
+		if !acceptsObject(schema) {
+			return nil, newError(
+				CodeProtocolError,
+				fmt.Sprintf("Tool %q has a non-object input schema", name),
+				"",
+			)
 		}
 		if names[name] {
 			return nil, newError(
@@ -208,6 +229,23 @@ func parseToolPage(result map[string]any, names map[string]bool) ([]Tool, error)
 		tools = append(tools, Tool{Name: name, InputSchema: schema, Descriptor: descriptor})
 	}
 	return tools, nil
+}
+
+// acceptsObject checks only the root type. Dependencies and other JSON Schema
+// constraints remain the server's responsibility.
+func acceptsObject(schema map[string]any) bool {
+	value, present := schema["type"]
+	if !present {
+		return true
+	}
+	switch kind := value.(type) {
+	case string:
+		return kind == "object"
+	case []any:
+		return slices.Contains(kind, "object")
+	default:
+		return false
+	}
 }
 
 // CallTool sends exactly one tools/call and judges its outcome. A returned
@@ -226,9 +264,10 @@ func (s *Session) CallTool(ctx context.Context, name string, arguments map[strin
 		_, isRPCError = validRPCError(response.message)
 		_, hasError := response.message["error"]
 		result, hasResult := response.message["result"].(map[string]any)
+		pending, valid := resultCompletion(result)
 		if isRPCResponse(response.message) && !hasError && hasResult &&
-			wellFormed(result, s.ProtocolVersion()) {
-			outcome, err := judgeResult(result)
+			valid && wellFormed(result, s.ProtocolVersion(), pending) {
+			outcome, err := judgeResult(result, pending)
 			if err != nil {
 				return outcome, err
 			}
@@ -289,23 +328,25 @@ func validRPCError(message map[string]any) (map[string]any, bool) {
 	return rpcError, true
 }
 
-// wellFormed reports whether a tools/call result can be judged: incomplete
-// results, or content or structuredContent with an optional boolean isError.
-func wellFormed(result map[string]any, protocolVersion string) bool {
-	if incomplete(result) {
-		return true
-	}
+// wellFormed checks the content required to judge a tools/call outcome.
+func wellFormed(result map[string]any, protocolVersion string, pending bool) bool {
 	structured, hasStructured := result["structuredContent"]
 	if hasStructured && protocolVersion < protocolWithAnyStructuredContent {
 		if _, ok := structured.(map[string]any); !ok {
 			return false
 		}
 	}
-	if content, present := result["content"]; present {
-		if _, ok := content.([]any); !ok {
+	if content, present := result["content"]; present && !(pending && content == nil) {
+		blocks, ok := content.([]any)
+		if !ok {
 			return false
 		}
-	} else if !hasStructured {
+		for _, block := range blocks {
+			if !validContentBlock(block) {
+				return false
+			}
+		}
+	} else if !pending && !hasStructured {
 		return false
 	}
 	if value, present := result["isError"]; present {
@@ -315,10 +356,48 @@ func wellFormed(result map[string]any, protocolVersion string) bool {
 	return true
 }
 
+// validContentBlock checks required fields on known block types. Keep unknown
+// types intact so SDK decoding errors can still carry a known call outcome.
+func validContentBlock(value any) bool {
+	block, _ := value.(map[string]any)
+	kind, _ := block["type"].(string)
+	switch kind {
+	case "":
+		return false
+	case "text":
+		_, ok := block["text"].(string)
+		return ok
+	case "image", "audio":
+		return nonBlankString(block["mimeType"]) && validBase64(block["data"])
+	case "resource_link":
+		return nonBlankString(block["uri"]) && nonBlankString(block["name"])
+	case "resource":
+		resource, _ := block["resource"].(map[string]any)
+		_, hasText := resource["text"].(string)
+		return nonBlankString(resource["uri"]) && (hasText || validBase64(resource["blob"]))
+	default:
+		return true
+	}
+}
+
+func validBase64(value any) bool {
+	encoded, ok := value.(string)
+	if !ok {
+		return false
+	}
+	_, err := io.Copy(io.Discard, base64.NewDecoder(base64.StdEncoding, strings.NewReader(encoded)))
+	return err == nil
+}
+
+func nonBlankString(value any) bool {
+	s, ok := value.(string)
+	return ok && strings.TrimSpace(s) != ""
+}
+
 // judgeResult classifies a well-formed tools/call result.
-func judgeResult(result map[string]any) (*CallResult, error) {
+func judgeResult(result map[string]any, pending bool) (*CallResult, error) {
 	outcome := &CallResult{Result: result}
-	if incomplete(result) {
+	if pending {
 		return outcome, newError(
 			CodeCapabilityUnsupported,
 			"The tool did not complete: it requires further input or asynchronous handling, which bk-cli does not support",
@@ -331,18 +410,61 @@ func judgeResult(result map[string]any) (*CallResult, error) {
 	return outcome, nil
 }
 
-// incomplete reports whether the result asks for further input or is an
-// asynchronous task instead of a final result.
-func incomplete(result map[string]any) bool {
-	if kind, ok := result["resultType"]; ok && kind != "complete" {
-		return true
+// resultCompletion validates whether the server returned a final result,
+// requested further input, or started an asynchronous task.
+func resultCompletion(result map[string]any) (pending, valid bool) {
+	kind, tagged := result["resultType"]
+	_, hasRequests := result["inputRequests"]
+	_, hasState := result["requestState"]
+	task, hasTask := result["task"]
+	taskID, hasID := result["taskId"]
+	if kind == "input_required" {
+		return true, !hasTask && !hasID && validInputRequired(result)
 	}
-	for _, key := range []string{"task", "taskId", "inputRequests", "requestState"} {
-		if result[key] != nil {
-			return true
+	if (tagged && kind != "complete") || hasRequests || hasState {
+		return false, false
+	}
+	if hasID && !nonBlankString(taskID) {
+		return false, false
+	}
+	if hasTask {
+		taskObject, _ := task.(map[string]any)
+		nestedID, _ := taskObject["taskId"].(string)
+		if !nonBlankString(nestedID) || (hasID && taskID != nestedID) {
+			return false, false
 		}
 	}
-	return false
+	return hasTask || hasID, true
+}
+
+func validInputRequired(result map[string]any) bool {
+	if value, present := result["requestState"]; present {
+		if _, ok := value.(string); !ok {
+			return false
+		}
+	}
+	// No input requests can signal load shedding or a continuation using
+	// only request state.
+	value, present := result["inputRequests"]
+	if !present {
+		return true
+	}
+	requests, ok := value.(map[string]any)
+	if !ok {
+		return false
+	}
+	for id, request := range requests {
+		object, _ := request.(map[string]any)
+		if strings.TrimSpace(id) == "" || !nonBlankString(object["method"]) {
+			return false
+		}
+		if params, present := object["params"]; present {
+			if _, ok := params.(map[string]any); !ok {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // mayHaveExecuted reports whether a sent tools/call lacks a decidable answer.
