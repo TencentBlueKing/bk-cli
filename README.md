@@ -50,6 +50,19 @@ bk-cli skills install skillhub:p_bk-apigateway-skill-creator --agent codex
 
 每次安装一个 Skill；来源有多个候选时用 `--skill` 选择。市场搜索和下载无需申请接口权限，运行 Skill 所需的 `related_gateways` 权限需另行检查。完整参数、覆盖规则和排障见[Skill 使用指引](skills/bk-cli-skills/SKILL.md)，也可用 `bk-cli skills read bk-cli-skills` 查看。
 
+### 搜索公开的 MCP Server
+
+按[共享使用指引](skills/bk-cli-shared/SKILL.md)配置 context 并登录。搜索和查看详情仅需应用认证，无需申请接口权限。
+
+```bash
+bk-cli mcp search
+bk-cli mcp search --keyword cmdb --is_official=true \
+  --jq '.data.data.results[] | {id, name, is_official, protocol_type, url, install}'
+bk-cli mcp get --id 42
+```
+
+`--is_official=true` 只看官方服务，`--is_official=false` 只看非官方服务，省略时两者都可见。将 `42` 替换为搜索结果中的 `id`，即可查看服务详情和工具列表。搜索结果保留网关返回的安装指引。两个命令都不会安装或调用服务。分页和接入说明见 [MCP 使用指引](skills/bk-cli-mcp/SKILL.md)。
+
 开发者：
 
 - [开发环境搭建](docs/develop-environment-guide.md)

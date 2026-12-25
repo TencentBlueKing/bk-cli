@@ -37,69 +37,17 @@ import (
 	systemcmd "github.com/TencentBlueKing/bk-cli/internal/systemcmd"
 )
 
-func marketSpec(stage string, headers []string) syslib.RequestSpec {
-	return syslib.RequestSpec{
-		GatewayName: "bk-apigateway", Method: http.MethodGet, Stage: stage, Headers: headers,
-		AuthConfig: &syslib.AuthConfig{AppVerifiedRequired: true},
-	}
-}
-
 func newSkillsSearchCmd(deps systemcmd.BuildDeps) *cobra.Command {
-	var stage string
-	var headers []string
-	cmd := &cobra.Command{
-		Use:   "search",
-		Short: "Search the gateway Skill marketplace",
-		Args:  cobra.NoArgs,
-		Example: `  bk-cli skills search --keyword monitor
+	cmd := newMarketSearchCmd(deps, "/api/v2/open/skills/", map[string]marketFilter{
+		"keyword":  {usage: "Search names, descriptions, tags and related gateways"},
+		"tag":      {usage: "Exact tag match (case insensitive)"},
+		"type":     {usage: "platform or gateway; omitted means all"},
+		"order_by": {usage: "-published_time (server default), -download_count or name"},
+	})
+	cmd.Short = "Search the gateway Skill marketplace"
+	cmd.Example = `  bk-cli skills search --keyword monitor
   bk-cli skills search --tag apigateway --limit 20 --offset 20
-  bk-cli skills search --jq '.data.data.results[] | {skill_id, version}'`,
-	}
-	cmd.RunE = func(cmd *cobra.Command, _ []string) error {
-		limit, _ := cmd.Flags().GetInt("limit")
-		if err := systemcmd.ValidatePositiveIntFlagIfChanged(
-			"limit",
-			limit,
-			cmd.Flags().Changed("limit"),
-		); err != nil {
-			return err
-		}
-		offset, _ := cmd.Flags().GetInt("offset")
-		if err := systemcmd.ValidateNonNegativeIntFlag("offset", offset); err != nil {
-			return err
-		}
-		query := map[string]any{}
-		for _, key := range []string{"keyword", "tag", "type", "order_by"} {
-			if cmd.Flags().Changed(key) {
-				query[key], _ = cmd.Flags().GetString(key)
-			}
-		}
-		if cmd.Flags().Changed("limit") {
-			query["limit"] = limit
-		}
-		if cmd.Flags().Changed("offset") {
-			query["offset"] = offset
-		}
-		params, err := systemcmd.MarshalJSON(query)
-		if err != nil {
-			return err
-		}
-		runtime, err := systemcmd.ResolveRuntime(deps)
-		if err != nil {
-			return err
-		}
-		spec := marketSpec(stage, headers)
-		spec.Path = "/api/v2/open/skills/"
-		spec.ParamsJSON = params
-		return systemcmd.ExecuteRequest(cmd, runtime, "skills search", spec, nil)
-	}
-	cmd.Flags().String("keyword", "", "Search names, descriptions, tags and related gateways")
-	cmd.Flags().String("tag", "", "Exact tag match (case insensitive)")
-	cmd.Flags().String("type", "", "platform or gateway; omitted means all")
-	cmd.Flags().String("order_by", "", "-published_time (server default), -download_count or name")
-	cmd.Flags().Int("limit", 10, "Positive page size; server default 10")
-	cmd.Flags().Int("offset", 0, "Nonnegative offset; server default 0")
-	systemcmd.AddCommonRequestFlagsWithoutBody(cmd, &stage, &headers)
+  bk-cli skills search --jq '.data.data.results[] | {skill_id, version}'`
 	return cmd
 }
 
