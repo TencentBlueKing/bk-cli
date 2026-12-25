@@ -292,16 +292,26 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
     @app.route("/alternate/<gateway>/<stage>/<path:tail>", methods=["GET", "POST"])
     def generic_gateway(gateway: str, stage: str, tail: str):
         if active_scenario() == "MCP-SEARCH-001":
+            auth = json.loads(request.headers.get("X-Bkapi-Authorization", "{}"))
+            if auth != {"bk_app_code": "demo", "bk_app_secret": "demo-secret"}:
+                return jsonify({"error": "expected_app_identity_only"}), 401
+            if request.path == "/bk-apigateway/prod/api/v2/open/mcp-servers/42/":
+                if request.method != "GET" or request.args:
+                    return jsonify({"error": "unexpected_detail_request"}), 400
+                return jsonify({"data": {
+                    "id": 42,
+                    "name": "bk-cmdb",
+                    "guideline": "Select a business first.",
+                    "tools": [{"tool_name": "list_hosts"}],
+                }})
             if (
                 request.method != "GET"
                 or request.path != "/bk-apigateway/prod/api/v2/open/mcp-servers/"
                 or request.args.to_dict() != {"keyword": "cmdb", "category": "official", "limit": "5", "offset": "0"}
             ):
                 return jsonify({"error": "unexpected_search_request"}), 400
-            auth = json.loads(request.headers.get("X-Bkapi-Authorization", "{}"))
-            if auth != {"bk_app_code": "demo", "bk_app_secret": "demo-secret"}:
-                return jsonify({"error": "expected_app_identity_only"}), 401
             server = {
+                "id": 42,
                 "name": "bk-cmdb",
                 "install": {
                     "headers": {"X-Bk-Tenant-Id": "demo", "X-Bkapi-Allowed-Headers": "X-Bk-Tenant-Id"},

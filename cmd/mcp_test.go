@@ -102,3 +102,43 @@ var _ = Describe("mcp search", func() {
 		Entry("Skill filter", []string{"--tag", "monitor"}, "unknown flag"),
 	)
 })
+
+var _ = Describe("mcp get", func() {
+	BeforeEach(func() {
+		GinkgoT().Setenv("BK_CLI_CONFIG_DIR", GinkgoT().TempDir())
+	})
+
+	It("fetches one remote server by decimal ID and projects its tools", func() {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			defer GinkgoRecover()
+			Expect(r.Method).To(Equal(http.MethodGet))
+			Expect(r.URL.RequestURI()).To(Equal("/bk-apigateway/testing/api/v2/open/mcp-servers/42/"))
+			Expect(r.Header.Get("X-Example")).To(Equal("detail"))
+			_, _ = io.WriteString(w, `{"data":{"id":42,"tools":[{"tool_name":"list_hosts"}]}}`)
+		}))
+		DeferCleanup(server.Close)
+		Expect(testutil.SetupTestContext(server.URL)).To(Succeed())
+		root := newRootCmd()
+		var stdout bytes.Buffer
+		root.SetOut(&stdout)
+		args := []string{
+			"mcp", "get", "--id", "042", "--stage", "testing", "--header", "X-Example:detail",
+			"--jq", ".data.data.tools[].tool_name",
+		}
+		Expect(executeRoot(root, args)).To(Succeed())
+		Expect(stdout.String()).To(Equal("\"list_hosts\"\n"))
+	})
+
+	DescribeTable("rejects invalid input before resolving credentials", func(args []string, want string) {
+		_, err := runMarketCommand(newMCPCmd(testutil.BuildDeps(false)), append([]string{"get"}, args...)...)
+		Expect(err).To(MatchError(ContainSubstring(want)))
+	},
+		Entry("missing ID", []string{}, "--id"),
+		Entry("zero", []string{"--id", "0"}, "--id"),
+		Entry("negative", []string{"--id", "-1"}, "--id"),
+		Entry("path segment", []string{"--id", "42/permissions"}, "--id"),
+		Entry("positional ID", []string{"42"}, "unknown command"),
+		Entry("search filter", []string{"--id", "42", "--keyword", "cmdb"}, "unknown flag"),
+		Entry("request body", []string{"--id", "42", "--body", "{}"}, "unknown flag"),
+	)
+})
