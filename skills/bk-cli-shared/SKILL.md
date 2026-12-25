@@ -51,8 +51,8 @@ bk-cli doctor --offline
 | `--insecure` | 请求类命令 | 跳过 HTTPS 证书校验，仅用于临时调试 |
 | `--header 'Key:Value'` | 请求类命令，可重复 | 传入额外请求头；header name 和 value 会在本地校验 |
 | `--body '<json>'` | 支持 body 的请求类命令 | 传入 JSON body，CLI 管理 `Content-Type: application/json` |
-| `--timeout <duration>` | `bk-cli api` | 单次覆盖 context timeout，例如 `180s` |
-| `--jq '<expression>'` | `api`、`mcp search/get`、`skills search/download/install` 和系统 action | 对完整最终 envelope 做本地投影，输出 JSON Lines，无需安装外部 jq |
+| `--timeout <duration>` | `api`、`mcp check/tools/call` | API 单次覆盖 context timeout。MCP 设置连接、发现和调用的总时间，例如 `180s` |
+| `--jq '<expression>'` | `api`、MCP 子命令、`skills search/download/install` 和系统 action | 对完整最终 envelope 做本地投影，输出 JSON Lines，无需安装外部 jq |
 
 ## 多 Context 管理
 
@@ -76,7 +76,7 @@ bk-cli api bk-iam GET /api/v2/systems/ --context devops
 
 - 每个 context 都维护自己的一套凭据和默认项。
 - `bk-cli auth login` 会把凭据写入当前 active context，或写入 `--context <name>` 指定的 context。
-- 命令执行时 context 来源优先级是：显式 `--context`，当前 active context，本地已有 context 的 fallback。
+- 网关请求通常优先使用显式 `--context`，其次使用当前 active context，最后回退到本地已有 context。操作已配置的 MCP 服务时只使用指定或当前激活的 context，也可用 `--config` 指定独立文件。
 - 显式指定不存在的 `--context` 会直接报错，不会静默回退。
 - context 名称必须匹配 `^[a-z][a-z0-9-]*$`，例如 `default`、`clouds`、`prod-1`。
 - tenant 是 context 的默认值；单次覆盖租户时使用 `--header 'X-Bk-Tenant-Id:<value>'`。
@@ -96,7 +96,7 @@ bk-cli api bk-iam GET /api/v2/systems/ --context devops
 
 ## 内置 `--jq` 结果投影
 
-`api`、`mcp search/get`、`skills search/download/install` 和系统 action 支持 `--jq '<expression>'`，不需要外部 jq。表达式的根输入是完整的最终 envelope，可读取 `.ok`、`.status`、`.headers`、`.data`；`--dry-run` 则可读取已脱敏的 `.request`。`cmdb list_biz_hosts_all` 在全部分页聚合完成后投影一次。
+`api`、MCP 子命令、`skills search/download/install` 和系统 action 支持 `--jq '<expression>'`，不需要外部 jq。表达式的根输入是完整的最终 envelope，可读取 `.ok`、`.status`、`.headers`、`.data`；`--dry-run` 则可读取已脱敏的 `.request`。`cmdb list_biz_hosts_all` 在全部分页聚合完成后投影一次。
 
 ```bash
 # 提取响应 data
@@ -167,6 +167,7 @@ unset BK_CLI_BK_APP_CODE BK_CLI_BK_APP_SECRET BK_CLI_BK_TOKEN BK_CLI_BK_TICKET B
 ## 与系统专属 Skill 的关系
 
 - `bk-cli-api` 补充原始 API 调用的 URL 构造、`--query`、`--path` 和输出解析细节。
+- `bk-cli-mcp` 说明公开服务查询、本地配置和工具调用。`mcp search/get` 使用所选 context 的应用认证。本地服务命令按 context 选择 `mcp.json`，也可通过 `--config` 使用独立文件。连接和调用只使用配置中的服务 headers。
 - 系统专属 skill 只补充该系统自己的命令语义、业务字段和示例。
 - 本 skill 只负责共享使用规则、公共输入约定和排障入口，不解释命令是如何在仓库里实现出来的。
 - 如果你是在扩展命令、维护 skill，或修改共享请求契约，请切换到 `AGENTS.md` 和 `docs/design.md`。

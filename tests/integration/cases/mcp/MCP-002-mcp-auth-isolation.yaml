@@ -1,0 +1,92 @@
+id: MCP-002
+name: mcp selects the context configuration and authenticates with its server headers
+tags:
+  - coverage-mcp
+  - suite-integration
+steps:
+  - name: initialize the default context with a tenant
+    command: [context, init, --bk_api_url_tmpl, "${MOCK_API_BASE_URL}/api/{gateway_name}/", --tenant_id, integration-tenant]
+    expect:
+      exit_code: 0
+  - name: log in to the default context
+    command: [auth, login, --access_token, integration-token]
+    expect:
+      exit_code: 0
+  - name: add a server to the default context
+    command: [mcp, add, fixture, "${MOCK_API_BASE_URL}/mcp", --header, "Authorization: Bearer integration-mcp"]
+    expect:
+      exit_code: 0
+  - name: create another context
+    command: [context, create, test, --bk_api_url_tmpl, "${MOCK_API_BASE_URL}/api/{gateway_name}/"]
+    expect:
+      exit_code: 0
+  - name: add a server of the same name with rejected credentials in the test context
+    command: [mcp, add, fixture, "${MOCK_API_BASE_URL}/mcp", --header, "Authorization: Bearer invalid-token", --context, test]
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.config_file, contains: /contexts/test/mcp.json}
+  - name: explicit context selects its server headers
+    command: [mcp, check, fixture, --context, test]
+    expect:
+      exit_code: 2
+      checks:
+        - {path: error.code, equals: mcp_auth_required}
+        - {path: error.hint, contains: "context 'test'"}
+        - {path: error.hint, contains: "--context NAME"}
+        - {path: data.checks.connection, equals: failed}
+  - name: a rejected standalone configuration identifies the selected file
+    command: [mcp, tools, fixture, --config, "${BK_CLI_CONFIG_DIR}/contexts/test/mcp.json"]
+    expect:
+      exit_code: 2
+      checks:
+        - {path: error.code, equals: mcp_auth_required}
+        - {path: data.config_file, contains: /contexts/test/mcp.json}
+        - {path: error.hint, contains: "mcp list --config"}
+  - name: the default context is still active and sends only its server headers
+    command: [mcp, call, fixture, echo, --text, isolated]
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.result.structuredContent.arguments.text, equals: isolated}
+  - name: clear the default context login
+    command: [auth, logout]
+    expect:
+      exit_code: 0
+  - name: the MCP server is still usable after logout
+    command: [mcp, check, fixture]
+    expect:
+      exit_code: 0
+  - name: switch to the test context
+    command: [context, use, test]
+    expect:
+      exit_code: 0
+  - name: an implicit call now uses the test configuration
+    command: [mcp, check, fixture]
+    expect:
+      exit_code: 2
+      checks:
+        - {path: data.config_file, contains: /contexts/test/mcp.json}
+        - {path: error.code, equals: mcp_auth_required}
+        - {path: error.hint, contains: "context 'test'"}
+        - {path: error.hint, contains: "--context NAME"}
+  - name: switch back to the default context
+    command: [context, use, default]
+    expect:
+      exit_code: 0
+  - name: delete the test context
+    command: [context, delete, test]
+    expect:
+      exit_code: 0
+  - name: the deleted context cannot be selected
+    command: [mcp, list, --context, test]
+    expect:
+      exit_code: 1
+      checks:
+        - {path: error.code, equals: context_not_found}
+  - name: deleting the context removed its MCP configuration
+    command: [mcp, list, --config, "${BK_CLI_CONFIG_DIR}/contexts/test/mcp.json"]
+    expect:
+      exit_code: 1
+      checks:
+        - {path: error.code, equals: mcp_config_not_found}

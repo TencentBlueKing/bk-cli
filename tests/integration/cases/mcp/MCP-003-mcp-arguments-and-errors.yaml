@@ -1,0 +1,71 @@
+id: MCP-003
+name: mcp validates arguments locally and classifies tool outcomes
+tags:
+  - coverage-mcp
+  - suite-integration
+steps:
+  - name: initialize the default context
+    command: [context, init, --bk_api_url_tmpl, "${MOCK_API_BASE_URL}/api/{gateway_name}/"]
+    expect:
+      exit_code: 0
+  - name: add the mock server
+    command: [mcp, add, fixture, "${MOCK_API_BASE_URL}/mcp", --header, "Authorization: Bearer integration-mcp"]
+    expect:
+      exit_code: 0
+  - name: missing required argument fails before calling
+    command: [mcp, call, fixture, echo, --count, "1"]
+    expect:
+      exit_code: 1
+      checks:
+        - {path: error.code, equals: invalid_mcp_arguments}
+  - name: unknown tool after complete discovery
+    command: [mcp, call, fixture, missing, --body, "{}"]
+    expect:
+      exit_code: 1
+      checks:
+        - {path: error.code, equals: mcp_tool_not_found}
+  - name: tool error keeps the result
+    command: [mcp, call, fixture, fail, --text, x]
+    expect:
+      exit_code: 2
+      checks:
+        - {path: error.code, equals: mcp_tool_error}
+        - {path: data.result.isError, equals: true}
+  - name: required keys without properties are checked before calling
+    command: [mcp, call, fixture, rpc_error, --body, "{}"]
+    expect:
+      exit_code: 1
+      checks:
+        - {path: error.code, equals: invalid_mcp_arguments}
+  - name: JSON-RPC error is reported
+    command: [mcp, call, fixture, rpc_error, --body, '{"text":"x"}']
+    expect:
+      exit_code: 2
+      checks:
+        - {path: error.code, equals: mcp_protocol_error}
+        - {path: data.rpc_error.code, equals: -32602}
+  - name: input_required is not continued
+    command: [mcp, call, fixture, needs_input, --text, x]
+    expect:
+      exit_code: 2
+      checks:
+        - {path: error.code, equals: mcp_capability_unsupported}
+        - {path: data.result.resultType, equals: input_required}
+  - name: reject an array outside the allowed enum
+    command: [mcp, call, fixture, echo, --text, x, --modes, '["apply"]']
+    expect:
+      exit_code: 1
+      checks:
+        - {path: error.code, equals: invalid_mcp_arguments}
+  - name: configure a server that returns an invalid legacy result
+    command: [mcp, add, malformed, "${MOCK_API_BASE_URL}/mcp", --header, "Authorization: Bearer integration-mcp", --header, "X-Mock-Scenario: MCP-003-invalid-result"]
+    expect:
+      exit_code: 0
+  - name: a malformed result leaves execution unknown even with jq
+    command: [mcp, call, malformed, echo, --text, x, --jq, .data.result]
+    expect:
+      exit_code: 2
+      checks:
+        - {path: ok, equals: false}
+        - {path: error.code, equals: mcp_protocol_error}
+        - {path: data.execution_state, equals: unknown}

@@ -32,7 +32,7 @@ func newDeleteCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "delete <name>",
 		Short: "Delete a context",
-		Long: `Delete a named context and its configuration.
+		Long: `Delete a named context and its directory, including saved credentials and mcp.json.
 
 The active context cannot be deleted. Switch to another context first.
 

@@ -55,7 +55,9 @@ func newMCPGetCmd(deps systemcmd.BuildDeps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "get",
 		Short: "Get public MCP server details from the API Gateway by ID",
-		Args:  cobra.NoArgs,
+		Long: `Get a public MCP server by its numeric ID from mcp search.
+To inspect a configured server offline, use bk-cli mcp show <name>.`,
+		Args: cobra.NoArgs,
 		Example: `  bk-cli mcp get --id 42
   bk-cli mcp get --id 42 --jq '.data.data.tools[].tool_name'`,
 		RunE: func(cmd *cobra.Command, _ []string) error {

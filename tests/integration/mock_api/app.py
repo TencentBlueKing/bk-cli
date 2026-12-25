@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 import io
+import time
 import zipfile
 
 from typing import Any
@@ -123,6 +124,79 @@ def diagnostic_find_fixture(args: dict[str, Any]):
         "trigger_metrics": {"items": [fixture_metric], "total": 1},
         group: matches,
     }})
+
+
+MCP_TOKEN = "Bearer integration-mcp"
+MCP_TEXT_SCHEMA = {
+    "type": "object",
+    "required": ["text"],
+    "properties": {
+        "text": {"type": "string"},
+        "count": {"type": "integer"},
+        "loud": {"type": "boolean"},
+        "modes": {"type": "array", "enum": [["preview"]]},
+    },
+}
+MCP_TOOLS = [
+    {"name": "echo", "description": "Echo the arguments", "inputSchema": MCP_TEXT_SCHEMA},
+    {"name": "fail", "description": "Report a tool error", "inputSchema": MCP_TEXT_SCHEMA},
+    {
+        "name": "rpc_error",
+        "description": "Answer with a JSON-RPC error",
+        "inputSchema": {"type": "object", "required": ["text"]},
+    },
+    {"name": "needs_input", "description": "Ask for more input", "inputSchema": MCP_TEXT_SCHEMA},
+    {"name": "slow", "description": "Answer after one second", "inputSchema": MCP_TEXT_SCHEMA},
+]
+
+
+def mcp_tool_result(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
+    if name == "slow":
+        time.sleep(1)
+    if name == "needs_input":
+        return {"resultType": "input_required", "inputRequests": {}, "requestState": "pending"}
+    return {
+        "content": [{"type": "text", "text": "integration"}],
+        "structuredContent": {"arguments": arguments, "big": 9007199254740993},
+        "isError": name == "fail",
+    }
+
+
+def mcp_reply(rpc: dict[str, Any], sse: bool) -> Response:
+    """Answer one JSON-RPC request of the session-based MCP protocol."""
+    method = rpc.get("method")
+    params = rpc.get("params") or {}
+    message: dict[str, Any] = {"jsonrpc": "2.0", "id": rpc.get("id")}
+    if method == "initialize":
+        message["result"] = {
+            "protocolVersion": "2025-11-25",
+            "capabilities": {"tools": {}},
+            "serverInfo": {"name": "integration", "version": "1"},
+        }
+    elif method == "tools/list":
+        if sse:  # MCP-004 pages the catalog: two tools per page
+            start = int(params.get("cursor") or 0)
+            message["result"] = {"tools": MCP_TOOLS[start : start + 2]}
+            if start + 2 < len(MCP_TOOLS):
+                message["result"]["nextCursor"] = str(start + 2)
+        else:
+            message["result"] = {"tools": MCP_TOOLS}
+    elif method == "tools/call" and request.headers.get("X-Mock-Scenario") == "MCP-003-invalid-result":
+        message["result"] = {"structuredContent": None}
+    elif method == "tools/call" and params.get("name") == "rpc_error":
+        message["error"] = {"code": -32602, "message": "Synthetic invalid params"}
+    elif method == "tools/call":
+        message["result"] = mcp_tool_result(params.get("name", ""), params.get("arguments") or {})
+    else:  # includes server/discover: this fixture only speaks the legacy handshake
+        message["error"] = {"code": -32601, "message": "Method not found"}
+    body = json.dumps(message)
+    if sse:
+        response = Response(f"event: message\ndata: {body}\n\n", content_type="text/event-stream")
+    else:
+        response = Response(body, content_type="application/json")
+    if method == "initialize":
+        response.headers["Mcp-Session-Id"] = "integration-session"
+    return response
 
 
 def create_app(test_config: dict[str, Any] | None = None) -> Flask:
@@ -647,6 +721,20 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
             )
 
         return jsonify(echo_payload(gateway, stage, tail))
+
+    @app.route("/mcp", methods=["POST", "DELETE"])
+    def mcp_endpoint():
+        if request.method == "DELETE":
+            return "", 204
+        if request.headers.get("Authorization") != MCP_TOKEN:
+            return jsonify({"error": "unauthorized"}), 401
+        # Context credentials and tenants must never reach MCP servers.
+        if request.headers.get("X-Bkapi-Authorization") or request.headers.get("X-Bk-Tenant-Id"):
+            return jsonify({"error": "unexpected_context_identity"}), 403
+        rpc = request.get_json(silent=True) or {}
+        if "id" not in rpc:  # notifications
+            return "", 202
+        return mcp_reply(rpc, sse=active_scenario() == "MCP-004")
 
     return app
 

@@ -154,16 +154,19 @@ flowchart TD
 └── contexts/
     ├── default/
     │   ├── config.yaml
-    │   └── credentials.enc
+    │   ├── credentials.enc
+    │   └── mcp.json
     └── clouds/
         ├── config.yaml
-        └── credentials.enc
+        ├── credentials.enc
+        └── mcp.json
 ```
 
 其中：
 
 - `current` 保存当前激活的 context 名称。
 - `contexts/{name}/config.yaml` 保存该部署的 URL 模板、认证地址、tenant 等配置。
+- `contexts/{name}/mcp.json` 可选，保存该环境的 MCP 服务地址和认证 headers，详见 5.11。
 - context 名称必须是单段安全名称，匹配 `^[a-z][a-z0-9-]*$`；不允许路径分隔符、`.`、`..`、大写字母或 `_`。
 - 首次使用必须显式执行 `bk-cli context init --bk_api_url_tmpl=...` 创建 `default` context；系统不会再隐式生成带占位默认值的 context。
 
@@ -327,11 +330,33 @@ dry-run 只做参数和来源形态校验：Hub 来源走共享请求预览，�
 
 `skills search/download/install` 支持内置 `--jq`，`skills list/read` 不支持。`skills search --jq '.data.data.results[] | {skill_id, version, related_gateways}'` 投影市场列表；`skills download --jq '.data.path'` 投影最终落地路径；install 投影最终安装或 dry-run 计划 envelope。投影失败时下载或安装可能已完成，先检查保留的结果和目标，不自动重试。通用投影契约见 7.5。
 
-### 5.11 根级 `mcp`
+### 5.11 根级 `mcp` 与 `internal/mcpclient`
+
+`bk-cli mcp` 在同一个根级命令下提供公开目录查询以及已配置 Streamable HTTP 服务的操作。Cobra 解析固定子命令，只有 `mcp call <name> <tool>` 解析 Schema 对应的动态选项。目录查询使用网关 ID，本地操作使用配置中的服务名。
+
+#### 5.11.1 公开目录
 
 `mcp search` 与 `skills search` 共用市场搜索逻辑，使用所选 context 的应用认证访问 `bk-apigateway` 的 `GET /api/v2/open/mcp-servers/`。只发送显式指定的 `--keyword`、`--category`、`--is_official`、`--limit` 和 `--offset`。`--is_official` 按 MCP Server 的官方状态筛选，显式传入 `false` 时只查询非官方服务，省略时不发送该参数。每次读取一页，保留 `.data.data.results[]` 中服务端提供的 `install` 等字段，不执行安装指引或读取本地 MCP 配置。
 
 `mcp get --id <ID>` 复用相同的应用认证，校验十进制正整数 ID 后直接调用 `GET /api/v2/open/mcp-servers/{mcp_server_id}/`。详情位于 `.data.data`，不额外请求列表或连接 MCP Server。
+
+#### 5.11.2 本地配置与工具调用
+
+`mcp list` 和 `mcp show <name>` 离线读取配置。后者返回 `data.config_file` 和含脱敏 headers 的 `data.server`。`mcp check <name>` 检查连接和完整发现流程，`mcp tools <name>` 列出工具与 Schema，`mcp call <name> <tool> --help` 联网生成参数帮助。
+
+**配置选择。** `--config <path>` 指定独立文件，完全绕过 context，与 `--context` 互斥。否则使用显式 `--context <name>` 或当前激活的 context，读写 `config.ContextDir(name)/mcp.json`。只校验 context 名和目录，不加载 API 配置，不自动选择第一个环境，不改写 `current`，不合并或回退到全局文件。没有可用的 context 时本地报错。通用帮助和增删命令的帮助无需配置。
+
+**生命周期。** `context init/create` 不创建 MCP 文件。首次 `mcp add` 创建文件，`context delete` 连同目录一起删除。已有 context 缺少该文件时，`mcp list` 返回空列表，调用工具则报 `mcp_config_not_found`。显式 `--config` 指定的文件缺失时，读取始终报错。
+
+**认证隔离。** 认证只来自所选 server 的 `headers`，值按字面发送。不加载 context 凭据、tenant 或 stage，`auth login/logout` 不改变 MCP 配置。所有展示位置的 header 值都显示为 `***`。文件级结构错误使整个文件不可用；单个条目不合法（如 stdio 或其他客户端的扩展字段）只在被选中时报错，便于复用其他客户端的 `mcp.json`。`type` 接受 `http` 和 `streamable-http`。`mcp add/remove` 是唯一的写入路径：按配置文件实际路径使用同目录的 `.lock` 文件加跨进程排他锁，覆盖读取、校验和原子替换全过程。Unix 临时文件权限为 `0600`，Windows 创建临时文件时限制为仅当前用户可访问，文件系统不支持持久化 ACL 时拒绝写入。拒绝覆盖同名 server，保留不认识的条目。紧凑编码后超过读取上限 16 MiB 时保留原文件。
+
+**协议交给官方 SDK。** 使用 `github.com/modelcontextprotocol/go-sdk`，由它负责版本协商、会话和 SSE；关闭 SDK 的重连重试和多轮补充输入。为保留原始工具定义、数字精度和错误信息， `internal/mcpclient` 在 HTTP 层（`http.RoundTripper`）补上 SDK 提供不了的保证：附加配置 headers、不跟随重定向、读取时限制响应大小、按 JSON-RPC id 保留原始响应（输出用 `json.Number` 无损解码），以及记录 HTTP 状态用于错误分类。同一 JSON-RPC ID 只接受首个匹配的响应。
+
+**单次调用。** 每次执行最多发出一次 `tools/call`，调用后禁止 SDK 隐式刷新目录或重发请求。调用前必须完成全部分页发现。原始工具定义与 SDK 接受的目录不一致，或根 Schema 明确不接受对象参数时，返回协议错误。参数在本地按 Schema 做必填、类型和 enum 校验，具名参数拒绝非法 UTF-8。参数校验失败属于本地错误（退出码 1），不会发出调用。调用已发出但没有拿到可判定的响应时（超时、网络中断、5xx、超大或畸形结果），输出 `data.execution_state: "unknown"`，提示调用方先核实再决定是否重跑。如果只收到服务端交互请求，未收到可判定的最终响应，同时保留 `data.unsupported_request` 和未知执行状态。已知内容块缺少必要字段或异步任务标识无效时，按畸形结果处理。
+
+**错误提示。** 按 context 选择文件后，错误提示沿用本次解析出的环境名和路径，不重新读取 `current`，不扫描其他环境。找不到服务或认证失败时给出只读核对命令。执行状态未知时优先提醒核实结果。独立文件模式的认证错误给出实际配置路径及同文件核对命令，不提示切换 context。协议错误不直接回显可能包含会话 ID 的 SDK 错误文本。
+
+**输出。** 本地配置和参数错误写 stderr，退出码 1。远端失败输出 `ok:false` envelope 到 stdout，保留已完成阶段和脱敏后的响应 headers，退出码 2。最终 envelope 走共享 `--jq`。调用发出后若 stdout 写入失败，返回 `mcp_output_error`（退出码 2），提示先核实业务结果，避免向可能已部分写入的 stdout 追加输出。`--dry-run` 不发出任何请求。错误码和参数规则见 `skills/bk-cli-mcp/SKILL.md`。
 
 ## 6. Agent-Friendly 设计优化
 
@@ -491,7 +516,7 @@ CLI 级错误输出到 stderr：
 
 ### 7.5 内置 `--jq` 结果投影
 
-`api`、`mcp search/get`、`skills search/download/install`、YAML action 和 Go action 支持独立的本地 `--jq '<expression>'`。该 flag 只在支持的执行命令注册，不是 root persistent flag；context、auth、doctor、version、update 等命令显式使用时返回 unknown flag。帮助仍走原帮助路径，不执行请求。
+`api`、MCP 子命令、`skills search/download/install`、YAML action 和 Go action 支持独立的本地 `--jq '<expression>'`。该 flag 只在支持的执行命令注册，不是 root persistent flag；context、auth、doctor、version、update 等命令显式使用时返回 unknown flag。帮助文本不做投影。`mcp call <name> <tool> --help` 通过工具发现生成参数帮助。
 
 - 根输入为完整最终 envelope（包括 `.ok`、`.status`、`.headers`、`.data` 或 `.request`），聚合结束后执行一次。未传 flag 时保持原有输出与退出判定。
 - 每个结果输出一行紧凑 JSON，字符串带引号并转义，多个结果形成 JSON Lines；`null` / `false` 不改变原命令退出码，`empty` 不输出字节。不提供外部 jq 的 `-r` / `-e` 或命令行选项。
@@ -575,7 +600,7 @@ timeout: 60s
 
 ### 8.5 context 解析规则
 
-命令执行时的 context 来源优先级通常为：
+操作已配置的 MCP 服务时，按 5.11.2 选择配置文件。包括 `mcp search/get` 在内的网关请求通常按以下优先级选择 context。
 
 1. 显式 `--context`
 2. 当前 active context

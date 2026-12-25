@@ -1,0 +1,75 @@
+id: MCP-001
+name: mcp lists servers, checks, discovers and calls a tool
+tags:
+  - coverage-mcp
+  - suite-integration
+workspace:
+  seed_config: mcp
+steps:
+  - name: add the mock server
+    command: [mcp, add, fixture, "${MOCK_API_BASE_URL}/mcp", --header, "Authorization: Bearer integration-mcp"]
+    expect:
+      exit_code: 0
+  - name: list configured servers without connecting
+    command: [mcp, list]
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.config_file, contains: /contexts/default/mcp.json}
+        - {path: data.server_count, equals: 2}
+        - {path: data.servers.0.name, equals: fixture}
+        - {path: data.servers.0.headers.Authorization, equals: "***"}
+        - {path: data.servers.1.headers.X-API-Key, equals: "***"}
+        - {path: data.unsupported_servers.0.name, equals: local}
+  - name: selecting an unsupported server explains why
+    command: [mcp, check, local]
+    expect:
+      exit_code: 1
+      checks:
+        - {path: error.code, equals: invalid_mcp_config}
+  - name: show masked server details offline
+    command: [mcp, show, offline]
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.server.name, equals: offline}
+        - {path: data.server.headers.X-API-Key, equals: "***"}
+  - name: check connection, protocol and discovery
+    command: [mcp, check, fixture]
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.checks.connection, equals: passed}
+        - {path: data.checks.protocol, equals: passed}
+        - {path: data.checks.tools, equals: passed}
+        - {path: data.protocol_version, equals: "2025-11-25"}
+        - {path: data.authentication.source, equals: server_headers}
+        - {path: data.tool_count, equals: 5}
+        - {path: data.complete, equals: true}
+  - name: list tools with schemas
+    command: [mcp, tools, fixture]
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.tools, kind: list, length_at_least: 5}
+        - {path: data.tools.0.inputSchema.required.0, equals: text}
+  - name: tool help reads the schema only
+    command: [mcp, call, fixture, echo, --help]
+    expect:
+      exit_code: 0
+  - name: call with named options
+    command: [mcp, call, fixture, echo, --text, 网关错误, --count, "20", --loud=false]
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: true}
+        - {path: data.tool, equals: echo}
+        - {path: data.result.structuredContent.arguments.text, equals: 网关错误}
+        - {path: data.result.structuredContent.arguments.count, equals: 20}
+        - {path: data.result.structuredContent.arguments.loud, equals: false}
+  - name: call with a complete body
+    command: [mcp, call, fixture, echo, --body, '{"text":"from-body","count":1}']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.result.structuredContent.arguments.text, equals: from-body}

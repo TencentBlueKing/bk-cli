@@ -21,18 +21,35 @@ package cmd
 import (
 	"github.com/spf13/cobra"
 
+	mcpcmd "github.com/TencentBlueKing/bk-cli/cmd/mcp"
 	systemcmd "github.com/TencentBlueKing/bk-cli/internal/systemcmd"
 )
 
 func newMCPCmd(deps systemcmd.BuildDeps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "mcp",
-		Short: "Discover public MCP servers on the API Gateway",
-		Args:  cobra.NoArgs,
+		Short: "Search the API Gateway catalog and call configured MCP tools",
+		Long: `Search the public API Gateway catalog, then use get with the remote server ID.
+Both commands use application authentication from the selected context.
+An install guide does not configure a server or grant access.
+List and show read local configuration offline. Check, tools and call use only
+the named server's headers. Use --context for contexts/<name>/mcp.json or
+--config for a standalone file. These options are mutually exclusive.`,
+		Example: `  bk-cli mcp search --keyword cmdb --limit 10
+  bk-cli mcp get --id 42
+  bk-cli mcp add demo https://mcp.example.com/demo/mcp/
+  bk-cli mcp list
+  bk-cli mcp show demo
+  bk-cli mcp check demo
+  bk-cli mcp tools demo --jq '.data.tools[].name'
+  bk-cli mcp call demo search --help
+  bk-cli mcp call demo search --body '{"keyword":"cmdb"}'`,
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return cmd.Help()
 		},
 	}
 	cmd.AddCommand(newMCPSearchCmd(deps), newMCPGetCmd(deps))
+	mcpcmd.AddLocalCommands(cmd, GetVersion)
 	return cmd
 }
