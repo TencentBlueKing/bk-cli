@@ -66,6 +66,10 @@ var _ = Describe("marketplace skill commands", func() {
 		Expect(os.Setenv("BK_CLI_CONFIG_DIR", filepath.Join(dir, "config"))).To(Succeed())
 		DeferCleanup(func() { _ = os.Setenv("BK_CLI_CONFIG_DIR", old); _ = os.RemoveAll(dir) })
 	})
+	It("rejects the MCP-only official server filter", func() {
+		_, err := runMarketCommand(newSkillsSearchCmd(testutil.BuildDeps(false)), "--is_official=false")
+		Expect(err).To(MatchError(ContainSubstring("unknown flag: --is_official")))
+	})
 	It("sends only explicit query fields, preserves empty keyword and forwards future enum values", func() {
 		queries := []string{}
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -30,16 +30,21 @@ import (
 const mcpServersPath = "/api/v2/open/mcp-servers/"
 
 func newMCPSearchCmd(deps systemcmd.BuildDeps) *cobra.Command {
-	cmd := newMarketSearchCmd(deps, mcpServersPath, map[string]string{
-		"keyword":  "Search names, titles, descriptions, labels, resources and tools",
-		"category": "Exact category name, e.g. official",
+	cmd := newMarketSearchCmd(deps, mcpServersPath, map[string]marketFilter{
+		"keyword":  {usage: "Search names, titles, descriptions, labels, resources and tools"},
+		"category": {usage: "Exact category name, e.g. official"},
+		"is_official": {
+			usage:  "Filter by official status (`true|false`); omit to include all visible servers",
+			isBool: true,
+		},
 	})
 	cmd.Short = "List or search public MCP servers in the selected context"
 	cmd.Long = `Search the remote API Gateway catalog. Omit filters to list one page.
 Results include installation guidance when available. This command does
 not install servers, read local MCP configuration or call tools.`
 	cmd.Example = `  bk-cli mcp search
-  bk-cli mcp search --keyword cmdb --category official --limit 10 --offset 0
+  bk-cli mcp search --keyword cmdb --is_official=true --limit 10 --offset 0
+  bk-cli mcp search --is_official=false
   bk-cli mcp search --keyword cmdb --jq '.data.data.results[] | {id, name, protocol_type, url, install}'`
 	return cmd
 }

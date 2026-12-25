@@ -56,12 +56,12 @@ Configure a context and log in using the [shared usage guide](skills/bk-cli-shar
 
 ```bash
 bk-cli mcp search
-bk-cli mcp search --keyword cmdb --category official \
-  --jq '.data.data.results[] | {id, name, protocol_type, url, install}'
+bk-cli mcp search --keyword cmdb --is_official=true \
+  --jq '.data.data.results[] | {id, name, is_official, protocol_type, url, install}'
 bk-cli mcp get --id 42
 ```
 
-Omit filters to browse the first page. Replace `42` with an `id` from the results to see server details and tools. Search preserves any installation guidance returned by the gateway. Neither command installs or invokes servers. See the [MCP guide](skills/bk-cli-mcp/SKILL.md) for pagination and setup details.
+Use `--is_official=true` for official servers or `--is_official=false` for non-official servers. Omit this filter to include both. Replace `42` with an `id` from the results to see server details and tools. Search preserves any installation guidance returned by the gateway. Neither command installs or invokes servers. See the [MCP guide](skills/bk-cli-mcp/SKILL.md) for pagination and setup details.
 
 For developers:
 

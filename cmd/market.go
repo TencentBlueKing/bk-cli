@@ -34,12 +34,23 @@ func marketSpec(stage string, headers []string) syslib.RequestSpec {
 	}
 }
 
-func newMarketSearchCmd(deps systemcmd.BuildDeps, path string, filters map[string]string) *cobra.Command {
+type marketFilter struct {
+	usage  string
+	isBool bool
+}
+
+func newMarketSearchCmd(deps systemcmd.BuildDeps, path string, filters map[string]marketFilter) *cobra.Command {
 	var stage string
 	var headers []string
 	cmd := &cobra.Command{Use: "search", Args: cobra.NoArgs}
-	for name, usage := range filters {
-		cmd.Flags().String(name, "", usage)
+	for name, filter := range filters {
+		if filter.isBool {
+			cmd.Flags().Bool(name, false, filter.usage)
+			// Require an explicit value so both --flag false and --flag=false work.
+			cmd.Flags().Lookup(name).NoOptDefVal = ""
+		} else {
+			cmd.Flags().String(name, "", filter.usage)
+		}
 	}
 	cmd.RunE = func(cmd *cobra.Command, _ []string) error {
 		limit, _ := cmd.Flags().GetInt("limit")
@@ -55,8 +66,13 @@ func newMarketSearchCmd(deps systemcmd.BuildDeps, path string, filters map[strin
 			return err
 		}
 		query := map[string]any{}
-		for key := range filters {
-			if cmd.Flags().Changed(key) {
+		for key, filter := range filters {
+			if !cmd.Flags().Changed(key) {
+				continue
+			}
+			if filter.isBool {
+				query[key], _ = cmd.Flags().GetBool(key)
+			} else {
 				query[key], _ = cmd.Flags().GetString(key)
 			}
 		}

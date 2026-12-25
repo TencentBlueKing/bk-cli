@@ -38,11 +38,11 @@ import (
 )
 
 func newSkillsSearchCmd(deps systemcmd.BuildDeps) *cobra.Command {
-	cmd := newMarketSearchCmd(deps, "/api/v2/open/skills/", map[string]string{
-		"keyword":  "Search names, descriptions, tags and related gateways",
-		"tag":      "Exact tag match (case insensitive)",
-		"type":     "platform or gateway; omitted means all",
-		"order_by": "-published_time (server default), -download_count or name",
+	cmd := newMarketSearchCmd(deps, "/api/v2/open/skills/", map[string]marketFilter{
+		"keyword":  {usage: "Search names, descriptions, tags and related gateways"},
+		"tag":      {usage: "Exact tag match (case insensitive)"},
+		"type":     {usage: "platform or gateway; omitted means all"},
+		"order_by": {usage: "-published_time (server default), -download_count or name"},
 	})
 	cmd.Short = "Search the gateway Skill marketplace"
 	cmd.Example = `  bk-cli skills search --keyword monitor

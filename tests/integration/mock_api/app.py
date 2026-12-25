@@ -295,21 +295,6 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
             auth = json.loads(request.headers.get("X-Bkapi-Authorization", "{}"))
             if auth != {"bk_app_code": "demo", "bk_app_secret": "demo-secret"}:
                 return jsonify({"error": "expected_app_identity_only"}), 401
-            if request.path == "/bk-apigateway/prod/api/v2/open/mcp-servers/42/":
-                if request.method != "GET" or request.args:
-                    return jsonify({"error": "unexpected_detail_request"}), 400
-                return jsonify({"data": {
-                    "id": 42,
-                    "name": "bk-cmdb",
-                    "guideline": "Select a business first.",
-                    "tools": [{"tool_name": "list_hosts"}],
-                }})
-            if (
-                request.method != "GET"
-                or request.path != "/bk-apigateway/prod/api/v2/open/mcp-servers/"
-                or request.args.to_dict() != {"keyword": "cmdb", "category": "official", "limit": "5", "offset": "0"}
-            ):
-                return jsonify({"error": "unexpected_search_request"}), 400
             server = {
                 "id": 42,
                 "name": "bk-cmdb",
@@ -318,6 +303,18 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
                     "prompt": "Confirm the tenant before installation.",
                 },
             }
+            if request.path == "/bk-apigateway/prod/api/v2/open/mcp-servers/42/":
+                if request.method != "GET" or request.args:
+                    return jsonify({"error": "unexpected_detail_request"}), 400
+                return jsonify({"data": {**server, "tools": [{"tool_name": "list_hosts"}]}})
+            if request.method != "GET" or request.path != "/bk-apigateway/prod/api/v2/open/mcp-servers/":
+                return jsonify({"error": "unexpected_search_request"}), 400
+            query = request.args.to_dict()
+            if query in ({"is_official": "true"}, {"is_official": "false"}):
+                result = {"is_official": query["is_official"] == "true"}
+                return jsonify({"data": {"count": 1, "results": [result]}})
+            if query != {"keyword": "cmdb", "category": "official", "limit": "5", "offset": "0"}:
+                return jsonify({"error": "unexpected_search_query"}), 400
             return jsonify({"data": {"count": 1, "results": [server]}})
 
         if gateway == "bk-apigateway" and tail.startswith("api/v2/open/skills/"):

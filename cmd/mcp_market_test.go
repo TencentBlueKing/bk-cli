@@ -67,6 +67,16 @@ var _ = Describe("mcp search", func() {
 		Expect(stdout.String()).To(Equal("\"bk-job\"\n"))
 	})
 
+	DescribeTable("previews the explicit official server filter as a boolean", func(args []string, want bool) {
+		Expect(testutil.SetupTestContext("https://example.com")).To(Succeed())
+		env, err := runMarketCommand(newMCPSearchCmd(testutil.BuildDeps(true)), args...)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(env.Request.Params).To(Equal(map[string]any{"is_official": want}))
+	},
+		Entry("official", []string{"--is_official", "true"}, true),
+		Entry("non-official", []string{"--is_official=false"}, false),
+	)
+
 	It("previews only explicit filters on the selected stage without sending a request", func() {
 		Expect(testutil.SetupTestContext("https://example.com")).To(Succeed())
 		env, err := runMarketCommand(
@@ -95,6 +105,8 @@ var _ = Describe("mcp search", func() {
 		_, err := runMarketCommand(newMCPCmd(testutil.BuildDeps(false)), append([]string{"search"}, args...)...)
 		Expect(err).To(MatchError(ContainSubstring(want)))
 	},
+		Entry("missing official filter value", []string{"--is_official"}, "needs an argument"),
+		Entry("invalid official filter", []string{"--is_official=invalid"}, "invalid argument"),
 		Entry("nonpositive limit", []string{"--limit", "0"}, "limit must be greater than 0"),
 		Entry("negative offset", []string{"--offset", "-1"}, "offset must be greater than or equal to 0"),
 		Entry("positional keyword", []string{"cmdb"}, "cmdb"),

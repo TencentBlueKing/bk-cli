@@ -56,12 +56,12 @@ bk-cli skills install skillhub:p_bk-apigateway-skill-creator --agent codex
 
 ```bash
 bk-cli mcp search
-bk-cli mcp search --keyword cmdb --category official \
-  --jq '.data.data.results[] | {id, name, protocol_type, url, install}'
+bk-cli mcp search --keyword cmdb --is_official=true \
+  --jq '.data.data.results[] | {id, name, is_official, protocol_type, url, install}'
 bk-cli mcp get --id 42
 ```
 
-不传筛选条件时列出第一页。将 `42` 替换为搜索结果中的 `id`，即可查看服务详情和工具列表。搜索结果保留网关返回的安装指引。两个命令都不会安装或调用服务。分页和接入说明见 [MCP 使用指引](skills/bk-cli-mcp/SKILL.md)。
+`--is_official=true` 只看官方服务，`--is_official=false` 只看非官方服务，省略时两者都可见。将 `42` 替换为搜索结果中的 `id`，即可查看服务详情和工具列表。搜索结果保留网关返回的安装指引。两个命令都不会安装或调用服务。分页和接入说明见 [MCP 使用指引](skills/bk-cli-mcp/SKILL.md)。
 
 开发者：
 

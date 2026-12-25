@@ -329,7 +329,7 @@ dry-run 只做参数和来源形态校验：Hub 来源走共享请求预览，�
 
 ### 5.11 根级 `mcp`
 
-`mcp search` 与 `skills search` 共用市场搜索逻辑，使用所选 context 的应用认证访问 `bk-apigateway` 的 `GET /api/v2/open/mcp-servers/`。只发送显式指定的 `--keyword`、`--category`、`--limit` 和 `--offset`。每次读取一页，保留 `.data.data.results[]` 中服务端提供的 `install` 等字段，不执行安装指引或读取本地 MCP 配置。
+`mcp search` 与 `skills search` 共用市场搜索逻辑，使用所选 context 的应用认证访问 `bk-apigateway` 的 `GET /api/v2/open/mcp-servers/`。只发送显式指定的 `--keyword`、`--category`、`--is_official`、`--limit` 和 `--offset`。`--is_official` 按 MCP Server 的官方状态筛选，显式传入 `false` 时只查询非官方服务，省略时不发送该参数。每次读取一页，保留 `.data.data.results[]` 中服务端提供的 `install` 等字段，不执行安装指引或读取本地 MCP 配置。
 
 `mcp get --id <ID>` 复用相同的应用认证，校验十进制正整数 ID 后直接调用 `GET /api/v2/open/mcp-servers/{mcp_server_id}/`。详情位于 `.data.data`，不额外请求列表或连接 MCP Server。
 
