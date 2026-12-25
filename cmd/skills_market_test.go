@@ -21,7 +21,6 @@ package cmd
 import (
 	"archive/zip"
 	"bytes"
-	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -31,7 +30,6 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
-	"github.com/spf13/cobra"
 
 	"github.com/TencentBlueKing/bk-cli/cmd/system/testutil"
 	"github.com/TencentBlueKing/bk-cli/internal/output"
@@ -54,19 +52,6 @@ func testSkillZip() []byte {
 	}
 	Expect(z.Close()).To(Succeed())
 	return buf.Bytes()
-}
-
-func runMarketCommand(cmd *cobra.Command, args ...string) (*output.Envelope, error) {
-	var buf bytes.Buffer
-	cmd.SetOut(&buf)
-	cmd.SetArgs(append([]string{}, args...))
-	err := cmd.Execute()
-	if err != nil {
-		return nil, err
-	}
-	var env output.Envelope
-	Expect(json.Unmarshal(buf.Bytes(), &env)).To(Succeed())
-	return &env, nil
 }
 
 var _ = Describe("marketplace skill commands", func() {

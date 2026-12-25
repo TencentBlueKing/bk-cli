@@ -131,7 +131,8 @@ Rules that should stay true:
 | `cmd/context` | Context lifecycle commands |
 | `cmd/doctor.go` | Root-level environment diagnostics command |
 | `cmd/update` | Self-update command |
-| `cmd/mcp.go` | Root `mcp search/get` for public MCP servers |
+| `cmd/mcp.go` | Root `mcp` command and subcommand registration |
+| `cmd/mcp_market.go` | Remote `mcp search/get` for public MCP servers |
 | `cmd/market.go` | Shared API Gateway marketplace requests and search flags for MCP and Skills |
 | `cmd/skills*.go` | Root `skills list/read/search/download/install`; embedded guidance, marketplace requests, and installation orchestration |
 | `cmd/system` | Public system commands plus YAML/Go action registration |
