@@ -24,11 +24,41 @@ bk-cli doctor
 
 无需单独安装。`bk-cli skills list` 列出随当前版本发布的指引，`bk-cli skills read bk-cli-shared` 可离线查看共享用法。安装 CLI 的方法见[用户指南](user-guide.md#2-安装)。
 
-### 从 GitHub 安装 Skill 失败或无法访问 GitHub 怎么办？
+### 安装时报错 `Permission denied` 或 `Could not read from remote repository`
 
-从 GitHub 安装需要本机有 `git`、网络可达且当前 Git 身份能读取仓库。遇到 `Permission denied` 或 `Could not read from remote repository` 时，先检查这些条件。蓝鲸登录凭据不会提供 GitHub 访问权限。
+用 [npx skills](https://www.npmjs.com/package/skills) 从 GitHub 安装时，工具会通过 Git 获取仓库。请确保本机已安装 `git`，网络能访问 GitHub，当前 Git 身份有权读取目标仓库。`bk-cli auth login` 管理的是蓝鲸凭据，不能代替 Git 认证。
 
-如果已有可信的完整 Skill 目录或 zip，可以从本地安装。若目标 Skill 已发布到可访问的网关市场，也可以从 SkillHub 安装。参见 [Skill 来源和安装指引](../skills/bk-cli-skills/SKILL.md)。
+```bash
+npx skills add https://github.com/TencentBlueKing/bk-cli.git
+```
+
+如果 Git 能读取仓库，但写入时提示 `Permission denied`，请检查安装目录的写权限。如果机器无法访问 GitHub，可以按下一条说明从本地目录安装。
+
+### 机器所在的区域无法访问 GitHub 怎么办？
+
+如果只需要查阅 bk-cli 内置指引，直接使用 `bk-cli skills list` 和 `bk-cli skills read` 即可。需要把 Skill 安装到 Agent 的工作目录时，可以通过文件分发。
+
+先在能访问 GitHub 的机器上下载仓库。
+
+```bash
+git clone --depth 1 https://github.com/TencentBlueKing/bk-cli.git
+```
+
+将 [bk-cli/skills](https://github.com/TencentBlueKing/bk-cli/tree/master/skills) 目录打包并传到目标机器，解压到 `./bk-cli/skills/`。保留每个 Skill 的完整目录，包括 `SKILL.md` 和随附的 `references/` 等文件。
+
+在目标机器上可以用 `bk-cli` 从本地目录安装，每次安装一个 Skill。以下命令安装共享指引。
+
+```bash
+bk-cli skills install ./bk-cli/skills/bk-cli-shared
+```
+
+如果目标机器已能运行 `npx skills`，也可以指定本地路径。完全离线时需提前准备好该工具及其依赖。
+
+```bash
+npx skills add ./bk-cli/skills
+```
+
+若目标 Skill 已发布到当前环境可访问的网关市场，还可以从 SkillHub 安装。参见 [Skill 来源和安装指引](../skills/bk-cli-skills/SKILL.md)。
 
 ## context
 
@@ -100,15 +130,43 @@ bk-cli context init --bk_api_url_tmpl='https://bkapi.example.com/api/{gateway_na
 
 https://bk.tencent.com/docs/markdown/ZH/APIGateway/1.17/UserGuide/Explanation/access-token.md
 
-### 为什么能在产品页面操作，用 CLI 调用却提示权限不足？
+### 我可以使用非自己 app 签发的 access_token 吗？例如 aidev 或蓝鲸监控 MCP 签发的？
 
-产品页面和网关 API 的认证与授权要求可能不同。先确认当前 context 和登录身份，再检查目标 API 是否要求应用身份、用户身份以及接口授权。业务系统还可能校验用户对目标资源的操作权限。
+只有在签发应用允许的用途和授权范围内才能使用。`access_token` 同时关联应用和用户。用其他应用签发的 `access_token` 调用接口时，网关识别到的是这个 token 关联的应用身份。
 
-- `bk_app_code` 和 `bk_app_secret` 提供应用身份，`bk_ticket` 或 `bk_token` 提供用户身份。
-- `access_token` 关联签发应用和用户。由其他应用签发的 token 使用该应用的身份，其接口授权范围可能与自己的应用不同。
-- `personal_token` 是独立的个人凭据，适用于支持 Bearer 认证的部署和接口。实际权限由服务端判断。
+例如，使用 AIDev 或蓝鲸监控 MCP 对应应用签发的 `access_token` 时，请求使用的是 AIDev 或监控应用的 `app_code`。如果它只申请了自己系统的接口权限，调用其他要求应用授权的接口就可能被拒绝。给你自己的应用申请权限，也不会改变这个 token 对应应用的权限。
 
-`bk-cli auth check` 只检查本地凭据。遇到 403 时，按[权限排查说明](user-guide.md#403-不一定都是同一种权限问题)区分网关权限与业务权限。
+如果需要为自己的应用申请接口权限，请联系应用开发者。`bk-cli apigateway apply_gateway_permission` 要求提供 `bk_app_code` 和 `bk_app_secret`，不能用 `access_token` 或 `personal_token` 代替。
+
+### 有没有可能就以个人 access_token 通用？有个人 access_token 其实就知道是谁了，就能知道这个人对某个系统有哪些权限
+
+不能仅凭用户身份判断所有接口都可以调用。产品页面使用的接口和接入网关的接口可能不同，认证和授权要求也可能不同。
+
+例如，Agent 通过 Playwright 打开浏览器，使用你的登录态在产品页面上操作成功，说明你有权完成这次页面操作。使用 `bk-cli api` 或系统命令时，请求走的是目标系统接入蓝鲸 API 网关的接口。**是否需要应用身份、是否需要申请接口权限，取决于该网关接口的配置。**
+
+1. 接口要求应用认证，但不要求申请接口权限时，仍需提供应用身份，可以省去接口权限申请和审批。例如 `bk-cli apigateway list_gateways`。
+2. 接口只要求用户认证时，例如蓝盾 DevOps 的 `get_build_list`，网关不要求应用身份。需要提供该环境认可的有效用户凭据，业务系统仍可能检查用户对项目或流水线的权限。
+3. 接口同时要求应用认证和接口授权时，即使用户在产品页面有权限，调用应用也需要获得相应的接口授权。
+
+支持个人 token 的部署可以用 `bk-cli auth login --personal_token='<personal-token>'` 登录。`personal_token` 和 `access_token` 是两种不同的凭据。前者通过 Bearer 认证调用获准访问的接口，可用范围由服务端决定。
+
+### 当前的权限是怎么控制的？
+
+**请求携带的身份**
+
+- `bk_app_code` + `bk_app_secret` 代表应用。
+- `bk_ticket` 或 `bk_token` 代表用户。
+- `access_token` 关联应用和用户。
+- `personal_token` 是独立的个人凭据，适用于支持 Bearer 认证的接口。
+
+**接口调用权限与业务权限**
+
+- **接口调用权限**。应用在蓝鲸开发者中心注册。如果网关接口启用了应用权限校验，调用应用需要获得目标网关或对应接口的授权。
+- **业务权限**。业务系统根据当前用户和操作对象做授权判断，例如通过权限中心检查用户能否查看某个项目或执行某条流水线。
+
+如果两类权限都要校验，应用获得接口授权、用户拥有相应业务权限，调用才能通过这两项检查。给应用开通接口权限不会同时授予用户业务权限，反之亦然。
+
+`bk-cli auth check` 只检查本地凭据。遇到 403 时，按[权限排查说明](user-guide.md#403-不一定都是同一种权限问题)确认是哪一层拒绝了请求。
 
 ### 应用如何申请调用对应网关的权限？
 
