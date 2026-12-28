@@ -1,46 +1,14 @@
 # AGENTS.md — Integration Harness Guide
 
-This file is for coding agents working inside `tests/integration/`.
-It explains how to add or update integration coverage without drifting
-from the current harness contract.
+Use this guide for public system coverage, root command regressions and mock-backed edge cases. The runner executes the real CLI against isolated services. Start with [verification](#verification-workflow) to choose Compose or local execution.
 
-## Purpose
-
-The integration harness validates the real built `bk-cli` binary through
-declarative YAML cases. Docker Compose provides the default isolated services;
-the Verification Workflow below also permits local execution when Docker
-is unavailable.
-
-Coverage expectation:
-
-- keep one happy-path case for every public system action
-- add extra negative cases only for selected risky mutating actions
-
-Use this area when you need to:
-
-- add coverage for a newly introduced public system
-- add coverage for a new action under an existing system
-- add more CLI regression coverage for `context`, `auth`, or `api`
-- add mock-backed edge-case coverage that `httpbin` cannot express
-
-## Mental Model
-
-Keep these directory roles distinct:
-
-- `cases/`: checked-in runnable scenarios, one `.yaml` file per scenario
-- `fixtures/`: shared seed config and environment defaults reused by many cases
-- `mock_api/`: centralized synthetic upstream behavior
-- `runner/`: case loader, selector, executor, and report writer
-- `artifacts/latest/`: generated outputs only, never author source here
-
-When you are adding coverage, the usual edit surface is:
-
-- one new file under `cases/`
-- sometimes `mock_api/app.py`
-- sometimes `README.md` when the workflow changes
-
-Do not invent extra ad hoc helper directories unless the current runner
-really cannot support the new case shape.
+| Path | Responsibility |
+| --- | --- |
+| `cases/` | One runnable YAML scenario per file. Cover every public system action with a happy path and add focused negative cases for risky mutations. |
+| `fixtures/` | Shared seed config and environment defaults. |
+| `mock_api/app.py` | Synthetic responses when HTTP protocol checks alone are insufficient. |
+| `runner/` | Case loading, selection, execution and reporting. Reuse its capabilities before adding helpers. |
+| `artifacts/latest/` | Generated reports only. Keep them out of source control. |
 
 ## File Placement Rules
 

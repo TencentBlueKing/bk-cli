@@ -2,12 +2,17 @@
 
 ## 1. 文档定位
 
-本文档是 bk-cli 的统一设计说明，面向两类读者：
+本文供开发者和编码 Agent 核对分层、模块职责、公共契约及扩展边界。按任务定位：
 
-- 开发者：需要理解项目分层、模块职责、扩展方式、测试约束和演进边界。
-- Agent：需要快速判断命令应如何实现、输出应遵循什么契约、在哪一层扩展，以及如何避免破坏自动化兼容性。
+| 任务 | 阅读 |
+|---|---|
+| 定位依赖、命令或请求入口 | §2–5，先选包，再查共享请求路径 |
+| 变更输出、错误、预览或结果投影 | §6–7，核对 stdout、stderr、退出码及 envelope |
+| 变更配置、认证、URL 或 headers | §8–9，核对优先级、凭据选择与脱敏 |
+| 新增命令或 action | §10–12，[system 扩展流程](../.agents/skills/create-bk-cli-system/SKILL.md)提供模板及检查项 |
+| 修改 MCP 或 Skill 安装实现 | [MCP 设计](mcp-design.md)或 [Skill 安装设计](skills-design.md) |
 
-如果 `README.md`、`AGENTS.md` 与本文档存在表达差异，应优先以本文档作为当前实现层面的设计基线，再结合测试与当前实现核对真实行为。
+README、AGENTS.md 与本文档表述不一致时，以本文档作为设计基线。实现与文档有差异时，先用当前代码和测试确认对外行为，再判断修正文档还是实现。
 
 ## 2. 架构速览
 
@@ -60,26 +65,7 @@ cmd/*        -> Cobra 命令层，负责参数与调用编排
 main.go      -> 程序入口，负责执行与退出码
 ```
 
-从功能视角，系统可以理解为四层：
-
-```text
-快捷层（未来）
-  例：bk-cli demo +create
-
-系统命令层
-  例：bk-cli apigateway list_gateways
-  例：bk-cli devops pipeline get_build_list
-  来源：YAML 定义 action 或 Go-implemented action
-
-原始 API 层
-  例：bk-cli api bk-iam GET /path
-  能力：URL 构造、请求构建、认证头、响应封装
-
-基础层
-  能力：context、config、credential、output
-```
-
-如果想从"命令执行过程"而不是"静态分层"理解 CLI，可以看下面这张流转图。它强调四类命令在当前实现中的主路径，以及它们最终如何落到本地状态、远端 API 和统一输出契约上。
+§2 展示逻辑层次。系统命令层同时包含扁平 action（如 `bk-cli apigateway list_gateways`）和可选子系统（如 `bk-cli devops pipeline get_build_list`）。以下流程图补充四类命令如何写本地状态、请求远端并统一输出。
 
 ```mermaid
 flowchart TD
@@ -226,11 +212,12 @@ flowchart TD
 - 解析并校验请求级 `--header` 输入。
 - 统一 header 覆盖优先级、tenant 优先级、timeout override、dry-run 与 verbose 行为。
 - 把一次请求从 runtime 状态转换为最终 `api.Request` 并执行。
-- 设置 `RequestSpec.HandleResponse` 时禁用重定向。仅 HTTP 200 由回调消费响应体，成功结果写入 envelope 的 `data`，回调错误直接返回。其他状态或未设置回调时仍按默认规则解析。共享层负责响应头、脱敏日志和关闭响应体。
-- 发送请求或默认响应读取失败时，默认返回系统错误。设置 `RequestSpec.HandleTransportError` 后，由回调接收可用的网关响应头和错误，并负责一次性报告结果。参数校验、认证失败和 `HandleResponse` 自身的错误不进入该回调。
-- dry-run 不发送请求，也不触发这两个回调。
+- dry-run 在本地构造计划，不发送请求，也不调用响应或传输失败回调。
 
-它的目标是避免 `bk-cli api` 与 system action 各自维护一套近似但不完全一致的请求执行逻辑。
+| 回调 | 触发条件 | 责任及结果 |
+|---|---|---|
+| `HandleResponse` | 已配置回调，且响应为 HTTP 200 | 回调消费响应体，返回作为 envelope `data` 的结构或直接返回错误。共享层禁用重定向，负责关闭响应体、保留响应头及脱敏日志。其他状态按默认规则解析。 |
+| `HandleTransportError` | 发送失败，或默认响应读取失败 | 回调接收可用的网关响应头和错误，必须返回非空错误并负责一次性报告。默认使用系统错误，参数校验、认证失败和 `HandleResponse` 返回的错误不触发此回调。 |
 
 ### 5.6 `internal/system`
 
@@ -685,9 +672,9 @@ YAML action 必须显式配置 `authConfig`，用于声明当前资源需要哪�
 
 新增命令至少要满足以下要求：
 
-1. stdout 只输出成功 envelope。
-2. stderr 只输出错误 envelope 或 verbose/progress 信息。
-3. 返回正确退出码。
+1. stdout 输出结果 envelope，包括远端失败的 HTTP envelope。帮助、补全及显式原始输出例外见 §6.1。
+2. CLI 错误 envelope 和 verbose/progress 信息写 stderr。
+3. 以 §6.3、§7.2 和 §7.3 的规则区分进程退出码、HTTP 状态及 `ok`。
 4. `--help` 含真实示例。
 5. 网关请求支持 `--dry-run`。其他远端操作应明确预览范围，在本地拒绝不支持的预览。
 6. 若涉及共享行为，优先复用已有 `internal/*` 能力。
@@ -878,4 +865,4 @@ runner 必须按类型读取 flag 值，避免把数字错误地序列化为字�
 
 对于开发者，新增功能前先判断应落在哪一层，再决定修改 `internal/*`、`cmd/*` 或 YAML action。对于 Agent，执行任务前应先确认目标是"改公共契约"还是"加一条命令"，避免把一次局部扩展做成跨层耦合修改。
 
-如果需要修改输出格式、错误码、上下文行为或 action schema，请把它视为设计变更，而不是普通文案调整。此类变更应同步更新本文档、相关帮助文本，以及必要的规格说明。
+修改输出格式、错误码、context 行为或 action schema 属于公共契约变更。同步更新本文档、命令帮助及必要的规格说明。

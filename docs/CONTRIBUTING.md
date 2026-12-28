@@ -1,47 +1,27 @@
-# Contributing to bk-cli
+# 参与 bk-cli 开发
 
-蓝鲸团队秉持开放的态度，欢迎志同道合的开发者一起贡献项目。在开始之前，请认真阅读以下指引。
+贡献代码前请确认接受 [MIT 许可证](../LICENSE.txt)。首次提交代码还需签署[腾讯贡献者许可协议](https://bk-cla.bktencent.com/TencentBlueKing/bk-cli)。
 
-## 代码协议
+## Issues
 
-[MIT LICENSE](../LICENSE.txt) 为 bk-cli 的开源协议，任何人贡献的代码都会受此协议保护，贡献代码前请确认是否接受该协议。
+先搜索[已有 Issue](https://github.com/TencentBlueKing/bk-cli/issues)。已有相同问题或近似需求时，请在原讨论中补充信息。准备动手时说明方案和进度，避免重复开发。
 
-## 贡献功能与特性
-
-如果想为 bk-cli 项目贡献功能与特性，请参考以下步骤：
-
-- 检查已有的 [Issues](https://github.com/TencentBlueKing/bk-cli/issues) 中是否有与需要的功能 **相关或近似** 的，若存在则请在该 issue 中进行讨论
-- 若不存在相关的 issue，您可以创建新的 issue 来描述你的功能需求，蓝鲸团队会定期检查并参与讨论
-- 若团队认同该功能，则需要您在 issue 中进一步补充相关设计、实现细节、测试用例等信息
-- 在遵守 [蓝鲸开发规范](https://bk.tencent.com/docs/document/7.0/250/46218) 的前提下，完成功能编码，补充相应的单元测试及文档
-- 如果是首次向蓝鲸项目提交代码，您还需要签署 [腾讯贡献者许可协议](https://bk-cla.bktencent.com/TencentBlueKing/bk-cli)
-- 提交 [Pull Request](https://github.com/TencentBlueKing/bk-cli/pulls) 到 `master` 分支并关联对应的 issue，PR 中应包含代码、文档及单元测试
-- 蓝鲸团队将及时对 PR 内容进行 Review，在通过后合并到 `master` 分支中
-
-> 注意：为保证代码质量，对于大的特性与功能，在不影响现有服务功能的前提下，蓝鲸团队推荐尽可能拆分需求，分多次提交 PR 进行 Review，此种做法有利于缩短 Review 时间。
+- **功能建议**。说明场景和期望行为。团队会定期查看并参与讨论。确认方向后，在 Issue 里补充设计、实现细节和测试用例。
+- **缺陷报告**。提供操作系统、开发语言版本、bk-cli 版本或提交 ID、脱敏日志和准确的复现步骤。尽量附上复现脚本或工具。
 
 ## 如何开始
 
-想要贡献代码，建议请先参考以下文档搭建你的本地开发环境
+1. Fork 仓库，同步上游 `master` 并从中创建分支，例如 `fix/query-encoding`。
+2. 按[开发环境指南](develop-environment-guide.md)构建并运行测试。新增系统或操作时参考[扩展开发指南](develop-extension-guide.md)。
+3. 遵循[蓝鲸开发规范](https://bk.tencent.com/docs/document/7.0/250/46218)，同步更新代码、注释、文档和测试。修复缺陷时应确保回归用例能在修复前复现问题。
 
-- [bk-cli 开发环境搭建](develop-environment-guide.md)
-- [bk-cli 扩展开发指南](develop-extension-guide.md)
+## Git Commit 规范
 
-## GIT Commit 规范
-
-蓝鲸团队推荐以 **简短且准确** 的 commit 信息来描述你修改的内容，格式参考如下：
-
-```bash
-git commit -m '标记: 提交的概要注释'
-```
-
-示例:
+提交信息和 PR 标题使用 `标记: 简短说明`，例如
 
 ```bash
 git commit -m 'fix: 修复请求预览中查询参数重复编码的问题'
 ```
-
-### 标记说明
 
 | 标记       | 说明            |
 |----------|---------------|
@@ -56,32 +36,6 @@ git commit -m 'fix: 修复请求预览中查询参数重复编码的问题'
 
 ## Pull Request
 
-如果你已经在处理某个 issue，对此已经有合理的解决方案，建议你在该 issue 上进行回复，让蓝鲸团队或其他开发者、使用者了解到你对该问题有兴趣，且取得了积极的进展，防止重复开发建设，避免人力浪费。
-
-我们欢迎大家贡献代码来共建 bk-cli，也非常乐意与大家磋商解决方案，期待大家提交 PR。
-
-建议提交修复的步骤：
-
-- Fork 本仓库，并同步上游 `master` 分支
-- 从 `master` 创建修复分支，例如 `fix/query-encoding`
-- 修复代码中的问题，并调整相关文档、注释等
-- 调整测试用例，尽可能覆盖各种场景；如果是 bugfix，请确保在没有修复代码的情况下，无法通过该测试用例
-- 在本地验证受影响的 CLI 命令，并且通过所有单元测试
-- 提交 PR 等待蓝鲸团队成员 Review 与合并
-
-对于 issue 的修复，蓝鲸团队希望单个 PR 能涵盖所有相关的内容，包括但不限于代码，修复文档与使用说明。
-
-> 注：请确保 PR title 遵循 Git Commit 规范，在开发过程中请控制单个 PR 中的 commit 数量，避免无效的反复提交。
-
-## Issues
-
-蓝鲸团队使用 [Issues](https://github.com/TencentBlueKing/bk-cli/issues) 进行 bug、特性追踪。
-
-当提交相关的 bug 时，请查找已存在或者相似的 issue 以保证不存在重复的情况。
-
-如果确认是一个新的 bug，提交 issue 时请包含以下的信息：
-
-- 你所使用的操作系统、开发语言版本等信息
-- 当前你使用的版本信息，例如 version，commit id
-- 出现问题时，相关模块的日志输出（注意不要包含敏感信息）
-- 重现该问题的准确步骤，如：提交重现脚本/工具会比大量描述更加有用
+- 在本地验证受影响的命令，运行全部单元测试及[适用检查](../AGENTS.md#change-checklist)。
+- 向 `master` [提交 PR](https://github.com/TencentBlueKing/bk-cli/pulls) 并关联 Issue。让一次修复包含相关实现、测试和使用说明，整理重复提交。
+- 大功能可拆成多个独立 PR，每一步都保持现有功能可用。蓝鲸团队审查通过后合入 `master`。

@@ -2,15 +2,35 @@
 
 [总设计](design.md)说明共享请求和输出契约。命令参数、安装目录和使用示例见 [Skill 使用指引](../skills/bk-cli-skills/SKILL.md)。
 
+| 层 | 职责 | 入口 |
+|---|---|---|
+| 命令 | 区分内置文档读取、市场 API、安装来源与输出 | [cmd/skills.go](../cmd/skills.go) |
+| 来源解析 | 选择来源、解析 GitHub ref、获取和发现候选 | [internal/skillsource](../internal/skillsource) |
+| 包处理 | 校验完整包、计算内容 hash、暂存、复制、替换及安装追踪 | [internal/skillpkg](../internal/skillpkg) |
+
 ## 来源与选择
 
 `skills` 直接注册在 root 的 `cmd/skills*.go`，不属于 public system，也不使用 `actions.yaml`。`list/read` 保持读取当前二进制内置指引的行为；`search/download/install` 提供市场发现、制品获取和安装。市场访问复用 `systemcmd.ResolveRuntime -> internal/system -> internal/requestexec`，不另建 HTTP 客户端。
 
-`install <source>` 先解析来源，再获取、发现并选择一个 Skill，最后交由共享包能力复制和追踪。接受 `skillhub:ID`（也接受裸 `p_`/`g_` 市场 ID）、`owner/repo`、GitHub HTTPS 仓库 URL（含 `.git` 或 `/tree/<ref>/<path>`）、本地目录和 zip。GitHub tree 地址的 ref 可以含斜线，不能简单按第一个斜线切分；`--ref` 选择 Git ref，`--version` 只选择 Hub 版本。来源发现多个 Skill 且未指定 `--skill NAME` 时返回带可复制相对路径候选的 `skill_selection_required`，名称歧义用同一错误码，无匹配仍为 `skill_not_found`。不交互、不批量安装；Hub 来源不接受 `--skill`，在请求前拒绝。本地路径纯语法解析支持平台分隔符和 home 展开，不以存在性覆盖 GitHub 简写含义。
+`install <source>` 的顺序为解析来源、获取并发现候选、选择一个 Skill、校验、复制和追踪。无需交互，一次只安装一个 Skill。
 
-Git checkout 在创建临时工作目录前，将可信的系统临时父目录解析为规范路径；用户来源目录祖先可以经过软链接；checkout 内选择的子目录和包内路径仍拒绝符号链接。候选发现跳过 `.git` 目录，不跟随链接，忽略无关的特殊文件和无效 Skill 元数据；选中包仍须独立完成严格校验。裸 selector 优先匹配 frontmatter name，找不到名称才匹配相对目录；`./path` 明确选择目录，`.` 选择根目录，候选提示使用这两种形式以保证选择身份往返一致。Git/local 来源快照在每一层排除 `.git` 目录及普通 worktree `.git` 文件，不读取其内容，不计入包大小、条目限制、内容 hash 或安装文件。已安装目标的快照只排除根安装记录，其他实际内容（包括 zip 安装的普通 `.git` 文件或目录）均参与 hash 和修改检查。
+| 来源 | 识别和版本 | 选择约束 |
+|---|---|---|
+| SkillHub | `skillhub:ID` 或裸 `p_`/`g_` 市场 ID。仅 `--version` 选择 Hub 版本。 | `--skill` 在请求前拒绝。 |
+| GitHub | `owner/repo` 或 HTTPS 仓库 URL，含 `.git` 或 `/tree/<ref>/<path>`。`--ref` 选择 Git ref，ref 可含斜线。 | Git 使用本机已有认证，BlueKing 凭据不传给 Git。 |
+| 本地 | 完整目录或 zip。路径按语法识别，支持平台分隔符及 `~/`，文件存在性不会覆盖 GitHub 简写。 | 选中的包必须通过同等的包校验。 |
+
+多候选未选择或名称歧义时返回 `skill_selection_required`，并提供可复制的相对路径。无匹配返回 `skill_not_found`。裸 selector 优先匹配 frontmatter name，再匹配相对目录。`./path` 明确选目录，`.` 选择根目录。候选提示按这两种格式给出路径，可用于重新选择同一目录。
+
+### GitHub ref 与目录校验
+
+Git checkout 在创建临时工作目录前，将可信的系统临时父目录解析为规范路径；用户来源目录祖先可以经过软链接；checkout 内选择的子目录和包内路径仍拒绝符号链接。候选发现跳过 `.git` 目录，不跟随链接，忽略无关的特殊文件和无效 Skill 元数据；选中包仍须独立完成严格校验。
 
 GitHub tree URL 的 ref 与子目录分别校验：未解析的 suffix 先按安全相对路径检查，解析最长匹配分支/标签后再校验所选 ref 与子目录；允许 `.agents`、`.claude`，继续拒绝穿越、`.git`、控制字符及链接。远端公告采用 Git 分支/标签格式校验，允许无关合法名称中的 shell 标点；用户输入及最终所选 ref 保持严格校验。公告继续校验 hash、HEAD、分支/标签命名空间和 peeled tag 记录；fetch 的参数始终是解析出的固定 commit。
+
+### 内容快照
+
+Git/local 来源快照在每一层排除 `.git` 目录及普通 worktree `.git` 文件，不读取其内容，不计入包大小、条目限制、内容 hash 或安装文件。已安装目标的快照只排除根安装记录，其他实际内容（包括 zip 安装的普通 `.git` 文件或目录）均参与 hash 和修改检查。
 
 ## 市场与包校验
 
@@ -21,7 +41,7 @@ GitHub tree URL 的 ref 与子目录分别校验：未解析的 suffix 先按安
 
 下载通过共享请求层的 `HandleResponse` 消费 HTTP 200 响应。SkillHub 下载回调把响应体流式写入临时 zip，限制压缩包 **32 MiB**、解压总量 **128 MiB**、包条目数（含目录及隐式父目录）**4096**。在保存 zip 或解压前完整校验包，包括所有条目的内容及完整性，而不只检查目录表；临时文件在成功和失败路径均清理。最终落地结果生成后才执行 `--jq`，二进制内容不进入 stdout 或 verbose 日志。
 
-`internal/skillsource` 负责来源解析、GitHub/local 获取与发现选择；Git 来源需要系统已安装 `git`，复用现有 Git 认证，不传递 BlueKing 凭据。`internal/skillpkg` 负责完整目录校验、内容 hash、暂存、复制、整体替换及安装追踪。市场 zip 必须恰有一个合法顶层目录，含有效 frontmatter 的 `SKILL.md`，其 name 与目录名一致、description 非空；拒绝越界路径、绝对路径、Windows 盘符或反斜杠路径、符号链接和特殊文件，完整验证后才提交。复制保留 references/scripts/assets 的相对结构，不执行脚本，不创建符号链接。权限归一化为目录 0755、普通文件 0644，可保留普通文件的可执行位。
+GitHub 来源需要本机已安装 `git`。市场 zip 必须恰有一个合法顶层目录，含有效 frontmatter 的 `SKILL.md`，其 name 与目录名一致、description 非空；拒绝越界路径、绝对路径、Windows 盘符或反斜杠路径、符号链接和特殊文件，完整验证后才提交。复制保留 references/scripts/assets 的相对结构，不执行脚本，不创建符号链接。权限归一化为目录 0755、普通文件 0644，可保留普通文件的可执行位。
 
 ## 安装与替换
 
@@ -35,7 +55,25 @@ GitHub tree URL 的 ref 与子目录分别校验：未解析的 suffix 先按安
 
 `skills search` 保留上游响应结构，列表位于 `.data.data.results[]`。`skills download` 仅 HTTP 200 进入包处理并视为成功，`data` 为 `skill_id`、`version`、`name`、`mode`（save/extract）、绝对 `path`、`filename`、zip 字节数 `size`、`overwritten`，extract 另有 `files`；失败响应仍保留上游状态与数据。Hub 安装复用下载回调，成功数据替换为安装结果；Git/local 安装返回本地成功 envelope，不伪造 HTTP 状态。所有结果在落地和状态判断完成后再投影。
 
-下载已有目标且没有 `--force` 返回 `target_exists`（exit 1）；非法目标路径为 `invalid_argument`（exit 1），无效的本地来源包/元数据为 `invalid_source`（exit 1）；HTTP 200 的无效包或超限返回 `invalid_skill_package`（exit 2）；本地 I/O 错误为 exit 2。HTTP 404 保留上游响应，附加 ID/版本不存在、归档、网关停用或租户不可见的排查提示。3xx 保持禁止跟随并附直接返回 zip 的部署提示；下载回调错误只在最终打印时附加最多 256 字节且无控制字符的两个 request ID 头，不扩展到任意响应头。`--dir`、默认保存 cwd 和 Hub 安装父目录都在请求前做只读合法性预检；该检查不保证后续权限、磁盘空间或目录状态。能提前确定的 zip 目标先检查冲突；需要下载才能获知的文件名或 Skill 名称在校验后检查。HTTP 200 已计入下载数，即使后续包校验、落地或投影失败也不撤销。下载及安装不自动重试。
+### 错误分类与请求边界
+
+| 条件 | 结果 |
+|---|---|
+| 下载目标已存在且没有 `--force` | `target_exists`，退出码 1 |
+| 非法目标路径 | `invalid_argument`，退出码 1 |
+| 无效本地包或元数据 | `invalid_source`，退出码 1 |
+| HTTP 200 但包无效或超限 | `invalid_skill_package`，退出码 2 |
+| 本地 I/O 错误 | 退出码 2 |
+| HTTP 404 | 保留上游响应，提示检查 ID、版本、归档、网关停用或租户可见性 |
+| HTTP 3xx | 禁止跟随，提示核对部署是否直接返回 zip |
+
+下载回调错误只在最终打印时附加 `X-Request-Id` 和 `X-Bkapi-Request-Id`，每个值最多 256 字节并且不能含控制字符。其他响应头留在正常响应路径。
+
+`--dir`、默认保存 cwd 和 Hub 安装父目录在请求前做只读合法性预检。预检不保证后续权限、磁盘空间或目录状态。能提前确定的 zip 目标先检查冲突。需要下载才能获知的文件名或 Skill 名称等到校验后再检查。
+
+HTTP 200 已计入下载数，即使后续包校验、落地或投影失败也不撤销。下载及安装不自动重试。
+
+### 预览与投影
 
 dry-run 只做参数和来源形态校验：Hub 来源走共享请求预览，安装补充 `data.dir/source/mode`，不发请求，也不读写安装文件或调用响应回调；Git/local 来源只报告安装计划，不获取 Git、遍历或读取来源内容、验证包或写入目标，因此不能断言候选 Skill、内容 hash 或目标冲突。安装测试只使用临时 source/project/home/target，不能触碰 worker 的 runtime skills。
 

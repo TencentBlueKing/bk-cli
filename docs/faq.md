@@ -1,6 +1,8 @@
 # bk-cli FAQ
 
-> 高频问题汇总。使用指南见 [user-guide.md](user-guide.md)，扩展开发见 [develop-extension-guide.md](develop-extension-guide.md)。
+[用户指南](user-guide.md) · [扩展开发指南](develop-extension-guide.md)
+
+[安装与 Skill](#安装与-skill) · [环境配置](#context) · [登录与权限](#auth) · [网关查询](#apigateway) · [请求报错](#请求报错)
 
 ## 基本问题
 
@@ -22,7 +24,7 @@ bk-cli doctor
 
 ### 查阅使用指引需要另装 Skill 吗？
 
-无需单独安装。`bk-cli skills list` 列出随当前版本发布的指引，`bk-cli skills read bk-cli-shared` 可离线查看共享用法。安装 CLI 的方法见[用户指南](user-guide.md#2-安装)。
+无需单独安装。`bk-cli skills list` 列出随当前版本发布的指引，`bk-cli skills read bk-cli-shared` 可离线查看共享用法。安装 CLI 的方法见[用户指南](user-guide.md#安装)。
 
 ### 安装时报错 `Permission denied` 或 `Could not read from remote repository`
 
@@ -112,7 +114,7 @@ bk-cli context init --bk_api_url_tmpl='https://bkapi.example.com/api/{gateway_na
 
 ### login 时会校验票据的合法性吗？
 
-不会。目前只会加密存储；票据是否合法，在发起调用时由服务端校验。
+登录会校验本地输入，例如所选登录方式的必填字段和个人 token 格式。通过本地检查后，CLI 将凭据加密保存。票据的真实性、有效期和接口权限由服务端在请求时校验。
 
 ### auth login 如何获取 bk_app_code 和 bk_app_secret?
 

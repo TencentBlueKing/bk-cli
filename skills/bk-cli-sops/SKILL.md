@@ -5,7 +5,9 @@ description: 使用 bk-cli sops 查找项目与流程模板、选择执行方案
 
 # 标准运维
 
-先阅读[共享使用规则](../bk-cli-shared/SKILL.md)，确认 context、租户、用户身份和网关环境。命令格式为 `bk-cli sops <模块> <操作>`。用 `-h` 查看示例和参数，有请求体说明的命令可用 `-h --body-schema`。
+开始前必须先用 Read 读取[共享使用指引](../bk-cli-shared/SKILL.md)。使用内置指引时执行 `bk-cli skills read bk-cli-shared --raw`。
+
+确认 context、租户、用户身份和网关环境。命令格式为 `bk-cli sops <模块> <操作>`。用 `-h` 查看示例和参数，有请求体说明的命令可用 `-h --body-schema`。
 
 ## 执行前确认
 
@@ -43,41 +45,10 @@ bk-cli sops task start_task --bk_biz_id 2 --task_id 101 --dry-run
 - 公共模板使用 `get_common_template_list`、`get_common_template_info` 查询，创建任务时指定 `--template_source common` 和目标业务。
 - 从实际创建结果取 `task_id`，需要改参时可在启动前使用 `modify_constants_for_task`。启动返回成功只表示请求已受理，随后查询执行状态。
 
-## 查询与排障
+## 提交后与其他操作
 
-```bash
-bk-cli sops task get_task_list --bk_biz_id 2 --keyword smoke --limit 20
-bk-cli sops task get_task_detail --bk_biz_id 2 --task_id 101
-bk-cli sops task get_task_status --bk_biz_id 2 --task_id 101 --with_ex_data --with_failed_node_info
-bk-cli sops task get_tasks_status --bk_biz_id 2 --body '{"task_id_list":[101,102],"include_children_status":true}'
-bk-cli sops task get_task_operate_record --bk_biz_id 2 --task_id 101
-```
-
-任务列表和轻应用列表支持 `--limit 0` 只取总数。查询单个任务状态时，关闭的详情开关会从请求中省略。支持自动重试状态的版本还可传 `--with_auto_retry_status`。
-
-批量查询每次最多 50 个任务，ID 使用正整数。数值为整数的 `1.0` 和 `1e1` 会分别按 `1` 和 `10` 查询。创建或启动请求超时时，先按业务、模板、名称和创建时间回查任务，再查看状态和操作记录。无法确认结果时不要重复提交。
-
-从状态树获取运行时节点 ID、执行版本和插件编码。子流程可传 `--subprocess_stack`（JSON 数组）。先看失败详情，再按需要查日志。
-
-```bash
-bk-cli sops node get_task_node_detail --bk_biz_id 2 --task_id 101 --node_id nodeA --component_code job_fast_execute_script
-bk-cli sops node get_task_node_data --bk_biz_id 2 --task_id 101 --node_id nodeA --component_code job_fast_execute_script
-bk-cli sops node get_task_node_log --bk_biz_id 2 --task_id 101 --node_id nodeA --version v1
-bk-cli sops node get_task_plugin_log --bk_biz_id 2 --task_id 101 --node_id nodeA --plugin_code job_fast_execute_script --trace_id trace1
-bk-cli sops node get_node_job_executed_log --bk_biz_id 2 --task_id 101 --node_id nodeA
-```
-
-`task operate_task` 支持 `--action pause|resume|revoke`。使用 `node operate_node` 重试、跳过或恢复节点前，确认节点状态、下游影响及已产生的外部操作。
-
-## 模板、调度及其他查询
-
-| 模块 | 命令 | 使用提示 |
-| --- | --- | --- |
-| template | `create_template`、`create_template_scheme` | 用 `--body @template.json` 提交完整流程树。创建方案时 `data` 填模板中的可选节点 ID 列表，至少包含一个节点。 |
-| periodic | `get_periodic_task_list`、`get_periodic_task_info` | 使用周期任务 ID，与单次执行的任务 ID 区分。 |
-| periodic | `create_periodic_task`、`modify_cron_for_periodic_task`、`modify_constants_for_periodic_task`、`set_periodic_task_enabled` | 创建时可在请求体中传 `"include_edit_info":true` 返回编辑信息。确认执行频率和生效范围，启停必须显式传布尔值，例如 `--body '{"enabled":false}'`。操作后回查调度状态。 |
-| plugin | `get_plugin_list`、`get_plugin_base_info`、`get_plugin_detail` | 先查编码，再按 `--code` 和 `--version` 查看插件。 |
-| analytics | `get_mini_app_list`、`get_task_effective_time` | 查询轻应用或任务有效执行时间。 |
+- [任务状态与节点排障](references/diagnostics.md)包括列表筛选、批量查询（最多 50 个任务）、状态树、失败详情和日志。创建或启动超时先回查任务、状态与操作记录，结果不明时不要重复提交。重试、跳过或恢复节点前确认下游影响和已产生的外部操作。
+- [模板、周期任务、插件与执行时间](references/modules.md)列出命令和输入限制。周期任务单独使用调度 ID，确认频率和范围，显式指定启停状态并回查。
 
 ## 版本与权限
 

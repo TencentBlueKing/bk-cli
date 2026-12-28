@@ -6,7 +6,7 @@
 
 1. 先判断响应是不是网关返回。
 2. 再按 `HTTP status -> code_name/message` 查找最接近的条目。
-3. 优先提取并保留这些上下文：`x-bkapi-request-id`、请求时间、method、path、stage、关键 header。
+3. 优先提取并保留这些上下文：`x-bkapi-request-id`、请求时间、method、path、stage、必要的非敏感 header。分享前先遮盖凭据和业务敏感字段。
 4. 如果文档说明“不是网关返回”，就把问题转给后端服务或网关负责人，不要继续把结论归因给 CLI。
 
 ## 如何判断是不是网关返回
@@ -39,18 +39,21 @@
 
 | Status | 典型关键词 | 快速结论 |
 |------|------|------|
-| `308` | redirect | 不是网关返回 |
-| `400` | `INVALID_ARGS` | 认证头、应用身份、用户身份、token 问题 |
-| `403` | `APP_NO_PERMISSION` / `IP_NOT_ALLOWED` | 权限未申请或 IP 不在白名单 |
-| `404` | `API_NOT_FOUND` | method/path 不存在，或后端 301 导致错误跳转 |
-| `413` | `BODY_SIZE_LIMIT_EXCEED` | body 太大 |
-| `414` | `URI_SIZE_LIMIT_EXCEED` | URI 太长 |
-| `415` | unsupported media type | 不是网关返回 |
-| `429` | `RATE_LIMIT_RESTRICTION` / `CONCURRENCY_LIMIT_RESTRICTION` | 命中频控或并发限制 |
-| `499` | client closed request | 客户端超时或主动中断 |
-| `502` | `BAD_GATEWAY` / `ERROR_REQUESTING_RESOURCE` | 后端连接异常、DNS、重启、接入层问题 |
-| `504` | `REQUEST_BACKEND_TIMEOUT` | 后端超时或协议配置错误 |
-| `508` | `RECURSIVE_REQUEST_DETECTED` | backend 指向了另一个网关 |
+| [`308`](#status-308) | redirect | 不是网关返回 |
+| [`400`](#status-400) | `INVALID_ARGS` | 认证头、应用身份、用户身份、token 问题 |
+| [`401`](#status-401) | 按现场信息判断 | 核对认证头、token 有效期和身份要求 |
+| [`403`](#status-403) | `APP_NO_PERMISSION` / `IP_NOT_ALLOWED` | 权限未申请或 IP 不在白名单 |
+| [`404`](#status-404) | `API_NOT_FOUND` | method/path 不存在，或后端 301 导致错误跳转 |
+| [`413`](#status-413) | `BODY_SIZE_LIMIT_EXCEED` | body 太大 |
+| [`414`](#status-414) | `URI_SIZE_LIMIT_EXCEED` | URI 太长 |
+| [`415`](#status-415) | unsupported media type | 不是网关返回 |
+| [`429`](#status-429) | `RATE_LIMIT_RESTRICTION` / `CONCURRENCY_LIMIT_RESTRICTION` | 命中频控或并发限制 |
+| [`499`](#status-499-client-closed-request) | client closed request | 客户端超时或主动中断 |
+| [`500`](#status-500) | 按现场信息判断 | 用请求 ID 对照网关和后端日志 |
+| [`502`](#status-502) | `BAD_GATEWAY` / `ERROR_REQUESTING_RESOURCE` | 后端连接异常、DNS、重启、接入层问题 |
+| [`503`](#status-503) | 按现场信息判断 | 确认网关发布、重启与后端可用性 |
+| [`504`](#status-504) | `REQUEST_BACKEND_TIMEOUT` | 后端超时或协议配置错误 |
+| [`508`](#status-508) | `RECURSIVE_REQUEST_DETECTED` | backend 指向了另一个网关 |
 
 ## status: 308
 

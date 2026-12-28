@@ -1,4 +1,4 @@
-![img](docs/resource/img/bk_cli.png)
+![bk-cli](docs/resource/img/bk_cli.png)
 
 [![license](https://img.shields.io/badge/license-MIT-brightgreen.svg?style=flat)](https://github.com/TencentBlueKing/bk-cli/blob/master/LICENSE.txt) [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](https://github.com/TencentBlueKing/bk-cli/pulls)
 
@@ -6,25 +6,7 @@
 
 ## Overview
 
-A command-line tool for interacting with [BlueKing](https://bk.tencent.com/) platform APIs. It is built for **developers, automation workflows, and agent integrations**, with structured JSON as the default output. Use `--help` for options and examples, and `--dry-run` to preview requests where supported.
-
-For the full design contract, see [docs/design.md](docs/design.md).
-
-## Features
-
-- **Three layers of invocation**: raw API calls, system subcommands, and shortcuts (planned)
-- **Multi-context support**: manage credentials for multiple BlueKing deployments
-- **Environment diagnostics**: use `bk-cli doctor` to check contexts, credentials, URL rendering, and gateway connectivity, with credential values masked
-- **Automation-friendly output**: JSON envelopes with an `ok` field, machine-readable errors, and predictable exit codes; API responses preserve JSON number precision
-- **Built-in result filtering**: `api`, MCP subcommands, `skills search/download/install`, and system actions accept `--jq '<expression>'` over the complete final envelope, emitting one JSON value per line without an external jq installation
-- **Flexible request body input**: `--body` supports inline JSON, `@file` file reads, and stdin
-- **Rich system commands**: built-in BlueKing system subcommands, with raw `api` calls kept as a fallback
-- **Embedded agent skills**: inspect version-matched usage guidance for bk-cli itself and its system commands with `bk-cli skills list` and `bk-cli skills read <name>`; use `skills read --raw` for raw Markdown
-- **Gateway SKILL marketplace**: use `bk-cli skills search/download` to discover and download skills that orchestrate gateway APIs; `skills install <source>` installs complete skills from SkillHub, GitHub, or a local directory/zip. See the [Skill guide](skills/bk-cli-skills/SKILL.md).
-- **Personal token login**: `bk-cli auth login --personal_token='<personal-token>'` uses a token from the personal center to call APIs that support Bearer authentication
-- **Encrypted credential storage**: AES-256-GCM encryption per context
-- **Single binary** runs standalone. Installing a Skill from GitHub requires `git`.
-- **MCP tool calls**: configure Streamable HTTP MCP servers, discover tools, inspect their parameters, and call a tool once. See the [MCP guide](skills/bk-cli-mcp/SKILL.md).
+bk-cli is a command-line tool for [BlueKing](https://bk.tencent.com/) APIs. Use it for day-to-day queries, automation, and agent integrations. Run a built-in system command, or use `bk-cli api` to send a gateway request directly. Commands return JSON by default.
 
 ## Quick Start
 
@@ -49,36 +31,34 @@ bk-cli auth check
 bk-cli apigateway list_gateways
 ```
 
-Use `bk-cli --help` to discover commands and `bk-cli skills list` to find built-in guides.
+Use `bk-cli --help` to find commands. Add `--dry-run` to preview requests on supported commands. Run `bk-cli doctor` if you have trouble connecting or signing in.
 
-### For developers
+## Next Steps
 
-- [Development Environment Setup](docs/develop-environment-guide.md)
-- [Extension Development Guide](docs/develop-extension-guide.md)
+- Configure multiple deployments, sign in with a personal token, preview requests, or filter output with `--jq`. [User Guide](docs/user-guide.md) · [FAQ](docs/faq.md)
+- Browse the public MCP catalog, connect to Streamable HTTP servers, and call tools. [MCP Guide](skills/bk-cli-mcp/SKILL.md)
+- Run `bk-cli skills list` to find bundled guides and `bk-cli skills read <name>` to read them. Install a standalone Skill from SkillHub, GitHub, a local directory, or a zip archive. [Skill Guide](skills/bk-cli-skills/SKILL.md)
+- Build and extend bk-cli from source. [Development Setup](docs/develop-environment-guide.md) · [Extension Guide](docs/develop-extension-guide.md) · [Design](docs/design.md)
 
 ## Support
 
 - [BlueKing Community](https://bk.tencent.com/s-mart/community)
 - [BlueKing DevOps Video Tutorials](https://bk.tencent.com/s-mart/video)
-- Join the technical discussion QQ group:
-
-![img](docs/resource/img/bk_qq_group.png)
+![BlueKing technical discussion QQ group](docs/resource/img/bk_qq_group.png)
 
 ## BlueKing Community
 
-- [BK-APIGateway](https://github.com/TencentBlueKing/blueking-apigateway): BlueKing API Gateway is a high-performance, high-availability API hosting service that helps developers create, publish, maintain, monitor, and protect APIs, to quickly, low-cost, and low-riskly expose BlueKing applications or other system's data or services.
-- [BK-CI](https://github.com/TencentBlueKing/bk-ci): BlueKing Continuous Integration is an open-source CI/CD system that brings your delivery pipeline into view.
-- [BK-BCS](https://github.com/TencentBlueKing/bk-bcs): BlueKing Container Service is a container-based orchestration platform for microservice workloads.
-- [BK-SOPS](https://github.com/TencentBlueKing/bk-sops): Standard Operations (SOPS) is a lightweight scheduling and orchestration SaaS product in the BlueKing ecosystem, with visual workflow design and execution.
-- [BK-CMDB](https://github.com/TencentBlueKing/bk-cmdb): BlueKing Configuration Management Database is an enterprise-grade platform for asset and application configuration.
-- [BK-JOB](https://github.com/TencentBlueKing/bk-job): BlueKing Job is an operations script management platform with high-concurrency task execution.
+- API hosting and publishing. [BK-APIGateway](https://github.com/TencentBlueKing/blueking-apigateway)
+- Continuous integration and delivery. [BK-CI](https://github.com/TencentBlueKing/bk-ci)
+- Container and microservice orchestration. [BK-BCS](https://github.com/TencentBlueKing/bk-bcs)
+- Visual task orchestration. [BK-SOPS](https://github.com/TencentBlueKing/bk-sops)
+- Asset and application configuration management. [BK-CMDB](https://github.com/TencentBlueKing/bk-cmdb)
+- Operations script management and concurrent execution. [BK-JOB](https://github.com/TencentBlueKing/bk-job)
 
 ## Contributing
 
-We welcome issues and pull requests with ideas, feedback, and improvements for the BlueKing open-source community. For branch, issue, and PR conventions, see [CONTRIBUTING](docs/CONTRIBUTING.md).
-
-The [Tencent Open Source Incentive Program](https://opensource.tencent.com/contribution) encourages developer participation—we would love to have you involved.
+Issues and pull requests are welcome. [Contribution Guide](docs/CONTRIBUTING.md) · [Tencent Open Source Incentive Program](https://opensource.tencent.com/contribution)
 
 ## License
 
-Released under the MIT License. See [LICENSE](LICENSE.txt) for details.
+Released under the MIT License. [LICENSE](LICENSE.txt)
