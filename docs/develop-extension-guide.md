@@ -72,19 +72,14 @@
 
 ## 步骤
 
+准备好 Go 1.25.5 或更高版本，再克隆仓库并进入项目目录。
+
 ```bash
-# 1. 准备好 go 1.25.5 的开发环境
-
-# 2. 克隆代码
-$ git clone https://github.com/TencentBlueKing/bk-cli.git
-
-# 3. 进入目录， 启动 agent
-$ cd bk-cli
-$ codex or claude or cursor
-
-# 4. 准备好prompt， 丢给 agent 执行
-
+git clone https://github.com/TencentBlueKing/bk-cli.git
+cd bk-cli
 ```
+
+在项目目录中启动 Codex、Claude Code 或 Cursor，按下方模板准备提示词。
 
 ## Prompts
 

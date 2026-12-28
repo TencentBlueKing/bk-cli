@@ -12,18 +12,17 @@
 ## 2. 架构速览
 
 ```text
-
   ┌────────────────────────────────────────────┐
-  │ 快捷指令（未来）                              │  // L3:   bk-cli demo +create
+  │ 快捷指令（未来）                           │  // L3:   bk-cli demo +create
   ├────────────────────────────────────────────┤
-  │ 系统子命令                                   │  // L2:   bk-cli {system} [{subsystem}] action [--args]
-  │ （YAML 定义或 Go 编码）                       │  // L1.5: bk-cli apigateway list_gateways
+  │ 系统子命令                                 │  // L2:   bk-cli {system} [{subsystem}] action [--args]
+  │ （YAML 定义或 Go 编码）                    │  // L1.5: bk-cli apigateway list_gateways
   ├────────────────────────────────────────────┤
-  │ 原始 API 层                                 │  // L1:   bk-cli api bk-iam GET /path
-  │ （HTTP 客户端、URL 构造器、认证头）             │
+  │ 原始 API 层                                │  // L1:   bk-cli api bk-iam GET /path
+  │ （HTTP 客户端、URL 构造器、认证头）        │
   ├────────────────────────────────────────────┤
-  │ 基础层                                      │  // L0:   config, credential, output
-  │ （上下文、加密、JSON 信封）                    │
+  │ 基础层                                     │  // L0:   config, credential, output
+  │ （上下文、加密、JSON 信封）                │
   └────────────────────────────────────────────┘
 ```
 
@@ -352,7 +351,7 @@ CLI 级错误不混入 stdout，而是输出到 stderr，格式固定为：
 普通成功输出：
 
 ```json
-{"ok": true, "data": {...}}
+{"ok": true, "data": {"name": "demo"}}
 ```
 
 消息型成功输出：
@@ -374,7 +373,7 @@ CLI 级错误不混入 stdout，而是输出到 stderr，格式固定为：
     "X-Request-Id": "req-123",
     "X-Bkapi-Request-Id": "bkapi-456"
   },
-  "data": {...}
+  "data": {"name": "demo"}
 }
 ```
 
@@ -431,8 +430,7 @@ CLI 级错误输出到 stderr：
       "X-Bkapi-Authorization": "{...redacted...}",
       "X-Bk-Tenant-Id": "t1"
     },
-    "params": {"key": "val"},
-    "body": null
+    "params": {"key": "val"}
   }
 }
 ```
@@ -510,12 +508,21 @@ timeout: 60s
 
 凭据按 context 独立保存在 `credentials.enc` 中，明文 JSON 在写入前会被 AES-256-GCM 加密。
 
-四种典型凭据形态：
+以下四个示例分别展示单份凭据的明文结构，每个 context 只保存其中一种。
 
 ```json
 {"type":"app_user","bk_app_code":"x","bk_app_secret":"y","bk_token":"z"}
+```
+
+```json
 {"type":"app_user","bk_app_code":"x","bk_app_secret":"y","bk_ticket":"z"}
+```
+
+```json
 {"type":"access_token","access_token":"z"}
+```
+
+```json
 {"type":"personal_token","personal_token":"<personal-token>"}
 ```
 
@@ -782,10 +789,10 @@ YAML action 参数不得使用 `in: body`。请求级输入通过命令 flags �
 
 例如 `devops` 这种较大的系统可以按模块组织为 `pipeline`、`codecc` 和 `stream` 三个 subsystem；当前仓库中的 `devops` 已采用该结构：
 
-```text
-bk-cli devops pipeline get_build_list
-bk-cli devops codecc get_task_detail
-bk-cli devops stream trigger
+```bash
+bk-cli devops pipeline get_build_list --help
+bk-cli devops codecc get_task_detail --help
+bk-cli devops stream trigger --help
 ```
 
 同一个 parent 下的直接子命令名必须唯一。也就是说，父 system 的 YAML action、Go action 和 subsystem 名称不能相互冲突。例如 `devops` 下不能同时存在 action `pipeline` 和 subsystem `pipeline`。不同 subsystem 下可以拥有同名 action，例如 `devops pipeline list` 和 `devops codecc list` 可以同时存在。

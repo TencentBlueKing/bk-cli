@@ -9,7 +9,7 @@ description: 当需要通过 `bk-cli bcs` 调用 BCS API 时使用；当前主�
 
 当前可用命令层级：
 
-```bash
+```text
 bk-cli bcs cluster_manager <action>
 ```
 

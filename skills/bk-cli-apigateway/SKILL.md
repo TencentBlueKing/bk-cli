@@ -163,7 +163,7 @@ bk-cli apigateway retrieve_gateway_api_details --gateway_name bk-iam --api_name 
 
 列出所有 API Gateway，可按条件筛选。
 
-```bash
+```text
 bk-cli apigateway list_gateways [--name <name>] [--fuzzy] [--keyword <keyword>]
 ```
 
@@ -183,7 +183,7 @@ bk-cli apigateway list_gateways --keyword "identity"
 
 列出某个网关下的 API（资源）。
 
-```bash
+```text
 bk-cli apigateway list_gateway_apis --gateway_name <name> [--keyword <keyword>] \
   [--fields <field1,field2,...>] [--has_openapi_schema=<true|false>]
 ```
@@ -206,7 +206,7 @@ bk-cli apigateway list_gateway_apis --gateway_name bk-iam --header 'X-Request-Id
 
 获取某个资源的完整 API Schema，包括 OpenAPI 规范、请求/响应格式和认证要求。
 
-```bash
+```text
 bk-cli apigateway retrieve_gateway_api_details --gateway_name <name> --api_name <name>
 ```
 
@@ -223,7 +223,7 @@ bk-cli apigateway retrieve_gateway_api_details --gateway_name bk-iam --api_name 
 
 查询服务端识别的当前认证应用的网关或资源授权情况，属于只读操作，无需用户确认。通过 `--context` 选择对应应用凭据，无需且不支持 `target_app_code`。认证遵循共享凭据规则：可使用应用凭据、满足应用认证要求的 `access_token`，或部署支持的个人 token；查询对象由服务端确定。下文权限申请命令的专属凭据限制不适用于查询。
 
-```bash
+```text
 bk-cli apigateway list_current_app_permissions --grant_dimension <gateway|resource> \
   [--gateway_name <name>] [--resource_name <name>] [--limit <n>] [--offset <n>]
 ```
@@ -271,7 +271,7 @@ Agent 应先在两个维度查询并完成分页、有效期检查，再判断�
 
 先汇总同一网关所需的接口，用一个 `resource_names` 数组批量申请，避免逐接口创建申请单。只有用户明确同意整网关范围时才用 `grant_dimension: gateway`。不要自动重试，重试可能创建重复申请单。
 
-```bash
+```text
 bk-cli apigateway apply_gateway_permission --gateway_name <name> --body @permission.json [--dry-run | --confirmed]
 ```
 
@@ -315,7 +315,7 @@ bk-cli apigateway apply_gateway_permission --gateway_name bk-iam \
 
 根据 request_id 查询 API Gateway 日志。
 
-```bash
+```text
 bk-cli apigateway query_log_by_request_id --request_id <id>
 ```
 

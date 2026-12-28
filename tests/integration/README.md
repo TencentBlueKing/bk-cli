@@ -209,8 +209,8 @@ go test ./tests/integration/runner -count=1
 有可用 Docker 时执行：
 
 ```bash
-make test-integration SCENARIO=<SCENARIO_ID>
-make test-integration CASE=tests/integration/cases/system/<system>/<file>.yaml
+make test-integration SCENARIO='<SCENARIO_ID>'
+make test-integration CASE='tests/integration/cases/system/<system>/<file>.yaml'
 ```
 
 无可用 Docker 时，按上面的本地验证示例执行所有受影响场景，并至少按精确路径执行一个变更的 system 用例。

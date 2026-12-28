@@ -98,8 +98,8 @@ bk-cli context delete test-ctx
 ```bash
 bk-cli apigateway -h                            # 查看子命令
 bk-cli apigateway list_gateways                 # 列出所有网关
-bk-cli apigateway list_gateway_apis --gateway_name <name>   # 列出网关下的所有接口
-bk-cli apigateway retrieve_gateway_api_details --gateway_name <name> --api_name <api>  # 查看接口详情
+bk-cli apigateway list_gateway_apis --gateway_name '<name>'   # 列出网关下的所有接口
+bk-cli apigateway retrieve_gateway_api_details --gateway_name '<name>' --api_name '<api>'  # 查看接口详情
 ```
 
 ### `bk-cli api`
@@ -197,7 +197,7 @@ bk-cli api bk-apigateway GET "/api/v2/open/gateways/?name=bk-iam"
 
 ## 示例：处理 403
 
-```
+```text
 收到 403：App has no permission [bk_app_code=bk_apigw_test, gateway=bk-sops]
 
 → 立即停止，告知用户：

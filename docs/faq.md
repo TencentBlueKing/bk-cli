@@ -12,7 +12,7 @@
 
 如果不确定当前机器是否配置正确，可以先运行：
 
-```
+```bash
 bk-cli doctor
 ```
 
@@ -53,7 +53,10 @@ context 本身是逻辑上的设计，可以用于隔离：
 现象：
 
 ```bash
-$ bk-cli context init --bk_api_url_tmpl="xxxx"
+bk-cli context init --bk_api_url_tmpl='https://bkapi.example.com/api/{gateway_name}'
+```
+
+```json
 {
   "ok": false,
   "error": {

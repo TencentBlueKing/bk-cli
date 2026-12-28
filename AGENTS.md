@@ -393,6 +393,8 @@ Use these repo-specific resources when relevant:
 
 ## Documentation policy
 
+Label fenced code blocks by language (`bash`, `json`, `yaml`, `go` or `mermaid`). Use `text` for command syntax with optional arguments, diagrams drawn with characters, and plain output. Keep commands and their JSON results in separate blocks so readers can copy each independently.
+
 ### What belongs in `README.md` and `README_EN.md`
 
 Keep those files focused on:

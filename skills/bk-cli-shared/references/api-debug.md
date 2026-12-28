@@ -17,14 +17,14 @@
 调用方 -> APIGateway -> 后端服务
 ```
 
-网关错误响应协议如下：
+以下是网关错误响应示例，具体的 `code`、`code_name` 和 `message` 随错误原因变化。
 
 ```json
 {
-  "code_name": "",
+  "code_name": "INVALID_ARGS",
   "data": null,
-  "code": 16xxxxx,
-  "message": "",
+  "code": 1640001,
+  "message": "Parameters error [reason=\"app code cannot be empty\"]",
   "result": false
 }
 ```

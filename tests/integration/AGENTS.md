@@ -197,8 +197,8 @@ Select the execution environment before running the affected scenarios:
   [local execution example](README.md#无可用-docker-时的本地验证) for setup.
 
 ```bash
-make test-integration SCENARIO=<SCENARIO_ID>
-make test-integration CASE=tests/integration/cases/system/<system>/<file>.yaml
+make test-integration SCENARIO='<SCENARIO_ID>'
+make test-integration CASE='tests/integration/cases/system/<system>/<file>.yaml'
 ```
 
 In either environment, run every affected scenario by ID and at least one

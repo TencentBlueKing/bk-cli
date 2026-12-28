@@ -37,7 +37,7 @@ git commit -m '标记: 提交的概要注释'
 
 示例:
 
-```shell
+```bash
 git commit -m 'fix: 修复请求预览中查询参数重复编码的问题'
 ```
 

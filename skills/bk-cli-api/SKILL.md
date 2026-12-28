@@ -31,7 +31,7 @@ CRITICAL — 开始前 MUST 先用 Read 工具读取 `../bk-cli-shared/SKILL.md`
 
 ## 命令形态
 
-```
+```text
 bk-cli api <gateway_name> <method> <api_path> [flags]
 ```
 
@@ -107,7 +107,7 @@ bk-cli api bk-demo GET /api/v2/foo/ --timeout 180s
 3. 如有需要，用 `--path` 替换 `api_path` 中的占位符
 4. 追加解析后的 `api_path`
 
-```
+```text
 bk_api_url_tmpl = "https://bkapi.example.com/api/{gateway_name}/"
 gateway_name    = bk-iam
 stage           = prod
@@ -141,13 +141,23 @@ bk-cli api bk-apigateway GET /api/v2/open/gateways/{gateway_name}/resources/ \
 ### 成功（HTTP 2xx）
 
 ```json
-{"ok": true, "status": 200, "headers": {"X-Request-Id": "..."}, "data": {...}}
+{
+  "ok": true,
+  "status": 200,
+  "headers": {"X-Request-Id": "req-123"},
+  "data": {"name": "demo"}
+}
 ```
 
 ### API 错误（HTTP 非 2xx）
 
 ```json
-{"ok": false, "status": 400, "headers": {...}, "data": {...}}
+{
+  "ok": false,
+  "status": 400,
+  "headers": {"X-Request-Id": "req-456"},
+  "data": {"code": 1640001, "code_name": "INVALID_ARGS"}
+}
 ```
 
 ### CLI 错误（stderr）
@@ -159,7 +169,18 @@ bk-cli api bk-apigateway GET /api/v2/open/gateways/{gateway_name}/resources/ \
 ### Dry Run
 
 ```json
-{"ok": true, "dry_run": true, "request": {"method": "GET", "url": "...", "headers": {...}, "params": {...}, "body": null}}
+{
+  "ok": true,
+  "dry_run": true,
+  "request": {
+    "method": "GET",
+    "url": "https://bkapi.example.com/api/bk-demo/prod/api/v2/foo/",
+    "headers": {
+      "User-Agent": "bk-cli/dev",
+      "X-Bkapi-Authorization": "{...redacted...}"
+    }
+  }
+}
 ```
 
 ## 解析输出

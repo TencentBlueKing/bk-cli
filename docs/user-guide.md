@@ -26,7 +26,7 @@
 
 从 [npm](https://www.npmjs.com/package/@blueking/bk-cli) 安装：
 
-```
+```bash
 npm i -g @blueking/bk-cli
 ```
 
@@ -35,7 +35,7 @@ npm i -g @blueking/bk-cli
 - 从 [GitHub Releases](https://github.com/TencentBlueKing/bk-cli/releases) 下载适用于你平台的二进制包（由 GoReleaser 发布）
 - 从源码构建安装 (需要 golang 环境)
 
-```
+```bash
 git clone https://github.com/TencentBlueKing/bk-cli.git
 cd bk-cli
 make install
@@ -43,7 +43,7 @@ make install
 
 安装完成后，先确认命令可用：
 
-```
+```bash
 bk-cli version
 bk-cli doctor --offline
 bk-cli --help
@@ -102,7 +102,7 @@ Bash 示例使用单引号包裹 URL 模板、凭据和其他字面值，复制�
 `{gateway_name}` 本身不是 Bash 变量，由 CLI 在请求时渲染；`$name`、`${name}` 和命令替换会在双引号内展开。
 如果值包含单引号，需要先结束单引号、用反斜杠转义该字符，再重新开始单引号，例如 `'it'\''s'` 会传入 `it's`。
 
-```
+```bash
 # 注意，直接复制执行，不需要替换 `gateway_name`，这是个模板用于实际访问某个网关时渲染
 
 bk-cli context init \
@@ -111,7 +111,7 @@ bk-cli context init \
 
 如果你希望这个环境默认带租户或自定义超时：
 
-```
+```bash
 # 注意，不需要替换 `gateway_name`，这是个模板用于实际访问某个网关时渲染
 
 bk-cli context init \
@@ -127,7 +127,7 @@ bk-cli context init \
 - bk_app_code/bk_app_secret: 在 蓝鲸开发者中心 应用设置 - 基本信息
 - bk_ticket(内部上云)/bk_token(其他环境): 使用 Chrome 浏览器，登录任意一个蓝鲸站点，F12-Application-Cookies，搜索 `bk_ticket` / `bk_token`  [auth login 如何获取 bk_ticket/bk_token?](faq.md#auth-login-如何获取-bk_ticketbk_token)
 
-```
+```bash
 # 凭据使用单引号包裹，避免 $、命令替换、双引号和反斜杠被 shell 解释
 
 # 内部上云版网关
@@ -148,7 +148,7 @@ bk-cli auth login \
 
 - access_token: [auth login 需要的 access_token 如何获得？](faq.md#auth-login-需要的-access_token-如何获得)
 
-```
+```bash
 bk-cli auth login --access_token='your_access_token'
 ```
 
@@ -203,7 +203,7 @@ bk-cli auth login --context dev
 
 登录后可以检查状态：
 
-```
+```bash
 bk-cli auth status
 bk-cli auth check
 bk-cli doctor
@@ -234,7 +234,7 @@ bk-cli apigateway list_gateways --name bk-iam --fuzzy
 
 ### 管理多个环境
 
-```
+```bash
 # 新建一个 context
 bk-cli context create dev \
   --bk_api_url_tmpl='https://bkapi.example.com/api/{gateway_name}'
@@ -251,13 +251,13 @@ bk-cli context status
 
 如果只想让某一次命令临时使用别的环境，不需要切换全局 active context：
 
-```
+```bash
 bk-cli api bk-iam GET /api/v2/systems/ --context dev
 ```
 
 ### 管理认证信息
 
-```
+```bash
 # 查看当前环境认证状态
 bk-cli auth status
 
@@ -290,7 +290,7 @@ bk-cli auth logout
 
 例如：
 
-```
+```bash
 # 路径占位符替换
 bk-cli api bk-apigateway GET /api/v2/open/gateways/{gateway_name}/resources/ \
   --path '{"gateway_name":"bk-iam"}'
@@ -321,7 +321,7 @@ bk-cli api bk-demo GET /api/v2/foo/ --timeout 180s
 
 示例：
 
-```
+```bash
 # 先找网关
 bk-cli apigateway list_gateways --keyword iam
 
@@ -379,7 +379,7 @@ bk-cli mcp call demo search --help
 
 让当前命令临时使用指定 context，不影响全局切换结果。
 
-```
+```bash
 bk-cli auth status --context dev
 ```
 
@@ -387,7 +387,7 @@ bk-cli auth status --context dev
 
 支持预览的命令可在执行前检查参数。对于已配置的 MCP 服务，只有 `mcp call` 支持离线预览，且须使用完整的 `--body`。
 
-```
+```bash
 bk-cli api bk-demo GET /api/v2/foo/ --dry-run
 bk-cli update --dry-run
 ```
@@ -396,7 +396,7 @@ bk-cli update --dry-run
 
 把更详细的请求和响应信息打到 `stderr`，适合排查问题。
 
-```
+```bash
 bk-cli api bk-demo GET /api/v2/foo/ --verbose
 ```
 
@@ -404,7 +404,7 @@ bk-cli api bk-demo GET /api/v2/foo/ --verbose
 
 跳过 HTTPS 证书校验，行为类似 `curl --insecure`。只建议在临时调试自签名证书或测试环境时使用；`--dry-run` 不会发起网络请求，因此不会触发 TLS 连接。
 
-```
+```bash
 bk-cli api bk-demo GET /api/v2/foo/ --insecure
 ```
 
@@ -412,14 +412,14 @@ bk-cli api bk-demo GET /api/v2/foo/ --insecure
 
 给单次网关请求补充或覆盖 header。连接已配置的 MCP 服务时，使用服务配置中保存的 headers。
 
-```
+```bash
 bk-cli api bk-demo GET /api/v2/foo/ \
   --header "X-Request-Id:req-001"
 ```
 
 也可以单次覆盖认证或租户 header：
 
-```
+```bash
 bk-cli api bk-demo GET /api/v2/foo/ \
   --header 'X-Bkapi-Authorization:{"access_token":"custom-token"}' \
   --header 'X-Bk-Tenant-Id:tenant-b'
@@ -433,7 +433,7 @@ bk-cli api bk-demo GET /api/v2/foo/ \
 
 API 响应中的 JSON 数字会按原始字面量输出，例如 `9007199254740993` 不会在 CLI 内被舍入为 `9007199254740992`，也不会被转成字符串。`--dry-run` 不发请求，只预览输入的 query/body，并使用同样保留数字字面量的解析方式。下游工具的解析或算术操作仍受该工具自身的数字精度限制。
 
-```
+```bash
 # 先检查凭据，失败就退出
 bk-cli auth check >/dev/null
 
@@ -475,7 +475,7 @@ bk-cli api bk-demo POST /api/v2/foo/ --body - --dry-run --jq '.request.body' < b
 
 ### 3. 多环境并行使用
 
-```
+```bash
 bk-cli context create prod \
   --bk_api_url_tmpl='https://bkapi.example.com/api/{gateway_name}'
 
@@ -493,7 +493,7 @@ bk-cli api bk-iam GET /api/v2/systems/ --context test
 
 如果你经常使用 `bk-cli`，可以生成自动补全脚本：
 
-```
+```bash
 bk-cli completion bash --help
 bk-cli completion zsh --help
 bk-cli completion fish --help
@@ -514,7 +514,7 @@ bk-cli completion fish --help
 
 这两种都可以：
 
-```
+```bash
 bk-cli api bk-apigateway GET /api/v2/open/gateways/bk-iam/resources/
 
 bk-cli api bk-apigateway GET /api/v2/open/gateways/{gateway_name}/resources/ \

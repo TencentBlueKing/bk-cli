@@ -72,7 +72,7 @@ CRITICAL — 开始前 MUST 先用 Read 工具读取 `../bk-cli-shared/SKILL.md`
 
 #### `search_business`
 
-```bash
+```text
 bk-cli cmdb search_business [--bk_biz_id <id> | --bk_biz_ids <id,id,...>] [flags]
 ```
 
@@ -84,7 +84,7 @@ bk-cli cmdb search_business [--bk_biz_id <id> | --bk_biz_ids <id,id,...>] [flags
 
 #### `get_biz_internal_module`
 
-```bash
+```text
 bk-cli cmdb get_biz_internal_module --bk_biz_id <id> [--supplier_account 0]
 ```
 
@@ -95,7 +95,7 @@ bk-cli cmdb get_biz_internal_module --bk_biz_id <id> [--supplier_account 0]
 
 #### `search_set`
 
-```bash
+```text
 bk-cli cmdb search_set --bk_biz_id <id> [flags]
 ```
 
@@ -106,7 +106,7 @@ bk-cli cmdb search_set --bk_biz_id <id> [flags]
 
 #### `create_set`
 
-```bash
+```text
 bk-cli cmdb create_set --bk_biz_id <id> --bk_set_name <name> [flags]
 ```
 
@@ -118,7 +118,7 @@ bk-cli cmdb create_set --bk_biz_id <id> --bk_set_name <name> [flags]
 
 #### `search_module`
 
-```bash
+```text
 bk-cli cmdb search_module --bk_biz_id <id> --bk_set_id <id> [flags]
 ```
 
@@ -129,7 +129,7 @@ bk-cli cmdb search_module --bk_biz_id <id> --bk_set_id <id> [flags]
 
 #### `create_module`
 
-```bash
+```text
 bk-cli cmdb create_module --bk_biz_id <id> --bk_set_id <id> --bk_module_name <name> [flags]
 ```
 
@@ -141,7 +141,7 @@ bk-cli cmdb create_module --bk_biz_id <id> --bk_set_id <id> --bk_module_name <na
 
 #### `list_biz_hosts_all`
 
-```bash
+```text
 bk-cli cmdb list_biz_hosts_all --bk_biz_id <id> [--bk_set_id <id>] [--bk_module_id <id>] [--page_limit 500]
 ```
 
@@ -152,7 +152,7 @@ bk-cli cmdb list_biz_hosts_all --bk_biz_id <id> [--bk_set_id <id>] [--bk_module_
 
 #### `list_biz_hosts`
 
-```bash
+```text
 bk-cli cmdb list_biz_hosts --bk_biz_id <id> [--host_ips 10.0.0.1,27:10.0.0.2]
 ```
 
@@ -162,7 +162,7 @@ bk-cli cmdb list_biz_hosts --bk_biz_id <id> [--host_ips 10.0.0.1,27:10.0.0.2]
 
 #### `list_hosts_without_biz`
 
-```bash
+```text
 bk-cli cmdb list_hosts_without_biz [--host_ips 10.0.0.1,27:10.0.0.2]
 ```
 
@@ -182,7 +182,7 @@ bk-cli cmdb find_host_biz_relations --bk_host_ids 1,2,3
 
 #### `list_biz_hosts_topo`
 
-```bash
+```text
 bk-cli cmdb list_biz_hosts_topo --bk_biz_id <id> [--host_ips 10.0.0.1]
 ```
 
@@ -192,7 +192,7 @@ bk-cli cmdb list_biz_hosts_topo --bk_biz_id <id> [--host_ips 10.0.0.1]
 
 #### `list_resource_pool_hosts`
 
-```bash
+```text
 bk-cli cmdb list_resource_pool_hosts [flags]
 ```
 
@@ -204,7 +204,7 @@ bk-cli cmdb list_resource_pool_hosts [flags]
 
 #### `transfer_host_module`
 
-```bash
+```text
 bk-cli cmdb transfer_host_module --bk_biz_id <id> --bk_host_ids 1,2 --bk_module_ids 20,30 [--is_increment]
 ```
 
@@ -213,7 +213,7 @@ bk-cli cmdb transfer_host_module --bk_biz_id <id> --bk_host_ids 1,2 --bk_module_
 
 #### `transfer_host_across_biz`
 
-```bash
+```text
 bk-cli cmdb transfer_host_across_biz --src_bk_biz_id <id> --dst_bk_biz_id <id> --bk_host_ids 1,2 --bk_module_id 20
 ```
 
@@ -222,7 +222,7 @@ bk-cli cmdb transfer_host_across_biz --src_bk_biz_id <id> --dst_bk_biz_id <id> -
 
 #### `transfer_host_to_idle_module`
 
-```bash
+```text
 bk-cli cmdb transfer_host_to_idle_module --bk_biz_id <id> --bk_host_ids 1,2
 ```
 
@@ -230,7 +230,7 @@ bk-cli cmdb transfer_host_to_idle_module --bk_biz_id <id> --bk_host_ids 1,2
 
 #### `transfer_host_to_fault_module`
 
-```bash
+```text
 bk-cli cmdb transfer_host_to_fault_module --bk_biz_id <id> --bk_host_ids 1,2
 ```
 
@@ -238,7 +238,7 @@ bk-cli cmdb transfer_host_to_fault_module --bk_biz_id <id> --bk_host_ids 1,2
 
 #### `transfer_host_to_recycle_module`
 
-```bash
+```text
 bk-cli cmdb transfer_host_to_recycle_module --bk_biz_id <id> --bk_host_ids 1,2
 ```
 
@@ -246,7 +246,7 @@ bk-cli cmdb transfer_host_to_recycle_module --bk_biz_id <id> --bk_host_ids 1,2
 
 #### `transfer_host_to_resource_pool`
 
-```bash
+```text
 bk-cli cmdb transfer_host_to_resource_pool --bk_biz_id <id> --bk_host_ids 1,2 [--bk_module_id 50]
 ```
 

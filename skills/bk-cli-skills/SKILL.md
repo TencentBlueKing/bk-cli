@@ -36,7 +36,7 @@ GitHub 安装需要已安装的 `git`，使用已有 Git 认证访问仓库；bk
 
 ## 搜索市场
 
-```bash
+```text
 bk-cli skills search [--keyword KW] [--tag TAG] [--type platform|gateway] \
   [--order_by -published_time|-download_count|name] [--limit N] [--offset N] \
   [--stage STAGE] [--header 'Key:Value'] [--jq 'EXPR']
@@ -65,7 +65,7 @@ bk-cli skills search --keyword release \
 
 ## 下载或解压市场包
 
-```bash
+```text
 bk-cli skills download --skill_id ID [--version VERSION] \
   [--output ZIP | --dir SKILL_PARENT] [--force] \
   [--stage STAGE] [--header 'Key:Value'] [--jq 'EXPR']
@@ -102,7 +102,7 @@ bk-cli skills download --skill_id p_bk-apigateway-skill-creator \
 
 ## 安装一个 Skill
 
-```bash
+```text
 bk-cli skills install <source> [--skill NAME] [--agent AGENT] \
   [-g|--global] [--dir PARENT] [--ref REF] [--version HUBVER] \
   [--copy] [--force] [--stage STAGE] [--header 'Key:Value'] [--jq 'EXPR']
