@@ -28,8 +28,8 @@
 	- 系统对应网关名：各个操作将会调用的网关 **最终会使用这个网关名调用对应接口**
 - 如果是为已有的某个系统，新增一个操作。如果是调用接口，需要提前准备对应网关接口的 openapi 声明【建议从自动化导入的 yaml 中获取，或者从网关站点导出 yaml 获取】；包含 资源名/资源描述/资源路径，最重要的是需要包含 `authConfig` (可以参考以下示例，删掉不需要的字段，例如 `responses`声明等，节省 token)
 - 如果一个已有系统很大，并且 API 列表天然按模块划分，例如 `devops` 下区分 `pipeline`、`codecc`、`stream`，需要先决定命令形态：
-  - 扁平 action：`bk-cli devops get_build_list`
-  - 一层 subsystem：`bk-cli devops pipeline get_build_list`
+  - 扁平 action（设计备选）：`bk-cli <system> <action>`
+  - 一层 subsystem（DevOps 当前采用）：`bk-cli devops pipeline get_build_list`
 - 如果不同模块背后对应不同 API Gateway，优先考虑一层 subsystem。每个 subsystem 可以独立声明自己的 `gateway_name`。
 - 当前只支持一层 subsystem，不支持 `bk-cli <system> <subsystem> <sub_subsystem> <action>`。
 - 如果是 BCS 这类 OpenAPI request body 很复杂的系统，默认不要把 body 字段拆成大量命令 flags；使用共享 `--body '<json>'`、`--body @file` 或 `--body -`，把请求体示例放进 `examples`，并在 YAML action 里补 `body_schema`。如果上游 request body 是必填的，同时补 `body_required: true`，让 CLI 在发起请求前校验 `--body`。默认 help 按 `Usage`、`Examples`、schema 查看提示的顺序展示，完整 schema 通过 `bk-cli <system> [subsystem] <action> -h --body-schema` 查看。

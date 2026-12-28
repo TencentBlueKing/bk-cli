@@ -1,12 +1,12 @@
 ![img](docs/resource/img/bk_cli.png)
 
-[![license](https://img.shields.io/badge/license-MIT-brightgreen.svg?style=flat)](https://github.com/TencentBlueKing/bk-cli/blob/main/LICENSE.txt) [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](https://github.com/TencentBlueKing/bk-cli/pulls)
+[![license](https://img.shields.io/badge/license-MIT-brightgreen.svg?style=flat)](https://github.com/TencentBlueKing/bk-cli/blob/master/LICENSE.txt) [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](https://github.com/TencentBlueKing/bk-cli/pulls)
 
 [简体中文](README.md) | English
 
 ## Overview
 
-A command-line tool for interacting with [BlueKing](https://bk.tencent.com/) platform APIs. It is built for **developers, automation workflows, and agent integrations**, with structured JSON as the default output. Commands that perform remote requests or updates support `--dry-run`, and `--help` includes real-world examples.
+A command-line tool for interacting with [BlueKing](https://bk.tencent.com/) platform APIs. It is built for **developers, automation workflows, and agent integrations**, with structured JSON as the default output. Use `--help` for options and examples, and `--dry-run` to preview requests where supported.
 
 For the full design contract, see [docs/design.md](docs/design.md).
 
@@ -20,61 +20,38 @@ For the full design contract, see [docs/design.md](docs/design.md).
 - **Flexible request body input**: `--body` supports inline JSON, `@file` file reads, and stdin
 - **Rich system commands**: built-in BlueKing system subcommands, with raw `api` calls kept as a fallback
 - **Embedded agent skills**: inspect version-matched usage guidance for bk-cli itself and its system commands with `bk-cli skills list` and `bk-cli skills read <name>`; use `skills read --raw` for raw Markdown
-- **Gateway SKILL marketplace**: use `bk-cli skills search/download` to discover and download skills that orchestrate gateway APIs; `skills install <source>` installs complete skills from SkillHub, GitHub, or a local directory/zip
+- **Gateway SKILL marketplace**: use `bk-cli skills search/download` to discover and download skills that orchestrate gateway APIs; `skills install <source>` installs complete skills from SkillHub, GitHub, or a local directory/zip. See the [Skill guide](skills/bk-cli-skills/SKILL.md).
 - **Personal token login**: `bk-cli auth login --personal_token='<personal-token>'` uses a token from the personal center to call APIs that support Bearer authentication
 - **Encrypted credential storage**: AES-256-GCM encryption per context
-- **Single binary**: with no runtime dependencies
+- **Single binary** runs standalone. Installing a Skill from GitHub requires `git`.
 - **MCP tool calls**: configure Streamable HTTP MCP servers, discover tools, inspect their parameters, and call a tool once. See the [MCP guide](skills/bk-cli-mcp/SKILL.md).
 
 ## Quick Start
 
-For users:
-
-- [User Guide](docs/user-guide.md)
-
-Bash examples wrap URL templates and credentials in single quotes. Replace the values inside the quotes to preserve literal `$` characters and command substitutions.
-
-### Search, Download, and Install Skills
-
-Start with `bk-cli skills list` and `bk-cli skills read <name>` to inspect version-matched guidance for bk-cli and its system commands. When you need a skill that orchestrates gateway APIs, configure a context and log in using the [shared usage guide](skills/bk-cli-shared/SKILL.md), then search the gateway SKILL marketplace for a `skill_id`:
+Install with npm and check the version. The [user guide](docs/user-guide.md) also covers binary downloads and building from source.
 
 ```bash
-bk-cli skills search --keyword apigateway \
-  --jq '.data.data.results[] | {skill_id, version, related_gateways}'
-bk-cli skills download --skill_id p_bk-apigateway-skill-creator --output ./creator.zip
-bk-cli skills install skillhub:p_bk-apigateway-skill-creator --agent codex
+npm i -g @blueking/bk-cli
+bk-cli version
 ```
 
-You can also install complete skills from GitHub or a local directory/zip, for example `bk-cli skills install TencentBlueKing/bk-cli --skill bk-cli-shared --agent codex`.
-
-The default and `--agent codex`, `--agent cursor`, `--agent gemini-cli`, and `--agent github-copilot` all copy into `.agents/skills/<name>/` in the current project; adding `--global` uses `~/.agents/skills/<name>/`. `--agent claude-code` uses `.claude/skills/<name>/` in the project; adding `--global` uses `~/.claude/skills/<name>/`. `--dir <parent>` sets a custom destination that cannot be combined with agent/global options. Installation always copies the complete directory.
-
-Each invocation installs one skill; use `--skill` when a source offers multiple choices. Marketplace search and download require no API permission application; check the skill's `related_gateways` permissions separately before running it. For parameters, replacement rules, and troubleshooting, see the [Skill usage guide](skills/bk-cli-skills/SKILL.md), also available through `bk-cli skills read bk-cli-skills`.
-
-### Search and use MCP servers
-
-Configure a context and log in using the [shared usage guide](skills/bk-cli-shared/SKILL.md). Search and detail requests require application authentication only. No API permission request is needed.
+For a new installation, replace the example URL with your deployment’s gateway URL template. Keep `{gateway_name}` and the single quotes. Skip initialization if you already have a context.
 
 ```bash
-bk-cli mcp search
-bk-cli mcp search --keyword cmdb --is_official=true \
-  --jq '.data.data.results[] | {id, name, is_official, protocol_type, url, install}'
-bk-cli mcp get --id 42
+bk-cli context init --bk_api_url_tmpl='https://bkapi.example.com/api/{gateway_name}'
 ```
 
-Use `--is_official=true` for official servers or `--is_official=false` for non-official servers. Omit this filter to include both. Replace `42` with an `id` from the results to see server details and tools. Search preserves any installation guidance returned by the gateway. Neither command installs or invokes servers.
-
-Once you have configured a service, use its local name to inspect and check it.
+Supply one set of [login credentials](docs/user-guide.md#通过环境变量登录) to `auth login` only. For example, inject `BK_CLI_BK_APP_CODE`, `BK_CLI_BK_APP_SECRET` and `BK_CLI_BK_TOKEN` through your secret manager. Check the saved credentials locally, then list public gateways.
 
 ```bash
-bk-cli mcp show demo
-bk-cli mcp check demo
-bk-cli mcp call demo search --help
+bk-cli auth login
+bk-cli auth check
+bk-cli apigateway list_gateways
 ```
 
-`show` reads the configuration file offline. Connections and tool calls use only the selected server's configured headers. See the [MCP guide](skills/bk-cli-mcp/SKILL.md) for pagination, setup, and tool call examples.
+Use `bk-cli --help` to discover commands and `bk-cli skills list` to find built-in guides.
 
-For developers:
+### For developers
 
 - [Development Environment Setup](docs/develop-environment-guide.md)
 - [Extension Development Guide](docs/develop-extension-guide.md)

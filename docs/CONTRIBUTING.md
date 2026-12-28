@@ -15,8 +15,8 @@
 - 若团队认同该功能，则需要您在 issue 中进一步补充相关设计、实现细节、测试用例等信息
 - 在遵守 [蓝鲸开发规范](https://bk.tencent.com/docs/document/7.0/250/46218) 的前提下，完成功能编码，补充相应的单元测试及文档
 - 如果是首次向蓝鲸项目提交代码，您还需要签署 [腾讯贡献者许可协议](https://bk-cla.bktencent.com/TencentBlueKing/bk-cli)
-- 提交 [Pull Request](https://github.com/TencentBlueKing/bk-cli/pulls) 到 main 分支并关联对应的 issue，PR 中应包含代码、文档及单元测试
-- 蓝鲸团队将及时对 PR 内容进行 Review，在通过后合并到 main 分支中
+- 提交 [Pull Request](https://github.com/TencentBlueKing/bk-cli/pulls) 到 `master` 分支并关联对应的 issue，PR 中应包含代码、文档及单元测试
+- 蓝鲸团队将及时对 PR 内容进行 Review，在通过后合并到 `master` 分支中
 
 > 注意：为保证代码质量，对于大的特性与功能，在不影响现有服务功能的前提下，蓝鲸团队推荐尽可能拆分需求，分多次提交 PR 进行 Review，此种做法有利于缩短 Review 时间。
 
@@ -38,7 +38,7 @@ git commit -m '标记: 提交的概要注释'
 示例:
 
 ```shell
-git commit -m 'fix: 修复部署状态页面进程创建时间展示异常问题'
+git commit -m 'fix: 修复请求预览中查询参数重复编码的问题'
 ```
 
 ### 标记说明
@@ -58,15 +58,15 @@ git commit -m 'fix: 修复部署状态页面进程创建时间展示异常问题
 
 如果你已经在处理某个 issue，对此已经有合理的解决方案，建议你在该 issue 上进行回复，让蓝鲸团队或其他开发者、使用者了解到你对该问题有兴趣，且取得了积极的进展，防止重复开发建设，避免人力浪费。
 
-我们欢迎大家贡献代码来共建蓝鲸 API 网关，也非常乐意与大家磋商解决方案，期待大家提交 PR。
+我们欢迎大家贡献代码来共建 bk-cli，也非常乐意与大家磋商解决方案，期待大家提交 PR。
 
 建议提交修复的步骤：
 
-- fork `main` 分支到你的子仓库
-- 创建你自己的修复分支（如：`fix_proc_time_display`）
+- Fork 本仓库，并同步上游 `master` 分支
+- 从 `master` 创建修复分支，例如 `fix/query-encoding`
 - 修复代码中的问题，并调整相关文档、注释等
 - 调整测试用例，尽可能覆盖各种场景；如果是 bugfix，请确保在没有修复代码的情况下，无法通过该测试用例
-- 在本地完成服务功能测试，并且通过所有单元测试
+- 在本地验证受影响的 CLI 命令，并且通过所有单元测试
 - 提交 PR 等待蓝鲸团队成员 Review 与合并
 
 对于 issue 的修复，蓝鲸团队希望单个 PR 能涵盖所有相关的内容，包括但不限于代码，修复文档与使用说明。

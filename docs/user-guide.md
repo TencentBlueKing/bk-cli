@@ -12,10 +12,10 @@
 2. 使用已经封装好的高层命令：`bk-cli apigateway ...`、`bk-cli cmdb ...`、`bk-cli job ...`
 3. 发现并调用远程 MCP 工具。用 `bk-cli mcp search` 浏览公开目录，配置好服务后用 `bk-cli mcp call <name> <tool>` 调用工具。
 
-如果你是第一次接触，建议先记住这几个点：
+首次使用时，先了解以下命令：
 
-- `context` 用来保存“你连哪个环境或账号 (隔离)
-- `auth` 用来保存“你用什么凭据访问”
+- `context` 选择要连接的环境或账号
+- `auth` 管理当前 context 的登录凭据
 - `doctor` 用来排查当前 context、凭据、URL 渲染和网关连通性
 - `api` 是最通用的兜底方式
 - system 子命令更省心，适合常见操作
@@ -49,46 +49,17 @@ bk-cli doctor --offline
 bk-cli --help
 ```
 
-### 安装 SKILL (建议)
+### 查阅内置指引与按需安装 Skill
 
-`bk-cli` 二进制已经内置随当前版本发布的 skills，agent 可以直接读取：
+`bk-cli` 已内置与当前版本匹配的使用指引。查看命令用法无需安装额外的 Skill，也无需登录。
 
-```
+```bash
 bk-cli skills list
 bk-cli skills read bk-cli-shared
-bk-cli skills read bk-cli-shared/references/api-debug.md
-bk-cli skills read bk-cli-shared --raw
+bk-cli skills read bk-cli-shared/references/api-debug.md --raw
 ```
 
-`skills list` 和 `skills read` 默认输出 JSON，适合 agent 先发现并结构化读取 skill；需要直接读取原始 `SKILL.md` 或 reference Markdown 文件时，对 `skills read` 显式加 `--raw`。
-
-如果 agent 运行环境需要把这些 skills 安装到独立的技能系统中，也可以从仓库安装。
-
-必装 skills:
-
-- bk-cli-shared 公共共享知识
-- bk-cli-api 通过 `bk-cli api` 对任意 BlueKing API Gateway 发起原始 HTTP 调用
-- bk-cli-apigateway 通过 `bk-cli apigateway` 发现 BlueKing API Gateway 中所有公开网关、浏览某个网关公开的 API/资源列表、获取 OpenAPI/Schema
-- bk-cli-aidev 通过 `bk-cli aidev` 操作 AIDev 空间、Skill、MCP、Prompt、智能体、知识库和凭证等资源
-- bk-cli-bcs 通过 `bk-cli bcs cluster_manager` 操作 BCS 集群、节点、节点组和节点模板
-- 其他子系统 skill 按需安装
-
-[bk-cli skills 仓库](https://github.com/TencentBlueKing/bk-cli/tree/master/skills)
-
-#### 1. npx skills 从 GitHub 安装
-
-```
-# 安装时会执行 git clone，请确保网络可访问 GitHub
-# HTTPS：
-npx skills add https://github.com/TencentBlueKing/bk-cli.git
-```
-
-#### 2. 从 GitHub 仓库离线安装
-
-```
-git clone --depth 1 https://github.com/TencentBlueKing/bk-cli.git
-npx skills add bk-cli/skills
-```
+`list` 和 `read` 默认输出 JSON，`read --raw` 可直接读取 Markdown。需要把某个 Skill 安装到 Agent 的工作目录时，再按任务选择来源和目标。参见 [Skill 搜索、下载和安装指引](../skills/bk-cli-skills/SKILL.md)。
 
 ## 3. 上手前先理解三个概念
 
@@ -111,32 +82,16 @@ npx skills add bk-cli/skills
 - 你切到不同 context，可以使用不同凭据
 - 先有 context，再做 `auth login`
 
-### 两类命令入口
+### 调用网关 API 的两种方式
 
-- `bk-cli api`：最灵活，适合直接调用接口
-- `bk-cli <system> <action>`：更易用，适合常见平台操作
+- 已有封装时使用 `bk-cli <system> [<subsystem>] <action>`。
+- 已知网关、方法和路径时可直接使用 `bk-cli api`。
 
-当前常见 system 包括：
+用 `bk-cli --help` 查看当前版本的命令，逐层加 `--help` 查看支持的操作和参数。
 
-- `apigateway`
-- `aidev`
-- `bcs`
-- `paas`
-- `cmdb`
-- `job`
-- `sops`
-- `gse`
-- `devops`
-- `nodeman`
-
-不知道某个 system 能做什么时，先运行：
-
-```
-bk-cli --help
+```bash
 bk-cli apigateway --help
-bk-cli aidev --help
-bk-cli bcs cluster_manager --help
-bk-cli cmdb --help
+bk-cli apigateway list_gateways --help
 ```
 
 ## 4. 五分钟快速开始
@@ -258,42 +213,21 @@ bk-cli doctor
 `doctor` 适合排查当前机器上的 context 列表、选中的 context、凭据类型、脱敏票据、URL 模板渲染结果和网关连通性。
 个人 token 登录后，`doctor` 会显示 `personal_token` 类型和脱敏值；凭据格式无效时，本地凭据检查失败。使用 `doctor --offline` 可跳过连通性探测；本地检查通过不代表 token 的远端有效期或权限已验证。
 
-### 第三步：先发一个原始 API 请求
+### 第三步：用原始 API 查询公开网关
 
-```
-bk-cli api bk-apigateway GET /api/v2/open/gateways/?name=bk-iam
-```
+下面的请求按名称模糊搜索 `bk-iam`。
 
-带查询参数：
-
-```
+```bash
 bk-cli api bk-apigateway GET /api/v2/open/gateways/ \
   --query '{"name":"bk-iam","fuzzy":true}'
 ```
 
-带请求体：
+### 第四步：用系统命令完成同一查询
 
-```
-# 这个只是示例，不能实际执行成功
-bk-cli api bk-demo POST /api/v2/resources/ \
-  --body '{"name":"test"}'
-```
+系统命令封装了上一步的接口路径和查询参数，可以直接用命名参数指定相同的筛选条件。
 
-### 第四步：再试一个 system 子命令
-
-```
+```bash
 bk-cli apigateway list_gateways --name bk-iam --fuzzy
-bk-cli cmdb search_business --bk_biz_id 2
-bk-cli paas create_cloud_native_app -h --body-schema
-```
-
-各 system 的详细用法和示例请查看对应的 [skills](../skills/)。
-
-如果你不知道参数怎么写，最稳妥的方式就是：
-
-```
-bk-cli apigateway list_gateways --help
-bk-cli cmdb search_business --help
 ```
 
 ## 5. 常见操作
@@ -361,6 +295,9 @@ bk-cli auth logout
 bk-cli api bk-apigateway GET /api/v2/open/gateways/{gateway_name}/resources/ \
   --path '{"gateway_name":"bk-iam"}'
 
+# 预览 JSON 请求体，不发送请求
+bk-cli api bk-demo POST /api/v2/resources/ --body '{"name":"test"}' --dry-run
+
 # 指定 stage
 bk-cli api bk-demo GET /api/v2/foo/ --stage testing
 
@@ -404,143 +341,37 @@ bk-cli api bk-iam GET /api/v2/systems/
 
 ### 申请网关或接口权限
 
-遇到网关 API 权限不足（例如错误码 `1640301`）时，可以使用 `bk-cli apigateway apply_gateway_permission` 调用 `v2_open_apply_gateway_permission` 发起申请。该接口需要应用身份；`target_app_code` 应与请求使用的应用一致。仅支持 `bk_app_code` + `bk_app_secret`，禁止 `access_token` 和 `personal_token`：token context、显式 `Authorization: Bearer` 或含上述 token 字段的 `X-Bkapi-Authorization` 在预览和提交时均返回 `unsupported_credential_type`，不会发送请求。认证头覆盖也必须包含非空的应用 code 和 secret。只有 token 时，Agent 必须停止申请并联系应用开发者，不得通过原始 `api`、header 覆盖或自动重试绕过限制。经授权使用应用凭据时，通过 `--context` 切换对应 context，或使用 `bk_app_code` / `bk_app_secret` 加 `bk_token` / `bk_ticket` 登录。业务系统自身的权限不足需按对应系统流程处理。
+遇到权限错误时，先区分网关 API 权限与业务系统权限。网关权限不足时，可按[网关权限申请指引](../skills/bk-cli-apigateway/SKILL.md#apply_gateway_permission)核对申请范围并准备请求体。业务权限按对应系统的流程处理。
 
-**Agent 每次提交前必须询问用户，确认具体网关、申请应用、资源范围、有效期和原因；暂不允许跳过询问。** 申请会创建单据，触发通知和审批流程，成本较高。先汇总同一网关中需要的接口，将多个接口放入一个 `resource_names` 数组；只有用户明确同意整网关范围时才使用 `grant_dimension: gateway`。不要自动重试，避免重复申请单。
+`apigateway apply_gateway_permission` 只接受含应用 code 和 secret 的应用凭据。只有 access token 或个人 token 时，应停止申请并联系应用开发者，不能改用原始 API 或覆盖请求头绕过限制。
 
-先准备 `permission.json`（将示例应用、申请人和资源名称替换为实际值）：
+申请会创建单据并触发通知和审批。先用 `--dry-run` 预览。**Agent 每次提交前必须向用户确认网关、申请应用、资源范围、有效期和原因**，得到明确同意后才可加 `--confirmed` 提交。内容变更后需重新预览和确认。不要自动重试。提交成功后展示申请单号和实际返回的审批信息，等待审批结果。
 
-```json
-{
-  "target_app_code": "my-app",
-  "grant_dimension": "resource",
-  "resource_names": ["user_query", "user_create"],
-  "applicant": "developer",
-  "expire_days": 180,
-  "reason": "Read and create users for the integration"
-}
-```
+### 查看系统命令的请求参数
 
-`target_app_code`、`grant_dimension`、`applicant` 必填；按资源申请时 `resource_names` 必填。`expire_days` 为 `180` 表示 6 个月、`360` 表示 12 个月，`0` 或省略表示永久；`reason` 可选。按整网关申请时将 `grant_dimension` 设为 `gateway`，无需 `resource_names`。
+通过 `--help` 查看参数和示例。对于声明了请求体结构的命令，使用 `-h --body-schema` 查看完整结构。以下命令只显示帮助，不会创建应用。
 
 ```bash
-# 预览不会创建申请单，不需要确认
-bk-cli apigateway apply_gateway_permission --gateway_name bk-iam \
-  --body @permission.json --dry-run
-
-# 将预览的具体申请内容告知用户并询问；仅在用户明确同意后执行
-bk-cli apigateway apply_gateway_permission --gateway_name bk-iam \
-  --body @permission.json --confirmed
-```
-
-预览和提交都沿用共享请求层的 JSON 语法校验和输入读取规则，支持内联 JSON、`@file` 和 stdin。非法 JSON 返回 `request_error`，不会发送请求。原始 body 保持不变；请求体结构、字段类型、必填字段、申请范围、资源列表、有效期以及是否允许申请均由服务端校验。修正申请内容后，应重新预览并向用户确认。
-
-`--body` 也支持内联 JSON 或 `--body -` 从 stdin 读取。`--confirmed` 表示用户已明确确认本次申请内容，不能代替向用户询问；不传该参数或传 `--confirmed=false` 时，实际提交在本地返回 `confirmation_required`，不会发起请求。
-
-返回值保持 JSON envelope 和完整上游响应；`message` 展示申请单号，`data.data.record_id` 是上游申请记录 ID。**提交成功不表示权限已获批。** Agent 应向用户展示申请单号，以及响应中实际返回的审批链接、审批人等信息，方便联系审批。`record_id` 为正整数，大单号在响应和 `message` 中保持原值。响应还可能包含 `itsm_ticket_id` 和 `itsm_ticket_url`；非空时应展示对应工单和链接。没有链接或审批人时不要猜测，也不要把申请单号当作审批完成状态。
-
-### 使用 system 子命令
-
-system 子命令更适合“平台操作”，不需要你自己拼完整接口路径。
-
-例如：
-
-```
-bk-cli apigateway list_gateway_apis --gateway_name bk-iam
-
-bk-cli job fast_execute_script \
-  --bk_biz_id 2 \
-  --script_content 'echo hello' \
-  --target_server '{"host_id_list":[1]}'
-
-bk-cli bcs cluster_manager update_cluster --clusterID BCS-K8S-12345 \
-  --body '{"clusterID":"BCS-K8S-12345"}'
-
-bk-cli paas create_cloud_native_app \
-  --body '{"code":"bk-demo","name":"bk-demo","source_config":{"source_origin":1,"source_repo_url":"https://github.com/octocat/helloWorld.git","source_repo_auth_info":{},"source_dir":"","source_init_template":"docker"},"bkapp_spec":{"build_config":{"build_method":"dockerfile","dockerfile_path":"Dockerfile"}}}'
-
-bk-cli paas get_minimal_app_list --app_status normal
-bk-cli paas deploy_with_module --app_code bk-demo --env stag \
-  --body '{"version_type":"branch","version_name":"master"}'
-bk-cli paas list_config_vars --app_code bk-demo
-bk-cli paas set_config_var_value --app_code bk-demo --config_var_key FOO \
-  --body '{"environment_name":"stag","value":"bar","is_sensitive":false}'
-bk-cli paas list_module_services --app_code bk-demo
-bk-cli paas bind_service \
-  --body '{"code":"bk-demo","service_id":"svc-uuid","module_name":"default"}'
-
-```
-
-建议习惯性地先看帮助：
-
-```
-bk-cli bcs cluster_manager update_cluster --help
-bk-cli bcs cluster_manager update_cluster -h --body-schema
-bk-cli job --help
-bk-cli job fast_execute_script --help
+bk-cli apigateway list_gateway_apis --help
 bk-cli paas create_cloud_native_app -h --body-schema
 ```
 
+查阅[各系统的使用指引](../skills/)了解具体业务字段。准备执行写操作时，先核对 context、目标资源和请求内容。
+
 ### 调用远程 MCP 工具
 
-已有服务地址时，可以直接配置。需要发现公开服务时，先用 `bk-cli mcp search` 搜索，再把结果中的 ID 传给 `bk-cli mcp get --id <id>` 查看接入指引。这两条命令使用所选 context 的应用认证。按接入指引配置后，使用本地配置名查看和调用服务。
-
-每个 context 都有自己的 `~/.bk-cli/contexts/<name>/mcp.json`。`BK_CLI_CONFIG_DIR` 可以替换路径中的 `~/.bk-cli`。切换 context 会切换服务地址和对应的 headers。连接和调用只使用所选服务的 headers 认证，`auth login` 和 `auth logout` 都不会修改它们。
-
-先在当前 context 添加一个服务。首次添加会创建文件，添加前执行 `mcp list` 会得到空列表。
+可用 `bk-cli mcp search` 搜索公开目录，再用 `bk-cli mcp get --id <id>` 查看接入指引。这两个命令使用所选 context 的应用认证。已有服务地址时可以直接添加，后续操作使用本地配置名。
 
 ```bash
 bk-cli mcp add demo https://mcp.example.com/demo/mcp/ --header 'Authorization: Bearer your-personal-token'
+bk-cli mcp show demo
+bk-cli mcp check demo
+bk-cli mcp call demo search --help
 ```
 
-如果已有 `test` 环境，可以临时指定它。下面的第二条命令仍会列出当前环境的服务。要切换后续命令的默认环境，可以执行 `bk-cli context use test`。
+将示例地址、凭据和工具名替换为服务实际支持的值。`show` 在本地显示地址和脱敏配置，`check` 和工具参数帮助会连接服务。服务按 context 保存，连接时只使用该服务配置的 headers。`auth login/logout` 不会更新这些凭据。切换环境后先用 `show` 核对地址。
 
-```bash
-bk-cli mcp list --context test
-bk-cli mcp list
-```
-
-删除 context 会一并删除其目录内的 `mcp.json`。没有选定环境时，先用 `context init` 初始化或用 `context use` 选择已有环境。也可以直接运行 `bk-cli mcp list --config ./mcp.json` 使用外部文件，无需初始化 context。`--config` 和 `--context` 互斥。CLI 不自动读取或迁移旧的全局文件。
-
-也可以直接编辑选中的文件。下面是一个示例。
-
-```json
-{
-  "mcpServers": {
-    "demo": {
-      "type": "http",
-      "url": "https://mcp.example.com/demo/mcp/",
-      "headers": {"Authorization": "Bearer your-personal-token"}
-    }
-  }
-}
-```
-
-header 值按原样发送，不展开环境变量。也可以用 `--config` 指向 Claude Code、Cursor 的 `mcp.json`，其中用不了的 server（如 stdio）会被跳过。使用蓝鲸认证时配置 `X-Bkapi-Authorization`，不要和 `Authorization` 同时配置。
-
-```bash
-bk-cli mcp list                              # 查看已配置的 server
-bk-cli mcp show demo                         # 查看单个服务的地址和脱敏 headers
-bk-cli mcp check demo                        # 检查连接和工具发现
-bk-cli mcp call demo search --help           # 查看工具参数
-bk-cli mcp call demo search --keyword '网关错误' --limit 20
-bk-cli mcp call demo search --body @arguments.json
-```
-
-#### 找不到服务或怀疑选错了环境
-
-例如 `demo` 配在 `test`，当前环境却是 `prod`。如果 `prod` 中没有该服务，错误提示会标明本次使用的环境，报错中也会给出配置文件路径。如果两个环境有同名服务，命令可能成功访问另一个环境。写操作前先核对地址。
-
-```bash
-bk-cli context list                          # data.active 是当前环境
-bk-cli mcp list --context test               # 检查 data.config_file 和服务器列表
-bk-cli mcp show demo --context test          # 在本地查看 URL 和脱敏的 headers
-bk-cli mcp check demo --context test         # 确认环境后再联网检查
-```
-
-临时选定环境时，每条命令都需带上 `--context test`。若返回 401 或 403，先核对所选服务的认证 headers 和权限。重新执行 `auth login` 不会更新 MCP 票据。
-
-如果失败结果里有 `"execution_state": "unknown"`，说明调用可能已经在服务端执行，请先确认业务状态，**不要直接重跑写操作**。调用发出后若 stdout 写入失败，`mcp_output_error` 也会提示先核实业务结果。参数规则、错误码和排障见 `bk-cli skills read bk-cli-mcp`。
+按 [MCP 使用指引](../skills/bk-cli-mcp/SKILL.md)准备参数和调用工具。若结果包含 `execution_state: "unknown"` 或报 `mcp_output_error`，先核实业务结果，避免重复执行。
 
 ## 6. 这些参数很常用
 
@@ -554,7 +385,7 @@ bk-cli auth status --context dev
 
 ### `--dry-run`
 
-先预览，不真正执行。非常适合排查参数是否拼对了。
+支持预览的命令可在执行前检查参数。对于已配置的 MCP 服务，只有 `mcp call` 支持离线预览，且须使用完整的 `--body`。
 
 ```
 bk-cli api bk-demo GET /api/v2/foo/ --dry-run
@@ -579,7 +410,7 @@ bk-cli api bk-demo GET /api/v2/foo/ --insecure
 
 ### `--header`
 
-给单次请求补充或覆盖 header。常见于临时调试。
+给单次网关请求补充或覆盖 header。连接已配置的 MCP 服务时，使用服务配置中保存的 headers。
 
 ```
 bk-cli api bk-demo GET /api/v2/foo/ \
@@ -625,10 +456,10 @@ bk-cli cmdb list_biz_hosts_all --bk_biz_id 2 --jq '.data.info | map(.bk_host_id)
 bk-cli api bk-demo GET /api/v2/foo/ --dry-run --jq '.request.url'
 
 # stdin 仍用于请求体，jq 不额外读取 stdin
-cat body.json | bk-cli api bk-demo POST /api/v2/foo/ --body - --jq '.data'
+bk-cli api bk-demo POST /api/v2/foo/ --body - --dry-run --jq '.request.body' < body.json
 ```
 
-每个结果是一行合法 JSON：对象和数组紧凑编码，字符串带引号并转义换行；多结果输出 JSON Lines，`empty` 无输出。`null` / `false` / `empty` 不采用外部 jq 的 `-e` 退出规则。根输入是 envelope，因此上游内容通常从 `.data` 开始查询。context、auth、doctor、version、update、skills 等命令不支持此 flag，使用时会明确报错。
+每个结果是一行合法 JSON：对象和数组紧凑编码，字符串带引号并转义换行；多结果输出 JSON Lines，`empty` 无输出。`null` / `false` / `empty` 不采用外部 jq 的 `-e` 退出规则。根输入是 envelope，因此上游内容通常从 `.data` 开始查询。`context`、`auth`、`doctor`、`version`、`update`、`skills list/read` 等命令不支持此 flag，使用时会明确报错。
 
 空表达式、语法错误和未知函数在请求前失败，退出 1。运行错误或预算耗尽退出 2，并在 stdout 保留完整原结果、stderr 给出 `jq_execution_error` 或 `jq_limit_exceeded`。真实请求已经完成时会明确提示；先检查原结果中的任务/资源 ID，避免直接重跑写命令。已确认失败的结果不会被投影隐藏，原命令的 HTTP/业务判定及退出语义不变。stdout 写入失败返回非 0，部分写出后停止输出。
 
@@ -709,10 +540,10 @@ bk-cli api bk-apigateway GET /api/v2/open/gateways/{gateway_name}/resources/ \
 推荐按这个顺序排查：
 
 1. 先运行 `bk-cli <命令> --help`
-2. 再加 `--dry-run` 看最终会发什么请求
+2. 对支持预览的命令加 `--dry-run` 检查请求
 3. 需要更多细节时，再加 `--verbose`
 4. 检查当前环境是否正确：`bk-cli context status`
-5. 检查当前环境是否已登录：`bk-cli auth status`
+5. 网关请求用 `bk-cli auth status` 检查本地凭据。已配置的 MCP 服务用 `bk-cli mcp show <name>` 核对地址和脱敏配置。
 
 ## 10. 相关文档
 

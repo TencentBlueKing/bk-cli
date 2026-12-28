@@ -17,7 +17,7 @@
   │ 快捷指令（未来）                              │  // L3:   bk-cli demo +create
   ├────────────────────────────────────────────┤
   │ 系统子命令                                   │  // L2:   bk-cli {system} [{subsystem}] action [--args]
-  │ （YAML 定义或 Go 编码）                       │  // L1.5: bk-cli devops pipeline get_build_list
+  │ （YAML 定义或 Go 编码）                       │  // L1.5: bk-cli apigateway list_gateways
   ├────────────────────────────────────────────┤
   │ 原始 API 层                                 │  // L1:   bk-cli api bk-iam GET /path
   │ （HTTP 客户端、URL 构造器、认证头）             │
@@ -37,7 +37,7 @@ bk-cli 是一个用于与 BlueKing 平台 API 交互的 Go CLI。它不是面向
 设计原则如下：
 
 1. **Agent-First Design**
-   所有命令都优先保证结构化输出、稳定错误模型、明确退出码、可 dry-run、可被脚本安全消费。
+   执行型命令优先保证结构化输出、稳定错误模型和明确退出码。支持预览的命令通过 `--dry-run` 展示执行计划。
 
 2. **Bottom-Up Architecture**
    底层能力先于命令层实现，所有高层命令都建立在统一的配置、凭据、HTTP、输出契约之上，避免横向复制逻辑。
@@ -227,7 +227,9 @@ flowchart TD
 - 解析并校验请求级 `--header` 输入。
 - 统一 header 覆盖优先级、tenant 优先级、timeout override、dry-run 与 verbose 行为。
 - 把一次请求从 runtime 状态转换为最终 `api.Request` 并执行。
-- 发送请求或读取响应体失败时，默认输出一次系统错误。设置 `RequestSpec.HandleTransportError` 后，共享层把可用的网关响应头和错误传给回调，由调用方统一输出。监控配置命令据此返回 `configuration_result_unknown`，提示先回查变更结果。参数校验、认证失败和普通查询沿用原有处理。
+- 设置 `RequestSpec.HandleResponse` 时禁用重定向。仅 HTTP 200 由回调消费响应体，成功结果写入 envelope 的 `data`，回调错误直接返回。其他状态或未设置回调时仍按默认规则解析。共享层负责响应头、脱敏日志和关闭响应体。
+- 发送请求或默认响应读取失败时，默认返回系统错误。设置 `RequestSpec.HandleTransportError` 后，由回调接收可用的网关响应头和错误，并负责一次性报告结果。参数校验、认证失败和 `HandleResponse` 自身的错误不进入该回调。
+- dry-run 不发送请求，也不触发这两个回调。
 
 它的目标是避免 `bk-cli api` 与 system action 各自维护一套近似但不完全一致的请求执行逻辑。
 
@@ -285,78 +287,13 @@ flowchart TD
 
 ### 5.10 根级 `skills` 与安装生命周期
 
-上游契约以 `TencentBlueKing/blueking-apigateway@43bf5a3b626055008df246825df4a02e39ee747e` 为源码基线：[资源 YAML](https://github.com/TencentBlueKing/blueking-apigateway/blob/43bf5a3b626055008df246825df4a02e39ee747e/src/dashboard/apigateway/apigateway/data/apigw-definitions/bk-apigateway-resources.yaml#L4545-L4728) 定义搜索、下载的路由、参数、应用认证及 HTTP 200 二进制响应；[下载包实现 `biz/skill/package.py`](https://github.com/TencentBlueKing/blueking-apigateway/blob/43bf5a3b626055008df246825df4a02e39ee747e/src/dashboard/apigateway/apigateway/biz/skill/package.py#L176-L244) 生成 `{name}/SKILL.md`、references 和冻结文件，并使用 `{skill_id}-{version}.zip` 文件名。这是固定版本的源码契约核对，未联调线上部署。
-
-`skills` 直接注册在 root 的 `cmd/skills*.go`，不属于 public system，也不使用 `actions.yaml`。`list/read` 保持读取当前二进制内置指引的行为；`search/download/install` 提供市场发现、制品获取和安装。市场访问复用 `systemcmd.ResolveRuntime -> internal/system -> internal/requestexec`，不另建 HTTP 客户端。
-
-- `search` 调用 `bk-apigateway` 的 `GET /api/v2/open/skills/`，只发送显式设置的 `--keyword`、`--tag`、`--type`、`--order_by`、`--limit`、`--offset`。未设置时使用服务端默认值：最近发布时间排序、limit 10、offset 0；limit 必须为正、offset 非负，type/order_by 的取值由服务端校验。命令没有位置查询参数或 `--body`。
-- `download --skill_id ID` 调用 `GET /api/v2/open/skills/{skill_id}/download/`，ID 按单个路径段转义；可选 `--version` 指定市场版本，否则下载线上版本。默认保存到当前目录并使用安全的服务端文件名：须以 `.zip` 结尾、不能以 `.` 开头、不能含控制字符或不安全路径；文件名无效时回退为 `{skill_id}-{version}.zip`，未指定版本时为 `{skill_id}.zip`。`--output ZIP` 与 `--dir SKILL_PARENT` 互斥，后者解压到 `<parent>/<name>/`。目录名来自包内唯一顶层目录，不来自 ID。
-- `install <source>` 先解析来源，再获取、发现并选择一个 Skill，最后交由共享包能力复制和追踪。接受 `skillhub:ID`（也接受裸 `p_`/`g_` 市场 ID）、`owner/repo`、GitHub HTTPS 仓库 URL（含 `.git` 或 `/tree/<ref>/<path>`）、本地目录和 zip。GitHub tree 地址的 ref 可以含斜线，不能简单按第一个斜线切分；`--ref` 选择 Git ref，`--version` 只选择 Hub 版本。来源发现多个 Skill 且未指定 `--skill NAME` 时返回带可复制相对路径候选的 `skill_selection_required`，名称歧义用同一错误码，无匹配仍为 `skill_not_found`。不交互、不批量安装；Hub 来源不接受 `--skill`，在请求前拒绝。本地路径纯语法解析支持平台分隔符和 home 展开，不以存在性覆盖 GitHub 简写含义。
-
-共享请求 spec 的可选 `HandleResponse` 回调仅在 HTTP 200 时接管响应体消费，返回的结构化结果作为 envelope 的 `data`。共享层仍负责认证、tenant、URL、timeout、脱敏日志、响应头和关闭响应体；未提供回调的调用方沿用原有解析行为。dry-run 不调用回调；非 200 仍按原路径解析 JSON 或原始文本。使用该回调的下载请求不跟随重定向，避免转发凭据或重复请求。
-
-SkillHub 下载回调把响应体流式写入临时 zip，限制压缩包 **32 MiB**、解压总量 **128 MiB**、包条目数（含目录及隐式父目录）**4096**。在保存 zip 或解压前完整校验包，包括所有条目的内容及完整性，而不只检查目录表；临时文件在成功和失败路径均清理。最终落地结果生成后才执行 `--jq`，二进制内容不进入 stdout 或 verbose 日志。
-
-`internal/skillsource` 负责来源解析、GitHub/local 获取与发现选择；Git 来源需要系统已安装 `git`，复用现有 Git 认证，不传递 BlueKing 凭据。`internal/skillpkg` 负责完整目录校验、内容 hash、暂存、复制、整体替换及安装追踪。市场 zip 必须恰有一个合法顶层目录，含有效 frontmatter 的 `SKILL.md`，其 name 与目录名一致、description 非空；拒绝越界路径、绝对路径、Windows 盘符或反斜杠路径、符号链接和特殊文件，完整验证后才提交。复制保留 references/scripts/assets 的相对结构，不执行脚本，不创建符号链接。权限归一化为目录 0755、普通文件 0644，可保留普通文件的可执行位。
-
-Git checkout 在创建临时工作目录前，将可信的系统临时父目录解析为规范路径；用户来源目录祖先可以经过软链接；checkout 内选择的子目录和包内路径仍拒绝符号链接。候选发现跳过 `.git` 目录，不跟随链接，忽略无关的特殊文件和无效 Skill 元数据；选中包仍须独立完成严格校验。裸 selector 优先匹配 frontmatter name，找不到名称才匹配相对目录；`./path` 明确选择目录，`.` 选择根目录，候选提示使用这两种形式以保证选择身份往返一致。Git/local 来源快照在每一层排除 `.git` 目录及普通 worktree `.git` 文件，不读取其内容，不计入包大小、条目限制、内容 hash 或安装文件。已安装目标的快照只排除根安装记录，其他实际内容（包括 zip 安装的普通 `.git` 文件或目录）均参与 hash 和修改检查。
-
-GitHub tree URL 的 ref 与子目录分别校验：未解析的 suffix 先按安全相对路径检查，解析最长匹配分支/标签后再校验所选 ref 与子目录；允许 `.agents`、`.claude`，继续拒绝穿越、`.git`、控制字符及链接。远端公告采用 Git 分支/标签格式校验，允许无关合法名称中的 shell 标点；用户输入及最终所选 ref 保持严格校验。公告继续校验 hash、HEAD、分支/标签命名空间和 peeled tag 记录；fetch 的参数始终是解析出的固定 commit。
-
-以下安装目录是当前实现的默认选择，与 BlueKing context 无关：
-
-| 目标选择 | 项目范围（默认） | 用户范围（`-g` / `--global`） |
-|----------|------------------|--------------------------------|
-| 不指定 agent | `.agents/skills` | `~/.agents/skills` |
-| `--agent codex` | `.agents/skills` | `~/.agents/skills` |
-| `--agent cursor` | `.agents/skills` | `~/.agents/skills` |
-| `--agent gemini-cli` | `.agents/skills` | `~/.agents/skills` |
-| `--agent github-copilot` | `.agents/skills` | `~/.agents/skills` |
-| `--agent claude-code` | `.claude/skills` | `~/.claude/skills` |
-
-`codex`、`cursor`、`gemini-cli` 和 `github-copilot` 是共享目录的 agent 别名，项目和用户范围均使用 `.agents/skills`。
-
-项目路径以当前工作目录为基准；自定义 `--dir PARENT` 与 `--agent`、`-g/--global` 互斥，最终目录为 `<parent>/<name>/`。路径参数支持 `~/` 展开。`--copy` 是兼容用的无操作选项，所有安装始终复制完整目录。install 的 `--stage`、`--header` 只接受 Hub 来源，Git/local 来源显式使用时返回参数错误。
-
-每个安装目录内的 `.bk-cli-install.json` 记录稳定来源、选中 Skill 名称、解析版本（Hub 版本或 Git commit）、内容 hash 和目标，不保存凭据或临时下载 URL。已存在的用户来源/目标目录祖先可经软链接解析后作为可信路径；缺失分量仍用锚定 Root 逐层创建，包内链接和最终目标链接继续拒绝。合法但 hash 已过时的本地来源追踪记录仅校验字段后排除，重新快照当前内容并记录新的本地来源和 hash；损坏元数据仍拒绝。
-
-同来源、同版本、同内容且目标未被修改时重复安装跳过；本地修改、同名来源冲突或需要替换现有内容时要求 `--force`。替换以暂存完成后的整个目录为单位，失败清理暂存并保留已有目标，不合并旧文件。追踪由 bk-cli 自己维护，不读写上游 `skills-lock.json`，不提供其 restore/update/remove 生命周期；也不把内置 `list/read` 内容当作安装来源。
-
-下载已有目标且没有 `--force` 返回 `target_exists`（exit 1）；非法目标路径为 `invalid_argument`（exit 1），无效的本地来源包/元数据为 `invalid_source`（exit 1）；HTTP 200 的无效包或超限返回 `invalid_skill_package`（exit 2）；本地 I/O 错误为 exit 2。HTTP 404 保留上游响应，附加 ID/版本不存在、归档、网关停用或租户不可见的排查提示。3xx 保持禁止跟随并附直接返回 zip 的部署提示；下载回调错误只在最终打印时附加最多 256 字节且无控制字符的两个 request ID 头，不扩展到任意响应头。`--dir`、默认保存 cwd 和 Hub 安装父目录都在请求前做只读合法性预检；该检查不保证后续权限、磁盘空间或目录状态。能提前确定的 zip 目标先检查冲突；需要下载才能获知的文件名或 Skill 名称在校验后检查。HTTP 200 已计入下载数，即使后续包校验、落地或投影失败也不撤销。下载及安装不自动重试。
-
-dry-run 只做参数和来源形态校验：Hub 来源走共享请求预览，安装补充 `data.dir/source/mode`，不发请求，也不读写安装文件或调用响应回调；Git/local 来源只报告安装计划，不获取 Git、遍历或读取来源内容、验证包或写入目标，因此不能断言候选 Skill、内容 hash 或目标冲突。安装测试只使用临时 source/project/home/target，不能触碰 worker 的 runtime skills。
-
-市场搜索、下载及 Hub 安装要求应用认证，不要求用户认证或申请市场接口权限；stage 默认 `prod`，沿用 context、tenant、`--header` 等共享规则。成功获取 Skill 不意味着有运行权限；其 `related_gateways` 所列网关及资源授权应通过 `apigateway list_current_app_permissions` 分别检查，必要时按权限申请流程使用 `apply_gateway_permission`。
-
-`skills search/download/install` 支持内置 `--jq`，`skills list/read` 不支持。`skills search --jq '.data.data.results[] | {skill_id, version, related_gateways}'` 投影市场列表；`skills download --jq '.data.path'` 投影最终落地路径；install 投影最终安装或 dry-run 计划 envelope。投影失败时下载或安装可能已完成，先检查保留的结果和目标，不自动重试。通用投影契约见 7.5。
+`skills list/read` 读取随二进制发布的指引。市场搜索与下载复用共享网关请求层，下载通过 `HandleResponse` 流式处理制品。`internal/skillsource` 负责获取和选择来源，`internal/skillpkg` 校验完整包、暂存并整体替换目标目录。安装记录用于判断是否重复安装或存在本地修改。详见 [Skill 下载与安装设计](skills-design.md)。
 
 ### 5.11 根级 `mcp` 与 `internal/mcpclient`
 
-`bk-cli mcp` 在同一个根级命令下提供公开目录查询以及已配置 Streamable HTTP 服务的操作。Cobra 解析固定子命令，只有 `mcp call <name> <tool>` 解析 Schema 对应的动态选项。目录查询使用网关 ID，本地操作使用配置中的服务名。
+`mcp search/get` 通过共享网关请求层查询公开目录，使用 context 的应用认证。连接已配置的服务时，context 只用于选择 `mcp.json`，显式 `--config` 可独立指定文件。认证只来自所选服务的 headers，不继承网关凭据、租户或 stage。
 
-#### 5.11.1 公开目录
-
-`mcp search` 与 `skills search` 共用市场搜索逻辑，使用所选 context 的应用认证访问 `bk-apigateway` 的 `GET /api/v2/open/mcp-servers/`。只发送显式指定的 `--keyword`、`--category`、`--is_official`、`--limit` 和 `--offset`。`--is_official` 按 MCP Server 的官方状态筛选，显式传入 `false` 时只查询非官方服务，省略时不发送该参数。每次读取一页，保留 `.data.data.results[]` 中服务端提供的 `install` 等字段，不执行安装指引或读取本地 MCP 配置。
-
-`mcp get --id <ID>` 复用相同的应用认证，校验十进制正整数 ID 后直接调用 `GET /api/v2/open/mcp-servers/{mcp_server_id}/`。详情位于 `.data.data`，不额外请求列表或连接 MCP Server。
-
-#### 5.11.2 本地配置与工具调用
-
-`mcp list` 和 `mcp show <name>` 离线读取配置。后者返回 `data.config_file` 和含脱敏 headers 的 `data.server`。`mcp check <name>` 检查连接和完整发现流程，`mcp tools <name>` 列出工具与 Schema，`mcp call <name> <tool> --help` 联网生成参数帮助。
-
-**配置选择。** `--config <path>` 指定独立文件，完全绕过 context，与 `--context` 互斥。否则使用显式 `--context <name>` 或当前激活的 context，读写 `config.ContextDir(name)/mcp.json`。只校验 context 名和目录，不加载 API 配置，不自动选择第一个环境，不改写 `current`，不合并或回退到全局文件。没有可用的 context 时本地报错。通用帮助和增删命令的帮助无需配置。
-
-**生命周期。** `context init/create` 不创建 MCP 文件。首次 `mcp add` 创建文件，`context delete` 连同目录一起删除。已有 context 缺少该文件时，`mcp list` 返回空列表，调用工具则报 `mcp_config_not_found`。显式 `--config` 指定的文件缺失时，读取始终报错。
-
-**认证隔离。** 认证只来自所选 server 的 `headers`，值按字面发送。不加载 context 凭据、tenant 或 stage，`auth login/logout` 不改变 MCP 配置。所有展示位置的 header 值都显示为 `***`。文件级结构错误使整个文件不可用；单个条目不合法（如 stdio 或其他客户端的扩展字段）只在被选中时报错，便于复用其他客户端的 `mcp.json`。`type` 接受 `http` 和 `streamable-http`。`mcp add/remove` 是唯一的写入路径：按配置文件实际路径使用同目录的 `.lock` 文件加跨进程排他锁，覆盖读取、校验和原子替换全过程。Unix 临时文件权限为 `0600`，Windows 创建临时文件时限制为仅当前用户可访问，文件系统不支持持久化 ACL 时拒绝写入。拒绝覆盖同名 server，保留不认识的条目。紧凑编码后超过读取上限 16 MiB 时保留原文件。
-
-**协议交给官方 SDK。** 使用 `github.com/modelcontextprotocol/go-sdk`，由它负责版本协商、会话和 SSE；关闭 SDK 的重连重试和多轮补充输入。为保留原始工具定义、数字精度和错误信息， `internal/mcpclient` 在 HTTP 层（`http.RoundTripper`）补上 SDK 提供不了的保证：附加配置 headers、不跟随重定向、读取时限制响应大小、按 JSON-RPC id 保留原始响应（输出用 `json.Number` 无损解码），以及记录 HTTP 状态用于错误分类。同一 JSON-RPC ID 只接受首个匹配的响应。
-
-**单次调用。** 每次执行最多发出一次 `tools/call`，调用后禁止 SDK 隐式刷新目录或重发请求。调用前必须完成全部分页发现。原始工具定义与 SDK 接受的目录不一致，或根 Schema 明确不接受对象参数时，返回协议错误。参数在本地按 Schema 做必填、类型和 enum 校验，具名参数拒绝非法 UTF-8。参数校验失败属于本地错误（退出码 1），不会发出调用。调用已发出但没有拿到可判定的响应时（超时、网络中断、5xx、超大或畸形结果），输出 `data.execution_state: "unknown"`，提示调用方先核实再决定是否重跑。如果只收到服务端交互请求，未收到可判定的最终响应，同时保留 `data.unsupported_request` 和未知执行状态。已知内容块缺少必要字段或异步任务标识无效时，按畸形结果处理。
-
-**错误提示。** 按 context 选择文件后，错误提示沿用本次解析出的环境名和路径，不重新读取 `current`，不扫描其他环境。找不到服务或认证失败时给出只读核对命令。执行状态未知时优先提醒核实结果。独立文件模式的认证错误给出实际配置路径及同文件核对命令，不提示切换 context。协议错误不直接回显可能包含会话 ID 的 SDK 错误文本。
-
-**输出。** 本地配置和参数错误写 stderr，退出码 1。远端失败输出 `ok:false` envelope 到 stdout，保留已完成阶段和脱敏后的响应 headers，退出码 2。最终 envelope 走共享 `--jq`。调用发出后若 stdout 写入失败，返回 `mcp_output_error`（退出码 2），提示先核实业务结果，避免向可能已部分写入的 stdout 追加输出。`--dry-run` 不发出任何请求。错误码和参数规则见 `skills/bk-cli-mcp/SKILL.md`。
+`internal/mcpclient` 通过官方 SDK 管理会话和工具发现。每次执行最多发送一次 `tools/call`。无法确定执行结果时报告未知状态，禁止自动重放。详见 [MCP 目录与客户端设计](mcp-design.md)。
 
 ## 6. Agent-Friendly 设计优化
 
@@ -366,13 +303,11 @@ bk-cli 针对 Agent 和自动化场景做了多项约束型优化，这些不是
 
 默认情况下，执行型命令成功时，stdout 必须输出带 `ok` 字段的结构化 JSON，而不是任意文本。这样 Agent 可以只依赖字段而不是依赖字符串文案。
 
-这里的"执行型命令"包括 `version`、`doctor`、`context`、`auth`、`api`、`mcp search/get`、`skills` 以及 `bk-cli {system} [{subsystem}] {action}`。Cobra 内建的 `help` / `completion` 仍属于文本帮助面，不在统一 JSON envelope 契约内。
+这里的"执行型命令"包括 `version`、`doctor`、`context`、`auth`、`api`、`mcp`、`skills` 以及 `bk-cli {system} [{subsystem}] {action}`。Cobra 内建的 `help` / `completion` 仍属于文本帮助面，不在统一 JSON envelope 契约内。
 
 当前 CLI 默认输出为 `json`。
 
 `bk-cli skills read --raw` 是当前唯一显式原始文件输出入口，用于直接读取打包的 Markdown 内容；它不是全局 `--raw` 能力，也不改变执行型命令默认 stdout 为 JSON envelope 的契约。
-
-`skills list/read` 只读内置指引，不发请求；`skills search/download` 及 Hub 来源的 `skills install` 会发市场请求。下载输出 envelope 中的落地元数据，不输出 zip 二进制；安装输出来源、解析版本、内容 hash、目标和变更状态，Git/local 来源的结果也使用统一 envelope。
 
 ### 6.2 错误输出统一写入 stderr
 
@@ -394,7 +329,7 @@ CLI 级错误不混入 stdout，而是输出到 stderr，格式固定为：
 
 ### 6.4 `--dry-run` 为一等能力
 
-`--dry-run` 不是调试附属功能，而是 Agent 在真实执行前确认请求构造结果的重要机制。它必须展示足够多的信息，包括方法、URL、已处理的 header、params、body，同时避免泄露敏感凭据。
+支持 `--dry-run` 的命令在本地展示执行计划。预览网关请求时展示方法、URL、脱敏后的 header、params 和 body。
 
 ### 6.5 `--verbose` 输出到 stderr
 
@@ -445,14 +380,14 @@ CLI 级错误不混入 stdout，而是输出到 stderr，格式固定为：
 
 约定：
 
-- `ok` 由 HTTP 状态是否为 2xx 决定。
+- 默认按 HTTP 状态是否为 2xx 设置 `ok`。命令可根据响应内容或本地处理结果进一步判定成功与否。
 - `status` 保留原始 HTTP 状态码。
 - `headers` 默认只保留高价值且紧凑的响应头，使用原始 HTTP 头名，例如 `X-Request-Id`、`X-Bkapi-*`。
 - `headers` 在相关时再附带基础调试头，例如非 2xx 响应时补充 `Traceparent`，或 `Content-Type` / `Content-Length` 提供额外诊断信息时。
 - `data` 保存响应主体；若响应不是 JSON，也应尽量原样保留可消费内容。
 - JSON 响应中的数字必须保留原始字面量，包括嵌套对象、数组、大整数、小数和指数；解码时使用 `UseNumber()`，禁止经 `float64` 中转后再输出。响应消费者需要整数时必须显式解析 `json.Number` 并检查范围；完整响应不是单个有效 JSON 值时保留原始文本。
 
-`skills search` 保留上游响应结构，列表位于 `.data.data.results[]`。`skills download` 仅 HTTP 200 进入包处理并视为成功，`data` 为 `skill_id`、`version`、`name`、`mode`（save/extract）、绝对 `path`、`filename`、zip 字节数 `size`、`overwritten`，extract 另有 `files`；失败响应仍保留上游状态与数据。Hub 安装复用下载回调，成功数据替换为安装结果；Git/local 安装返回本地成功 envelope，不伪造 HTTP 状态。所有结果在落地和状态判断完成后再投影。
+命令接管响应体时，`data` 可保存处理后的结构化结果，例如下载文件的元数据。纯本地操作不虚构 HTTP 状态。最终结果确定后再执行投影。
 
 ### 7.3 CLI 错误输出
 
@@ -483,7 +418,7 @@ CLI 级错误输出到 stderr：
 
 ### 7.4 `dry_run` 输出
 
-当用户传入 `--dry-run` 时，应输出构造后的请求信息，而不真正发起请求：
+网关请求使用 `--dry-run` 时，只输出构造后的请求信息，不发送请求。示例如下。
 
 ```json
 {
@@ -512,7 +447,7 @@ CLI 级错误输出到 stderr：
 - Go-implemented action 可以在同一个 envelope 里额外放入本地编排产生的 `data`，但 `dry_run` 与 `request` 字段的含义必须保持稳定。
 - 如果 Go-implemented action 会做多次上游调用编排，例如分页聚合，则 dry-run 至少要稳定展示第一跳请求，并可在 `data` 中补充分页或编排元数据。
 
-`skills download` 与 Hub 安装的 dry-run 沿用上述 request envelope，并可在 `data` 中补充目标计划；Git/local 安装没有 BlueKing HTTP 请求，返回 `dry_run: true` 和来源、选择及目标计划，不虚构 `request`。两类预览都不访问来源或目标文件内容，不完成包验证或安装。
+本地操作的预览可返回执行计划，无需构造 HTTP `request`。预览只说明计划，不能证明文件、权限或远端资源可用。
 
 ### 7.5 内置 `--jq` 结果投影
 
@@ -539,8 +474,7 @@ CLI 级错误输出到 stderr：
 - YAML 驱动的 system action 只会从 `path` 和 `query` params 生成命名 flags；`in: header` 可作为帮助文本元数据存在于 YAML 中，并统一复用可重复的 `--header key:value` 作为请求输入；`in: body` 仍不支持。
 - 用户输入错误应在 CLI 本地尽早校验，而不是把无效输入原封不动发给远端服务。
 - `gateway_name` 属于更严格的输入：无论来自原始 `bk-cli api <gateway_name>` 位置参数、`--path.gateway_name`，还是 YAML / system action 的 `--gateway_name`，都必须匹配 `^[a-z][a-z0-9-]{2,29}$`。
-- 对列表型输入，优先提供 CSV 风格命名 flags，而不是要求用户手写 JSON；当前 `cmdb` 的 `--bk_host_ids`、`--bk_module_ids`、`--host_ips` 都属于这一类。
-- `cmdb --host_ips` 当前支持 `ip` 与 `cloud_id:ip` 两种 token 形态，并对非法 token 采取 fail-fast 策略，而不是静默跳过。
+- 对列表型输入，优先提供 CSV 风格命名 flags。由具体 action 校验每一项的格式，遇到非法值时明确报错。
 
 ## 8. 配置、上下文与凭据模型
 
@@ -600,7 +534,7 @@ timeout: 60s
 
 ### 8.5 context 解析规则
 
-操作已配置的 MCP 服务时，按 5.11.2 选择配置文件。包括 `mcp search/get` 在内的网关请求通常按以下优先级选择 context。
+操作已配置的 MCP 服务时，按 [MCP 配置规则](mcp-design.md#本地配置与认证)选择配置文件。包括 `mcp search/get` 在内的网关请求通常按以下优先级选择 context。
 
 1. 显式 `--context`
 2. 当前 active context
@@ -639,7 +573,7 @@ https://bkapi.example.com/api/bk-iam/prod/api/v2/systems/
 当前仅保留以下兼容规则：
 
 - 构建时通过 `BK_TE_DOMAIN` 向二进制注入兼容域名。Makefile 会优先读取仓库根目录
-  已提交的 `bk_te_domain` 文件；如果文件不存在，则默认注入空值。
+  可选的 `bk_te_domain` 文件；如果文件不存在，则默认注入空值。
 - 显式传入 `BK_TE_DOMAIN=<domain>` 时仍以显式值为准；当该值为空时，不启用这组
   兼容映射。
 - 当目标 `gateway_name` 是 `bk-job`，且 `bk_api_url_tmpl` 是
@@ -664,7 +598,11 @@ https://bkapi.example.com/api/bk-iam/prod/api/v2/systems/
 
 `personal_token` 使用独立的 `--personal_token` 登录 flag，与其他五个凭据 flags 按显式出现互斥（包括显式空值）。输入必须符合 RFC 6750 §2.1 的单个 Bearer token 字符语法，不添加前缀、不裁剪原值。非法输入返回 `invalid_credentials` 且不回显原值，也不替换已有凭据。复用 AES-GCM 存储和 context 隔离，不改变旧凭据格式；存储读取后，在生成个人认证头前再次校验。
 
-个人模式不套用应用/用户字段拼装；默认要求任一认证维度的 action 都生成 Bearer 值，token 有效性、接口/MCP 权限及资源权限由服务端判断。`apigateway apply_gateway_permission` 需要应用身份，因此在命令内通过 `runtime.EnsureCredential()` 加载或复用凭据，仅接受包含非空 `bk_app_code` / `bk_app_secret` 的 `app_user` 凭据，拒绝 `access_token` / `personal_token` 凭据及显式 Bearer header；覆盖 `X-Bkapi-Authorization` 时也必须包含非空应用 code/secret，且不得包含 `access_token` / `personal_token` 字段。不符合要求时返回 `unsupported_credential_type`，dry-run 同样拒绝。此限制仅由该子命令执行，不代替服务端对直接 API 调用的鉴权限制。原始 `api` 仍加载凭据；明确无需认证的 action 不加载凭据且不生成认证头，即使 runtime 已缓存个人凭据。`auth status/check` 仅展示凭据类型及本地状态，不验证远端；`logout` 删除当前 context 凭据。
+使用个人 token 时，需要认证的 action 默认生成 Bearer 头，token 有效性与权限由服务端判断。原始 `api` 仍加载凭据。明确无需认证的 action 不加载凭据，也不生成认证头，即使 runtime 已缓存个人凭据。
+
+有额外身份限制的 Go action 应在命令内调用 `runtime.EnsureCredential()`，校验凭据及显式认证头。预览和提交执行相同的身份检查。原始 API 调用仍由服务端实施鉴权。
+
+`auth status/check` 仅展示凭据类型及本地状态，不验证远端。`logout` 删除当前 context 凭据。
 
 YAML action 必须显式配置 `authConfig`，用于声明当前资源需要哪些认证维度：
 
@@ -682,7 +620,7 @@ YAML action 必须显式配置 `authConfig`，用于声明当前资源需要哪�
 
 - `--path` 用于替换 api_path 中的 `{placeholder}` 占位符，JSON 格式。
 - `--query` 用于 URL 查询参数，JSON 格式。
-- `POST/PUT/PATCH` 等请求可以通过 `--body` 传递 JSON 请求体，也可以通过 `--body @file` 从本地文件读取 JSON 请求体，或通过 `--body -` 从 stdin 读取。少数 Go-implemented action 可使用共享请求层的 raw body 能力发送非 JSON 载荷；该能力与 `--body` / `BodyJSON` 互斥，且由 action 负责提供安全的 dry-run body 摘要。raw body 长度已知时应设置 `ContentLength`，避免 HTTP 客户端改用 chunked 传输；AIDev 文件上传使用 multipart 元数据长度与文件大小计算该值，仍保持文件流式读取。
+- `POST/PUT/PATCH` 等请求可以通过 `--body` 传递 JSON 请求体，也可以通过 `--body @file` 从本地文件读取 JSON 请求体，或通过 `--body -` 从 stdin 读取。少数 Go-implemented action 可使用共享请求层的 raw body 能力发送非 JSON 载荷；该能力与 `--body` / `BodyJSON` 互斥，且由 action 负责提供安全的 dry-run body 摘要。raw body 长度已知时应设置 `ContentLength`，避免 HTTP 客户端改用 chunked 传输。
 - `bk-cli api --timeout <duration>` 可覆盖该次请求超时；共享 timeout 优先级遵循 action/YAML 显式 timeout > 单次请求 override > context timeout > config 默认值。
 - `--insecure` 跳过 HTTPS 证书校验，行为类似 `curl --insecure`；该选项只影响真实网络请求，不改变 `--dry-run` 输出。
 - `--path`、`--query` 和 `--body` 应在本地完成 JSON 有效性校验；`--body @file` / `--body -` 会先读取输入内容再校验 JSON。
@@ -744,7 +682,7 @@ YAML action 必须显式配置 `authConfig`，用于声明当前资源需要哪�
 2. stderr 只输出错误 envelope 或 verbose/progress 信息。
 3. 返回正确退出码。
 4. `--help` 含真实示例。
-5. 若涉及远端请求，支持 `--dry-run`。
+5. 网关请求支持 `--dry-run`。其他远端操作应明确预览范围，在本地拒绝不支持的预览。
 6. 若涉及共享行为，优先复用已有 `internal/*` 能力。
 
 ## 11. 如何新增一个子命令的 action
@@ -873,7 +811,7 @@ runner 必须按类型读取 flag 值，避免把数字错误地序列化为字�
 
 此时应在对应的 `cmd/system/<system>` 模块中新增 Go-implemented 子命令，并通过 `internal/system` 复用 `internal/requestexec` 的共享请求执行逻辑，而不是另起一套请求构建和输出逻辑。
 
-例如当前 `cmdb search_business`、`search_set`、`search_module` 都属于 Go-implemented action：它们暴露了本地专属 flags，并在未显式传入 `--body` 时由 CLI 合成 CMDB 搜索请求体。再例如 `cmdb list_biz_hosts_all` 属于典型的本地编排 action：CLI 会先合成第一页请求，再按 `count` 和 `page_limit` 循环请求并聚合所有分页结果，dry-run 只预览第一页请求并补充分页元数据。
+例如，`cmdb search_business` 从命名参数合成请求体，显式传入 `--body` 时直接使用调用方输入。需要分页聚合的 action 可以在 Go 中编排多次请求，只对最终结果执行输出投影。
 
 ### 11.5 action 扩展的统一要求
 
@@ -923,15 +861,11 @@ runner 必须按类型读取 flag 值，避免把数字错误地序列化为字�
 
 ## 13. 文档关系
 
-三个主要文档的定位如下：
+- [README](../README.md) 提供安装和首次调用示例，[用户指南](user-guide.md) 说明通用操作，各命令的参数、业务限制与排障见[使用指引](../skills/)。
+- [AGENTS.md](../AGENTS.md) 说明实现结构、注册流程、测试约定和文档维护规则。
+- 本文维护分层架构、模块职责和共享契约。模块内部的设计细节见 [Skill 下载与安装](skills-design.md) 和 [MCP 目录与客户端](mcp-design.md)。
 
-- `README.md`: 项目首页，提供简介、安装、快速开始和常用命令入口。
-- `AGENTS.md`: 面向 Agent 和维护者的仓库指南地图，集中描述实现结构、注册流程、测试约定、变更规则，以及应去哪里查详细设计契约。
-- `docs/design.md`: 统一设计说明，集中描述分层架构、Agent-Friendly 契约、I/O、上下文模型和扩展方式。
-
-此外：
-
-- 当 `README.md`、`AGENTS.md`、测试与实现之间发生差异时，应优先确认当前公共行为，再决定修正文档或修正代码。
+当文档、测试与实现之间发生差异时，应优先确认当前公共行为，再决定修正文档或修正代码。
 
 ## 14. 给开发者与 Agent 的实践建议
 

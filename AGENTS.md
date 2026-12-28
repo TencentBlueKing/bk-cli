@@ -191,7 +191,7 @@ The flow is:
 
 A system with no subcommands is skipped instead of being added as an empty parent.
 
-`mcp` and `skills` are registered directly under the root, outside `systemCatalog()` and `actions.yaml`. Their marketplace requests reuse the shared runtime and request executor. Source acquisition and package installation live in `internal/skillsource` and `internal/skillpkg`; their contracts are described in `docs/design.md`.
+`mcp` and `skills` are registered directly under the root, outside `systemCatalog()` and `actions.yaml`. Their marketplace requests reuse the shared runtime and request executor. Source acquisition and package installation live in `internal/skillsource` and `internal/skillpkg`; see [Skill installation design](docs/skills-design.md).
 
 ### Embedded YAML loading
 
@@ -277,11 +277,7 @@ preview, request/response logs, and response envelope headers.
 
 Action-specific credential restrictions belong in the Go command. Use
 `runtime.EnsureCredential()` to load or reuse credentials before checking them.
-`apigateway apply_gateway_permission` requires `app_user` credentials with non-empty
-`bk_app_code` and `bk_app_secret`. It rejects access-token/personal-token credentials
-and explicit Bearer headers locally, including dry-run. An explicit
-`X-Bkapi-Authorization` must also contain non-empty app code/secret and no
-`access_token` or `personal_token` fields.
+Check explicit authentication headers as well as stored credentials, including during dry-run. Document command-specific requirements in the corresponding usage skill.
 
 Exact header payload shapes, validation, and redaction behavior remain defined in `docs/design.md` and the shared request/runtime packages.
 
@@ -340,7 +336,7 @@ Write final request results through `output.WriteCommandEnvelope(cmd, env)` (or 
 
 ## MCP command boundary
 
-`mcp search/get` use the selected context's application credentials through the shared gateway request layer. The `cmd/mcp` package registers fixed local-service subcommands under the same root `mcp` command. Only `call` parses dynamic tool options. For local-service commands, use `--context` or the active context to select `contexts/<name>/mcp.json`. Never select the first available context, write `current` or fall back to a global file. An explicit `--config` bypasses context selection and conflicts with `--context`. Only the selected server's literal headers supply authentication. Local-service commands never load context credentials, tenant or stage. Keep protocol negotiation and sessions in the official SDK. `internal/mcpclient` adds configured headers, at most one `tools/call`, read-time size limits, lossless raw responses and failure classification. Never replay `tools/call`. See `docs/design.md` section 5.11 for the full contract, `skills/bk-cli-mcp/SKILL.md` for usage and `tests/integration/cases/mcp/` for integration cases.
+Keep catalog requests on the shared gateway path. For configured services, use only the selected server's headers and never replay `tools/call`. See [MCP design](docs/mcp-design.md) for configuration, protocol and failure handling, [MCP usage](skills/bk-cli-mcp/SKILL.md) for examples and `tests/integration/cases/mcp/` for coverage.
 
 ## Runtime, auth, and request behavior
 
@@ -381,7 +377,7 @@ Before adding or changing a public system:
 
 1. check whether the target system already exists
 2. if the user's requirement or API list is naturally split by modules or sub-systems, stop and offer two command-shape choices before implementing:
-   - flat actions under one system, such as `bk-cli devops get_build_list`
+   - flat actions under one system, such as `bk-cli <system> <action>`
    - one-level subsystem grouping, such as `bk-cli devops pipeline get_build_list`
 3. prefer reusing shared helpers and request contracts
 4. decide whether the action should be YAML, Go-implemented, or mixed
@@ -469,6 +465,8 @@ Keep this file focused on:
 - short pointers to `tests/integration/AGENTS.md` for integration-case authoring guidance
 
 ### Documentation sync rules
+
+These documentation boundaries apply to root commands and public systems alike. Keep the README quick start focused on installation, context setup, login and a read-only first request. Put command-specific options, workflows and troubleshooting in the corresponding usage skill. Keep shared contracts in `docs/design.md` and link to module design documents for detailed implementation decisions. Use examples to illustrate a shared rule without making one command's prerequisites apply to everyone.
 
 For ordinary system, subsystem, or action additions and command/flag changes, update the corresponding system usage skill under `skills/` and add or update necessary integration cases in the same change. Do not expand README command lists or update the user guide or design doc merely because an API/action was added.
 

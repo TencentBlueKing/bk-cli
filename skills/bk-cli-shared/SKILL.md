@@ -23,14 +23,14 @@ description: 当任务涉及 bk-cli 的通用使用规则时使用，尤其是�
 ```bash
 # 初始化 context
 bk-cli context init \
-  --bk_api_url_tmpl="https://bkapi.your-domain.com/api/{gateway_name}/"
+  --bk_api_url_tmpl='https://bkapi.your-domain.com/api/{gateway_name}/'
 
 # 登录：app + user
-bk-cli auth login --bk_app_code="your_app" --bk_app_secret="your_secret" --bk_token="your_token"
-bk-cli auth login --bk_app_code="your_app" --bk_app_secret="your_secret" --bk_ticket="your_ticket"
+bk-cli auth login --bk_app_code='your_app' --bk_app_secret='your_secret' --bk_token='your_token'
+bk-cli auth login --bk_app_code='your_app' --bk_app_secret='your_secret' --bk_ticket='your_ticket'
 
 # 登录：access_token
-bk-cli auth login --access_token="your_token"
+bk-cli auth login --access_token='your_token'
 
 # 登录：个人 token（独立使用，不需要应用凭据）
 bk-cli auth login --personal_token='<personal-token>'
@@ -46,10 +46,10 @@ bk-cli doctor --offline
 |------|----------|------|
 | `--context <name>` | 全局 | 单次命令覆盖当前激活的 BlueKing context |
 | `--stage <stage>` | API Gateway 请求 | 网关 stage，默认 `prod`，常见值为 `testing` |
-| `--dry-run` | 请求类命令 | 只预览请求，不发起网络请求 |
+| `--dry-run` | 网关请求、`mcp call` 等支持预览的命令 | 不发出请求。已配置的 MCP 服务仅支持用完整 `--body` 预览工具调用 |
 | `--verbose` | 请求类命令 | 将请求/响应细节打印到 stderr |
 | `--insecure` | 请求类命令 | 跳过 HTTPS 证书校验，仅用于临时调试 |
-| `--header 'Key:Value'` | 请求类命令，可重复 | 传入额外请求头；header name 和 value 会在本地校验 |
+| `--header 'Key:Value'` | 网关请求、`mcp add`，可重复 | 网关请求只对本次生效。`mcp add` 将 header 保存到服务配置，连接服务时使用已保存的值 |
 | `--body '<json>'` | 支持 body 的请求类命令 | 传入 JSON body，CLI 管理 `Content-Type: application/json` |
 | `--timeout <duration>` | `api`、`mcp check/tools/call` | API 单次覆盖 context timeout。MCP 设置连接、发现和调用的总时间，例如 `180s` |
 | `--jq '<expression>'` | `api`、MCP 子命令、`skills search/download/install` 和系统 action | 对完整最终 envelope 做本地投影，输出 JSON Lines，无需安装外部 jq |
@@ -61,12 +61,12 @@ context 表示一个独立的 BlueKing 部署目标，不是 API Gateway stage�
 ```bash
 # 创建不同部署的 context，并设置该 context 的默认 timeout / tenant
 bk-cli context create clouds \
-  --bk_api_url_tmpl="https://bkapi.clouds.example.com/api/{gateway_name}/" \
+  --bk_api_url_tmpl='https://bkapi.clouds.example.com/api/{gateway_name}/' \
   --tenant_id="tenant-a" \
   --timeout 120s
 
 bk-cli context create devops \
-  --bk_api_url_tmpl="https://bkapi.devops.example.com/api/{gateway_name}/"
+  --bk_api_url_tmpl='https://bkapi.devops.example.com/api/{gateway_name}/'
 
 # 查看、切换、单次覆盖 context
 bk-cli context list
@@ -79,9 +79,9 @@ bk-cli api bk-iam GET /api/v2/systems/ --context devops
 - 网关请求通常优先使用显式 `--context`，其次使用当前 active context，最后回退到本地已有 context。操作已配置的 MCP 服务时只使用指定或当前激活的 context，也可用 `--config` 指定独立文件。
 - 显式指定不存在的 `--context` 会直接报错，不会静默回退。
 - context 名称必须匹配 `^[a-z][a-z0-9-]*$`，例如 `default`、`clouds`、`prod-1`。
-- tenant 是 context 的默认值；单次覆盖租户时使用 `--header 'X-Bk-Tenant-Id:<value>'`。
+- tenant 是 context 的默认值；单次覆盖网关请求的租户时使用 `--header 'X-Bk-Tenant-Id:<value>'`。
 
-## 通用请求规则
+## 网关请求规则
 
 - 默认 stdout 输出结构化 JSON envelope；使用 `--jq` 时按下文投影规则输出。CLI 级错误和 verbose 信息输出到 stderr。
 - `--dry-run` 适合先确认 URL、query、body、headers 是否正确。
@@ -96,7 +96,7 @@ bk-cli api bk-iam GET /api/v2/systems/ --context devops
 
 ## 内置 `--jq` 结果投影
 
-`api`、MCP 子命令、`skills search/download/install` 和系统 action 支持 `--jq '<expression>'`，不需要外部 jq。表达式的根输入是完整的最终 envelope，可读取 `.ok`、`.status`、`.headers`、`.data`；`--dry-run` 则可读取已脱敏的 `.request`。`cmdb list_biz_hosts_all` 在全部分页聚合完成后投影一次。
+`api`、MCP 子命令、`skills search/download/install` 和系统 action 支持 `--jq '<expression>'`，不需要外部 jq。表达式的根输入是完整的最终 envelope，可读取 `.ok`、`.status`、`.headers`、`.data`；网关请求的 `--dry-run` 则可读取已脱敏的 `.request`。支持分页聚合的命令在全部分页聚合完成后投影一次。
 
 ```bash
 # 提取响应 data
