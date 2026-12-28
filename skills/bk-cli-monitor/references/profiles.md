@@ -1,6 +1,9 @@
 # 用 Profile 交付业务观测能力
 
-Profile 是 SRE 维护的具名资源配置：研发和 Agent 选择一个名字，CLI 确定性地补齐业务、日志来源、指标表和 APM 应用。不再每次让 Agent 查询索引列表、猜关联关系。它不是凭据、IAM 授权或自动记忆。
+Profile 由 SRE 维护，CLI 按名称补齐业务、日志来源、指标表和 APM 应用。它只提供配置，不保存凭据、授予 IAM 权限或自动记忆上次选择。
+
+- 研发和 Agent 从下方使用步骤开始。查询范围有冲突时先查[覆盖规则](#覆盖和安全边界)和[自检步骤](#自检与排障)。
+- SRE 为单个来源准备 [V1 配置](#srev1-文件格式与分发)，为多组件或多来源准备 [V2 配置](#v2业务组件和多个数据来源)。
 
 ## 研发：拿到文件后怎样使用
 
@@ -54,7 +57,7 @@ bk-cli monitor metric execute_range_query --profile game-production --component 
 bk-cli skills read bk-cli-monitor references/profiles.yaml --raw > team-profiles.yaml
 ```
 
-V1 文件为 `version: 1` 和 `profiles` 名称映射。完整示例见同目录 `profiles.yaml`。每个 Profile 包含：
+V1 文件为 `version: 1` 和 `profiles` 名称映射。完整示例见 [profiles.yaml](profiles.yaml)。每个 Profile 包含：
 
 | 字段 | 用途 |
 |---|---|

@@ -2,45 +2,23 @@
 
 ## Audience and document split
 
-This file is for **coding agents and maintainers** working inside the repository.
-It should contain the details that help an agent make correct changes quickly:
+Developers and coding agents start here for package ownership, registration, repository rules, and verification. Load the workflow and contract that match the task. The development Skills shipped with this repository are under `.agents/skills/`.
 
-- architecture and package responsibilities
-- command registration and extension flow
-- high-level pointers to shared runtime, request, and auth contracts
-- testing and verification rules
-- repo-specific change checklists
-
-Keep user-facing and contributor onboarding in:
-
-- `README.md` — Chinese overview, installation, common usage, and contributor workflow
-- `README_EN.md` — English overview, installation, common usage, and contributor workflow
-
-Keep longer-form user and extension guides in:
-
-- `docs/user-guide.md` — detailed user-facing workflows, examples, and troubleshooting
-- `docs/develop-extension-guide.md` — developer-facing extension workflow and prompting guidance
-
-Keep the detailed design baseline in:
-
-- `docs/design.md` — overall architecture, module design decisions, and shared contracts
-
-Keep system-extension workflow guidance in:
-
-- `.agents/skills/create-bk-cli-system/SKILL.md` — `.agents` skill for system extension, carrying the workflow and must-check summary for adding or changing systems
-
-Keep repo-local usage skills in:
-
-- `skills/*/SKILL.md` — user-facing or request-executing-agent-facing command usage and troubleshooting
-
-Do **not** turn the README files or `skills/*/SKILL.md` into implementation manuals. Detailed shared request-contract rules such as YAML param-to-flag generation, `authConfig` requirements, header precedence, and Go-implemented body synthesis should live in `AGENTS.md` and `docs/design.md`. The `.agents` skill should keep only generation-time must-check summaries, not the full contract.
+| Task or reader | Start here |
+|---|---|
+| Install and make a first read-only call | [README](README.md) or [English README](README_EN.md) |
+| Follow a user workflow or troubleshoot common problems | [User guide](docs/user-guide.md) and [FAQ](docs/faq.md) |
+| Use a specific command as an agent | [Shared usage Skill](skills/bk-cli-shared/SKILL.md), then the relevant `skills/bk-cli-*/SKILL.md` |
+| Locate an implementation or change a shared contract | [Design](docs/design.md), then the relevant [MCP](docs/mcp-design.md) or [Skill installation](docs/skills-design.md) module design |
+| Extend a system or plan an extension | [System extension workflow](.agents/skills/create-bk-cli-system/SKILL.md) and [extension guide](docs/develop-extension-guide.md) |
+| Run interactive CLI checks or prepare a release PR | [CLI checks](.agents/skills/test-bk-cli/SKILL.md) or [release PR workflow](.agents/skills/prepare-bk-cli-release/SKILL.md) |
 
 ## Working commands
 
 If the repo provides `.envrc`, source it before running Go commands.
 
 ```bash
-source .envrc
+if [ -f .envrc ]; then source .envrc; fi
 make fmt
 make lint
 make test
@@ -191,7 +169,7 @@ The flow is:
 
 A system with no subcommands is skipped instead of being added as an empty parent.
 
-`mcp` and `skills` are registered directly under the root, outside `systemCatalog()` and `actions.yaml`. Their marketplace requests reuse the shared runtime and request executor. Source acquisition and package installation live in `internal/skillsource` and `internal/skillpkg`; their contracts are described in `docs/design.md`.
+`mcp` and `skills` are registered directly under the root, outside `systemCatalog()` and `actions.yaml`. Their marketplace requests reuse the shared runtime and request executor. Source acquisition and package installation live in `internal/skillsource` and `internal/skillpkg`; see [Skill installation design](docs/skills-design.md).
 
 ### Embedded YAML loading
 
@@ -277,11 +255,7 @@ preview, request/response logs, and response envelope headers.
 
 Action-specific credential restrictions belong in the Go command. Use
 `runtime.EnsureCredential()` to load or reuse credentials before checking them.
-`apigateway apply_gateway_permission` requires `app_user` credentials with non-empty
-`bk_app_code` and `bk_app_secret`. It rejects access-token/personal-token credentials
-and explicit Bearer headers locally, including dry-run. An explicit
-`X-Bkapi-Authorization` must also contain non-empty app code/secret and no
-`access_token` or `personal_token` fields.
+Check explicit authentication headers as well as stored credentials, including during dry-run. Document command-specific requirements in the corresponding usage skill.
 
 Exact header payload shapes, validation, and redaction behavior remain defined in `docs/design.md` and the shared request/runtime packages.
 
@@ -340,7 +314,7 @@ Write final request results through `output.WriteCommandEnvelope(cmd, env)` (or 
 
 ## MCP command boundary
 
-`mcp search/get` use the selected context's application credentials through the shared gateway request layer. The `cmd/mcp` package registers fixed local-service subcommands under the same root `mcp` command. Only `call` parses dynamic tool options. For local-service commands, use `--context` or the active context to select `contexts/<name>/mcp.json`. Never select the first available context, write `current` or fall back to a global file. An explicit `--config` bypasses context selection and conflicts with `--context`. Only the selected server's literal headers supply authentication. Local-service commands never load context credentials, tenant or stage. Keep protocol negotiation and sessions in the official SDK. `internal/mcpclient` adds configured headers, at most one `tools/call`, read-time size limits, lossless raw responses and failure classification. Never replay `tools/call`. See `docs/design.md` section 5.11 for the full contract, `skills/bk-cli-mcp/SKILL.md` for usage and `tests/integration/cases/mcp/` for integration cases.
+Keep catalog requests on the shared gateway path. For configured services, use only the selected server's headers and never replay `tools/call`. See [MCP design](docs/mcp-design.md) for configuration, protocol and failure handling, [MCP usage](skills/bk-cli-mcp/SKILL.md) for examples and `tests/integration/cases/mcp/` for coverage.
 
 ## Runtime, auth, and request behavior
 
@@ -381,7 +355,7 @@ Before adding or changing a public system:
 
 1. check whether the target system already exists
 2. if the user's requirement or API list is naturally split by modules or sub-systems, stop and offer two command-shape choices before implementing:
-   - flat actions under one system, such as `bk-cli devops get_build_list`
+   - flat actions under one system, such as `bk-cli <system> <action>`
    - one-level subsystem grouping, such as `bk-cli devops pipeline get_build_list`
 3. prefer reusing shared helpers and request contracts
 4. decide whether the action should be YAML, Go-implemented, or mixed
@@ -397,78 +371,23 @@ Use these repo-specific resources when relevant:
 
 ## Documentation policy
 
-### What belongs in `README.md` and `README_EN.md`
+Label fenced code blocks by language (`bash`, `json`, `yaml`, `go` or `mermaid`). Use `text` for command syntax with optional arguments, diagrams drawn with characters, and plain output. Keep commands and their JSON results in separate blocks so readers can copy each independently.
 
-Keep those files focused on:
+### Content by audience
 
-- what the CLI is
-- who it is for
-- installation
-- quick start
-- common commands
-- high-level usage rules
-- contributor workflow and entry points
+| Reader | Include |
+|---|---|
+| Users | The README covers purpose, installation, quick start, common commands, high-level usage rules, and contributor links. The user guide covers worked workflows and scenario-based troubleshooting. |
+| Developers and coding agents | This handbook covers architecture, registration, shared conventions, verification, and change rules. Design documents own stable contracts and module decisions. The extension guide covers preparation, prompting, and when to propose a contract change. Development Skills own operational workflows, constraints to check before editing, templates, and troubleshooting. |
+| Agents using the CLI | Usage Skills give prerequisites, commands, workflow choices, response checks, and troubleshooting. Link to shared usage rules and load detailed references as needed. Send implementation tasks to this handbook and the design. |
 
-### What belongs in `docs/user-guide.md`
+Keep loader internals, `authConfig` semantics, generated-flag rules, Go helpers, and package wiring in the developer documentation. Use command examples to illustrate a shared rule while keeping each command's prerequisites scoped to that command.
 
-Keep that file focused on:
-
-- longer walkthroughs and worked examples for CLI users
-- task-oriented usage guidance that would make the README files too long
-- troubleshooting flows and scenario-based guidance
-
-### What belongs in `docs/develop-extension-guide.md`
-
-Keep that file focused on:
-
-- developer-facing extension workflow and preparation steps
-- prompting patterns and repo-specific expectations for agents extending the CLI
-- guardrails for when to stop and raise a proposal instead of changing shared contracts
-
-### What belongs in `docs/design.md`
-
-Keep that file focused on overall architecture, module design proposals and decisions, and shared contracts. Ordinary API/action mappings do not require design-doc updates.
-
-### What belongs in `skills/*/SKILL.md`
-
-Keep those files focused on:
-
-- command usage from a user or request-executing agent perspective
-- prerequisites, common workflows, examples, and troubleshooting steps
-- shared usage behaviors that point back to `skills/bk-cli-shared/SKILL.md`
-- explicit handoff to `AGENTS.md` and `docs/design.md` when the topic becomes implementation or extension work
-
-Do not put implementation-only details here, such as YAML loader internals, `authConfig` field semantics, generated-flag rules, package wiring, or Go helper contracts.
-
-Files under `skills/` are versioned project deliverables. Agents may create or update them when required by an authorized repository task, including synchronizing command names, flags, examples, and troubleshooting guidance.
-
-Permission to maintain these repository files does not authorize creating, modifying, installing, or activating skills in the worker's runtime skill directories, such as `~/.agents/skills/` or `~/.codex/skills/`.
-
-If a worker task broadly prohibits skill changes and conflicts with a requested repository edit, report the exact instruction and target file so the task can clarify this boundary. Repository guidance does not override an explicit worker task restriction.
-
-### What belongs in `.agents/skills/create-bk-cli-system/SKILL.md`
-
-Keep that file focused on:
-
-- system creation/extension workflow
-- must-check summaries for shared request/auth behavior while adding or changing systems
-- extension-specific reminders for YAML action input rules and precedence for `stage`, `header`, `body`, `tenant`, and timeout
-- common troubleshooting steps that are too low-level or repetitive for the README files
-- generation-time checklists that point back to `docs/design.md` instead of restating the full contract
-
-### What belongs in `AGENTS.md`
-
-Keep this file focused on:
-
-- implementation structure
-- architectural invariants
-- system registration flow
-- YAML and Go-implemented action contracts
-- testing and change-management rules
-- short pointers to `docs/design.md` for detailed shared request contracts
-- short pointers to `tests/integration/AGENTS.md` for integration-case authoring guidance
+Repository Skills in `skills/` are versioned deliverables. An authorized change can update their commands, flags, examples, and troubleshooting. Installing, modifying, or activating skills in runtime directories such as `~/.agents/skills/` or `~/.codex/skills/` requires separate authority. If a worker instruction conflicts with a requested repo edit, report the instruction and target file.
 
 ### Documentation sync rules
+
+Apply these boundaries to root commands and public systems. Keep the README quick start focused on installation, context setup, login, and a read-only first request.
 
 For ordinary system, subsystem, or action additions and command/flag changes, update the corresponding system usage skill under `skills/` and add or update necessary integration cases in the same change. Do not expand README command lists or update the user guide or design doc merely because an API/action was added.
 

@@ -3,203 +3,95 @@ name: test-bk-cli
 description: 交互式测试和探索蓝鲸 CLI（bk-cli）命令。当用户希望测试 bk-cli、探索蓝鲸平台 API、验证 bk-cli 功能，或对蓝鲸各系统（cmdb、gse、job、sops、nodeman、devops 等）执行只读命令时，使用此 skill。触发短语包括"测试 bk-cli"、"test bk-cli"、"探索 bk-cli 命令"、"查看 bk-cli 接口"，或任何涉及 bk-cli 子命令测试的场景。
 ---
 
-# test-bk-cli Skill
+# 验证 bk-cli 命令
 
-本 skill 指导对 `bk-cli`（蓝鲸平台命令行工具）进行系统性、安全的探索。目标是测试所有可用的只读命令，**绝不修改任何现有配置**，**绝不执行破坏性命令**。
+用于与用户交互的 CLI 检查。自动化集成测试走[仓库验证流程](../../../tests/integration/AGENTS.md#verification-workflow)。
 
-## 前置条件（开始前确认）
+## 确认目标和边界
 
-执行任何命令前，先与用户确认以下两点：
+开始前确认 `bk-cli version` 或 `bk-cli -h` 可执行，并与用户确认要检查的 context、系统和允许访问的资源。真实环境只运行已确认无写入副作用的接口。按以下顺序执行，先用帮助核对版本、命令和参数。
 
-1. **bk-cli 已安装**：`bk-cli version` 或 `bk-cli -h` 能正常执行。
-2. **现有 context 安全**：测试过程中**绝不**切换、覆盖或删除用户已有的 context。
+| 阶段 | 验证对象 |
+|---|---|
+| 基础 | `help`、`version`、`update -h`、`completion -h`。更新与补全安装不执行。 |
+| 本地配置 | 在临时配置目录内验证 context 增删切换和登录生命周期。 |
+| 网关 | 使用确认过的现有 context，先查询网关与接口信息，再选 2–3 个只读 API 验证。 |
+| 系统 | 通过实际 system action 验证参数、权限和输出。 |
 
-若任一条件不满足，停下来引导用户修复后再继续。
+只有用户要求预览时使用 `--dry-run`。保护用户已有 context、凭据和激活状态。命令及输出中的凭据必须脱敏。
 
----
+## 本地配置和登录
 
-## 第一阶段：基础命令
-
-测试 `help`、`version`、`update`、`completion` 这类内置命令，验证 CLI 基本可用性。
-
-```bash
-bk-cli -h         # 获取完整子命令列表，作为后续阶段的依据
-bk-cli version    # 查看版本信息
-bk-cli update -h  # 查看 update 用法（不执行实际更新）
-bk-cli completion -h  # 查看 completion 用法（不执行安装）
-```
-
-**注意**：`update` 和 `completion` 只查看 `-h`，不实际执行，避免修改本地环境。
-
----
-
-## 第二阶段：认证与 Context
-
-先分别查看帮助，然后按完整流程测试 context 和 auth 的各项子命令。
-
-### 查看帮助
-```bash
-bk-cli context -h
-bk-cli auth -h
-```
-
-### 完整测试流程
-
-本阶段通过创建一个临时 context 来完整测试所有子命令，测试结束后清理干净，**不影响用户原有的 default context**。
-
-执行前先从 default context 获取 `bk_api_url_tmpl`（`bk-cli context list`），新 context 使用相同的 URL。认证参数使用以下固定测试值，无需询问用户：
-
-- context 名称：`test-ctx`
-- bk_app_code：`test_bk_app_code`
-- bk_app_secret：`test_bk_app_secret`
-- bk_token：`test_bk_token`
+先看 `bk-cli context -h` 与 `bk-cli auth -h`。以下命令在子 shell 设置新的 `BK_CLI_CONFIG_DIR`，用占位地址和固定测试凭据验证写入、读取和清理。这里的 `default` 与 `test-ctx` 都属于临时目录。`auth status` 检查本地状态，无需验证网络或凭据的服务端有效性。
 
 ```bash
-# 1. 创建临时 context
-bk-cli context create test-ctx --bk_api_url_tmpl="<default 的 url_tmpl>"
+(
+  set -e
+  test_config_dir=$(mktemp -d)
+  trap 'rm -rf -- "$test_config_dir"' EXIT
+  export BK_CLI_CONFIG_DIR="$test_config_dir"
 
-# 2. 切换到新 context
-bk-cli context use test-ctx
+  bk-cli context init --bk_api_url_tmpl='https://bkapi.example.com/api/{gateway_name}/'
+  bk-cli context create test-ctx --bk_api_url_tmpl='https://bkapi.example.com/api/{gateway_name}/'
+  bk-cli context use test-ctx
 
-# 3. 在新 context 下登录
-bk-cli auth login --bk_app_code="test_bk_app_code" --bk_app_secret="test_bk_app_secret" --bk_token="test_bk_token"
+  bk-cli auth login --bk_app_code='test_bk_app_code' --bk_app_secret='test_bk_app_secret' --bk_token='test_bk_token'
+  bk-cli auth status  # data.has_credentials 为 true
+  bk-cli auth logout
+  bk-cli auth status  # data.has_credentials 为 false
+  bk-cli auth login --bk_app_code='test_bk_app_code' --bk_app_secret='test_bk_app_secret' --bk_token='test_bk_token'
 
-# 4. 查看认证状态（应已认证）
-bk-cli auth status
-
-# 5. 登出
-bk-cli auth logout
-
-# 6. 再次查看认证状态（应未认证）
-bk-cli auth status
-
-# 7. 重新登录（恢复认证）
-bk-cli auth login --bk_app_code="test_bk_app_code" --bk_app_secret="test_bk_app_secret" --bk_token="test_bk_token"
-
-# 8. 列出所有 context（确认新 context 存在且 active）
-bk-cli context list
-
-# 9. 切回 default context
-bk-cli context use default
-
-# 10. 删除临时 context（清理）
-bk-cli context delete test-ctx
+  bk-cli context list  # data.active 为 test-ctx
+  bk-cli context use default
+  bk-cli context delete test-ctx
+  bk-cli context list  # data.active 为 default，且列表无 test-ctx
+)
 ```
 
-流程结束后验证：`bk-cli context list` 中不再有 `test-ctx`，active 仍为 `default`。
+## 网关发现与原始 API
 
----
+为远端查询显式传入用户确认的 `--context`，避免通过 `context use` 改动当前环境。先用 `bk-cli apigateway -h` 查看子命令，再按顺序定位网关和接口。替换示例中的 context、网关及 API 名。
 
-## 第三阶段：API 工具命令
-
-测试 `api` 和 `apigateway` 命令，了解可用的网关和接口。
-
-### `bk-cli apigateway`
 ```bash
-bk-cli apigateway -h                            # 查看子命令
-bk-cli apigateway list_gateways                 # 列出所有网关
-bk-cli apigateway list_gateway_apis --gateway_name <name>   # 列出网关下的所有接口
-bk-cli apigateway retrieve_gateway_api_details --gateway_name <name> --api_name <api>  # 查看接口详情
+bk-cli --context '<context>' apigateway list_gateways
+bk-cli --context '<context>' apigateway list_gateway_apis --gateway_name '<gateway_name>'
+bk-cli --context '<context>' apigateway retrieve_gateway_api_details --gateway_name bk-apigateway --api_name v2_open_list_gateways
+bk-cli --context '<context>' api bk-apigateway GET /api/v2/open/gateways/ --query '{"name":"bk-iam"}'
 ```
 
-### `bk-cli api`
+最后一行使用上一步确认的 method/path。仅在这一阶段使用 `bk-cli api`。只读接口可以采用 GET 或 POST，执行前确认实际业务行为。路径与参数来自当前帮助或接口声明。
 
-`bk-cli api` 是原始 HTTP 客户端，本阶段结合 `apigateway` 一起测试：通过 `apigateway` 查询某个系统命令对应的真实 API 路径，再用 `bk-cli api` 直接调用验证。
+## 只读系统命令
 
-测试流程示例：
-```bash
-# 1. 查询某网关下某个命令的真实 API 路径
-bk-cli apigateway retrieve_gateway_api_details --gateway_name bk-apigateway --api_name v2_open_list_gateways
+1. 用 `bk-cli <system> -h` 查看可用动作和一层 subsystem，逐级查看目标 action 的 `-h`。
+2. 从 `get_*`、`list_*`、`search_*`、`find_*`、`query_*`、`retrieve_*` 等候选中确认实际只读语义。跳过 `create`、`delete`、`update`、`transfer`、`install`、`start`、`operate`、`push`、`fast_execute`、`revoke`、`retry` 等写操作。
+3. 优先用已获取的响应推导必要参数。只能由用户确认的 `job_instance_id`、`project_id` 等再询问。
+4. 执行对应系统的真实子命令。失败时报告并等待用户指示。始终通过被测 action，避免用原始 API 绕过。
 
-# 2. 从返回结果中提取 path、method
-# 例如得到：GET /api/v2/open/gateways/
+| 已执行 | 后续可用参数 |
+|---|---|
+| `search_business` | `bk_biz_id` |
+| `list_biz_hosts` | 主机 IP、`bk_agent_id` |
+| `search_set` | 查询 `search_module` 所需的 `bk_set_id` |
+| `get_job_instance_status` | 日志查询所需的 `step_instance_id` |
 
-# 3. 用 bk-cli api 直接调用，可附加过滤参数
-bk-cli api bk-apigateway GET "/api/v2/open/gateways/?name=bk-iam"
-```
+## 处理拒绝
 
-选取 2～3 个有代表性的只读接口（GET/POST）进行验证即可，不需要穷举所有接口。**`bk-cli api` 仅在本阶段使用，第四阶段测试系统子命令时禁止用它绕过**。
+遇到 403 即停止本次调用，不重试或改走其他端点。用响应头、错误码和消息确认权限层级。
 
----
+| 证据 | 给用户的下一步 |
+|---|---|
+| 网关 `1640301` / `App has no permission` | 核对消息中的应用、网关或接口。请应用开发者通过蓝鲸开发者中心申请所需网关 API 权限，或由有权限的网关管理员在「应用权限」授权。 |
+| 业务系统 IAM 错误，例如 `9900403` | 核对系统、操作和资源，请实际调用身份按该系统的规则向权限中心申请业务权限。 |
 
-## 第四阶段：系统子命令（仅只读）
+例如，响应含 `App has no permission [bk_app_code=bk_apigw_test, gateway=bk-sops]` 时，告知用户需要确认 `bk_apigw_test` 对 `bk-sops` 目标接口的授权。收到授权结果且用户要求时才重新验证。
 
-对每个系统子命令（cmdb、gse、job、sops、nodeman、devops 等）按以下步骤操作：
+## 报告结果
 
-### 每个系统的测试步骤
-
-1. **执行 `bk-cli <system> -h`** ——获取完整子命令列表。
-2. **识别只读命令**：包含 `get_*`、`list_*`、`search_*`、`find_*`、`query_*`、`retrieve_*`。跳过 `create_*`、`delete_*`、`update_*`、`transfer_*`、`operate_*`、`start_*`、`push_*`、`fast_execute_*`、`install_*` 等。
-3. **对每个只读命令执行 `bk-cli <system> <command> -h`** ——了解所需参数。
-4. **收集必要参数**——优先从本次会话中已执行命令的结果中推导；实在无法推导时再询问用户。
-5. **执行 `bk-cli <system> <command>` 并展示原始输出**。若命令失败，如实上报错误，等待用户指示。
-
-### 参数来源策略
-
-尽量从已有命令结果中推导参数，减少对用户的打扰：
-- 执行 `search_business` 后，得到 `bk_biz_id`。
-- 执行 `list_biz_hosts` 后，得到主机 IP 和 `bk_agent_id`。
-- 执行 `search_set` 后，得到 `bk_set_id`，可用于 `search_module`。
-- 执行 `get_job_instance_status` 后，得到 `step_instance_id`，可用于日志查询。
-
-只有真正无法推导的参数（如用户自己作业历史中的 `job_instance_id`、devops 的 `project_id`）才询问用户。
-
----
-
-## 处理 403 错误
-
-**当 API 网关返回 403**（`X-Bkapi-Error-Code: 1640301`，消息：`App has no permission`）：
-
-**立即停止。** 不要尝试其他路径，不要重试。告知用户：
-> "遇到了 403 权限不足。需要在 API 网关管理后台给应用 `<bk_app_code>` 授权访问 **`<gateway_name>`** 网关的权限。
-> 请前往：API 网关 → 网关管理 → `<gateway_name>` → 权限管理 → 应用权限 → 添加 `<bk_app_code>`。
-> 完成授权后告诉我，我会重新执行。"
-
-`bk_app_code` 和 `gateway_name` 可从 403 响应头和错误消息中获取。
-
-**当业务系统返回 403**（如 `bk_error_code: 9900403`，IAM 权限错误）：
-
-**立即停止。** 告知用户：
-> "遇到了业务权限不足（IAM 9900403）。需要在权限中心给应用 `<bk_app_code>` 申请 **`<system_name>`** 系统的 **`<action_name>`** 权限。
-> 请前往：蓝鲸权限中心 → 申请权限 → 选择系统 `<system_name>` → 操作 `<action_name>`。"
-
----
-
-## 安全规则（绝对禁止）
-
-以下规则不得违反：
-
-1. **绝不执行**名称中含有以下词的命令：`create`、`delete`、`update`（系统子命令中）、`transfer`、`install`、`start`、`operate`、`push`、`fast_execute`、`revoke`、`retry`。
-2. **保护 default context**——第二阶段只在临时 context 上做 auth 测试，最终必须切回 `default` 并删除临时 context；禁止对 `default` context 执行任何修改或删除操作。
-3. **第四阶段只能使用 `bk-cli <system> <command>`**——禁止用 `bk-cli api` 绕过系统子命令，无论遇到任何错误都不例外。
-4. **绝不凭训练知识猜测 API 路径或参数**——始终通过 `-h` 输出发现可用命令和参数。
-5. **遇到 403 立即停止**——不尝试其他端点或替代路径。
-6. **不主动使用 `--dry-run`**——除非用户明确要求预览命令。
-
----
-
-## 输出格式
-
-每个命令测试后展示：
-1. 实际执行的命令。
-2. 原始 CLI 输出（若 `info`/`data` 数组超过 10 条，截断为前 3 条并注明总数）。
-3. 一行结果说明（成功 / 错误类型）。
-
-每个阶段或系统测试结束后，给出汇总表：
+每次调用提供实际执行的命令、脱敏后的原始输出和一行结果。若 `info` 或 `data` 数组超过 10 项，只展示前 3 项并注明总数。阶段或系统完成时汇总。
 
 | 命令 | 状态 | 备注 |
-|------|------|------|
-| search_business | ✅ | 返回 1 条业务 |
-| list_biz_hosts | ✅ | 共 52 台主机 |
-| list_hosts_without_biz | ❌ IAM 403 | 需要 view_resource_pool_host 权限 |
-
----
-
-## 示例：处理 403
-
-```
-收到 403：App has no permission [bk_app_code=bk_apigw_test, gateway=bk-sops]
-
-→ 立即停止，告知用户：
-"遇到了 403。请在 API 网关后台给 bk_apigw_test 授权 bk-sops 网关权限后告诉我，我重新执行。"
-```
+|---|---|---|
+| `search_business` | 成功 | 返回 1 条业务 |
+| `list_biz_hosts` | 成功 | 共 52 台主机 |
+| `list_hosts_without_biz` | IAM 403 | 需要 `view_resource_pool_host` 权限 |

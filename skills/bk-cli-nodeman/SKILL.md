@@ -1,27 +1,18 @@
 ---
 name: bk-cli-nodeman
-description: 当需要通过 `bk-cli nodeman` 使用节点管理相关系统子命令时使用。适合安装/管理 Agent 和查询任务详情的场景。
+description: 用 bk-cli nodeman 安装、管理 Agent 或 Proxy，查询节点管理任务的执行详情。
 ---
 
-# bk-cli nodeman — 节点管理能力使用说明
+# bk-cli nodeman — 节点管理
 
-用于通过 `bk-cli nodeman` 调用蓝鲸节点管理（bk-nodeman）API 的系统子命令。
+开始前必须先用 Read 读取[共享使用指引](../bk-cli-shared/SKILL.md)。使用内置指引时执行 `bk-cli skills read bk-cli-shared --raw`。
 
-CRITICAL — 开始前 MUST 先用 Read 工具读取 `../bk-cli-shared/SKILL.md`。共享 skill 负责认证、context、tenant、stage、dry-run、verbose、header/body 和通用请求规则；本 skill 只补充 `nodeman` 命令自己的语义与输入约定。
+## 提交 install_job
 
-## 当前覆盖范围
-
-当前 skill 覆盖这些常用命令：
-
-- `install_job`
-- `get_job_details`
-
-## Commands
-
-#### `install_job`
+先核对业务、主机、操作类型和授权。以下示例仅用占位密码预览，实际提交用受保护的完整 JSON 文件 `--body @job.json` 或标准输入。不要在命令、预览或日志中展示真实密码。
 
 ```bash
-bk-cli nodeman install_job --body '{"job_type":"INSTALL_AGENT","hosts":[{"bk_biz_id":2,"bk_cloud_id":0,"os_type":"LINUX","inner_ip":"10.0.0.1","auth_type":"PASSWORD","account":"root","password":"xxx","port":22}]}'
+bk-cli nodeman install_job --dry-run --body '{"job_type":"INSTALL_AGENT","hosts":[{"bk_biz_id":2,"bk_cloud_id":0,"os_type":"LINUX","inner_ip":"10.0.0.1","auth_type":"PASSWORD","account":"root","password":"xxx","port":22}]}'
 ```
 
 - 创建安装类任务（安装/重装/卸载/升级 Agent/Proxy）
@@ -29,7 +20,9 @@ bk-cli nodeman install_job --body '{"job_type":"INSTALL_AGENT","hosts":[{"bk_biz
 - 支持的 `job_type`：INSTALL_AGENT、INSTALL_PROXY、REINSTALL_AGENT、REINSTALL_PROXY、REPLACE_PROXY、UNINSTALL_AGENT、UNINSTALL_PROXY、UPGRADE_AGENT、UPGRADE_PROXY、RELOAD_AGENT、RELOAD_PROXY
 - 调用路径：`POST /api/job/install/`
 
-#### `get_job_details`
+## 查询 get_job_details
+
+提交后从返回值取 `job_id`，再确认各主机的执行结果。
 
 ```bash
 bk-cli nodeman get_job_details --job_id 123

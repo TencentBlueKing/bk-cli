@@ -1,8 +1,6 @@
 # bk-cli 集成测试
 
-这个目录包含 `bk-cli` 的仓库内集成测试 harness。
-
-它通过仓库内提交的 YAML 用例文件校验真实构建出的 CLI，只与本地配套服务通信。默认使用 Docker Compose 提供隔离服务；无可用 Docker 时，可以按下面的规则在本地执行相同用例。
+用 YAML 场景验证编译后的真实 `bk-cli`。所有命令从仓库根目录运行，只连接本地配套服务。优先使用 [Docker Compose](#基本命令)，无可用 Docker 时按[本地验证示例](#无可用-docker-时的本地验证)运行相同用例。新增用例见[编写步骤](#如何新增一个用例)。
 
 ## 覆盖策略
 
@@ -19,13 +17,7 @@
 - `compose.yaml`：隔离的测试栈，包含 `httpbin`、`mock_api` 和 `test`
 - `artifacts/latest/`：生成的报告和运行时日志
 
-### 为什么要区分 `cases/` 和 `fixtures/`
-
-- `cases/` 是我们希望验证的行为的事实来源。
-- `fixtures/` 存放可复用输入，让用例保持简短且易读。
-
-如果一个文件是真实场景，应该被人直接运行，它就属于 `cases/`。
-如果它是被多个场景复用的共享支撑输入，它就属于 `fixtures/`。
+运行时选择 `cases/` 下的场景。复用输入放在 `fixtures/`，由各场景引用。
 
 ## 当前目录布局规则
 
@@ -47,7 +39,7 @@
 
 ## 基本命令
 
-构建被测 CLI：
+如需单独构建可执行文件，运行以下命令。`make test-integration` 会自行构建测试所需的 CLI。
 
 ```bash
 go build -o ./bin/bk-cli .
@@ -184,19 +176,9 @@ steps:
 
 ## 为新增覆盖推荐的工作流
 
-对于一个新 system：
-
-1. 先添加 CLI 命令本身。
-2. 在 `cases/system/<system>/` 下为每个公开 action 添加一个 happy-path 集成用例。
-3. 只有在 `httpbin` 不够用时才添加 mock 路由。
-4. 分别通过场景 ID 和用例路径进行验证。
-
-对于已有 system 中的新 action：
-
-1. 在该 system 对应目录下添加一个新的场景文件。
-2. 复用 `fixtures/` 中现有的环境默认值。
-3. 只有当 action 需要自定义行为时才扩展 `mock_api/app.py`。
-4. 仅当 action 会产生变更或运维风险较高时，再添加负向用例。
+1. 确认命令已注册，在 `cases/system/<system>/` 下为每个新增的公开 action 添加一个成功场景。
+2. 复用 `fixtures/` 中的默认值。只有 `httpbin` 无法表达预期行为时才扩展 `mock_api/app.py`。
+3. 针对变更类或运维风险较高的操作补充负向用例。分别按场景 ID 和文件路径验证。
 
 ## 验证
 
@@ -209,8 +191,8 @@ go test ./tests/integration/runner -count=1
 有可用 Docker 时执行：
 
 ```bash
-make test-integration SCENARIO=<SCENARIO_ID>
-make test-integration CASE=tests/integration/cases/system/<system>/<file>.yaml
+make test-integration SCENARIO='<SCENARIO_ID>'
+make test-integration CASE='tests/integration/cases/system/<system>/<file>.yaml'
 ```
 
 无可用 Docker 时，按上面的本地验证示例执行所有受影响场景，并至少按精确路径执行一个变更的 system 用例。

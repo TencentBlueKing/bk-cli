@@ -1,63 +1,49 @@
-### 前置要求
+# 搭建 bk-cli 开发环境
 
-- Go 1.25.5+
-- [Ginkgo](https://onsi.github.io/ginkgo/)（BDD 测试框架）
+准备 Go 1.25.5 或更高版本和 GNU Make。以下命令从仓库根目录运行。若有 `.envrc`，先按本地环境要求加载。
 
-### 开发流程
+## 构建与测试
 
 ```bash
-# 克隆并构建
 git clone https://github.com/TencentBlueKing/bk-cli.git
 cd bk-cli
-go build -o bk-cli .
-
-# 运行测试
-go test ./... -count=1
-
-# 使用详细输出运行测试
-go test ./internal/config/ -v -count=1
-
-# 运行容器化集成测试
-make test-integration
-
-# 仅运行一个集成场景
-make test-integration SCENARIO=CTX-001
-
-# 按 case 文件路径运行
-make test-integration CASE=tests/integration/cases/context/CTX-001-context-create-use-list.yaml
-
-# 构建优化后的二进制文件
-go build -ldflags="-s -w" -o bk-cli .
-
-# 跨平台发布构建（需要 goreleaser）
-make release-build VERSION=0.1.0
-
-# 发布 npm 包
-make npm-publish
-
-# 生成 CHANGELOG.md（基于 conventional commits）
-make changelog VERSION=0.1.0
-
-# 完整发布流程（创建 tag + 生成 changelog + 设置 npm 版本 + 构建 + 发布）
-make release VERSION=0.1.0
+make build
+./bk-cli version
 ```
 
-### 测试约定
+`make init` 会下载并安装 [Ginkgo](https://onsi.github.io/ginkgo/)、检查和发布工具到仓库的 `bin/`。工具就绪后用 `make fmt`、`make lint`、`make test` 检查改动。也可用 Go 直接构建、测试或排查单个包。
 
-- **框架**: Ginkgo v2 + Gomega（`Describe` / `Context` / `It`）
-- **位置**: 测试与源码同目录放置（`*_test.go`）
-- **隔离**: 每个测试通过 `BK_CLI_CONFIG_DIR` 使用临时目录
-- **Mock**: 在 HTTP 边界进行 mock，而不是内部接口
-- **命名**: `test_{function}_{scenario}_{expected}`
-- **集成测试**: `tests/integration/` 使用 Docker Compose + 仓库内置 YAML runner 运行真实 `bin/bk-cli`
-- **场景标识**: 每个 `.yaml` 文件一个场景，声明唯一 `id`、步骤命令与期望结果
+```bash
+go build -o bk-cli .
+go build -ldflags="-s -w" -o bk-cli .
+go test ./... -count=1
+go test ./internal/config/ -v -count=1
+```
 
-### 代码约定
+## 集成测试
 
-- 每个 package 单一职责
-- 函数尽可能控制在 30 行以内
-- 不保留死代码或被注释掉的代码块
-- 每个新增依赖都必须有合理理由
-- `internal/*` 绝不能导入 `cmd/*`
-- 默认在 stdout 输出 JSON 信封，在 stderr 输出错误
-- 所有会构造远端请求或执行更新的命令都必须支持 `--dry-run`，并在 `--help` 中提供示例
+测试使用真实 CLI 和隔离的本地服务。Docker Compose 可用时，按需选择完整套件、单个场景 ID 或精确路径。无可用 Docker 时按[本地验证示例](../tests/integration/README.md#无可用-docker-时的本地验证)操作。
+
+```bash
+make test-integration
+make test-integration SCENARIO=CTX-001
+make test-integration CASE=tests/integration/cases/context/CTX-001-context-create-use-list.yaml
+```
+
+## 开发约定
+
+- 每个包职责单一，`internal/*` 禁止导入 `cmd/*`。函数尽量控制在 30 行内，删除无用代码和注释掉的代码。新增依赖要说明理由。
+- 请求命令默认向 stdout 写 JSON 信封，CLI 错误写到 stderr。按[设计契约](design.md)核对预览支持范围，并在帮助里提供示例。
+- 单元测试与源码同目录，使用 `*_test.go` 和 Ginkgo v2 + Gomega。用 `Describe` / `Context` / `It` 说明功能、场景和预期结果。配置测试用 `BK_CLI_CONFIG_DIR` 指向临时目录，HTTP 请求在网络边界模拟。
+- 集成测试在 `tests/integration/` 下按场景编写 YAML。每个场景一个文件，包含唯一 ID、命令步骤与预期结果。详见[集成测试指南](../tests/integration/README.md)。
+
+## 发布维护
+
+准备发布 PR 时按[发布指引](../.agents/skills/prepare-bk-cli-release/SKILL.md)手动维护版本和变更日志。下表仅说明 Makefile 的发布目标，`0.1.0` 为示例。`make changelog` 会覆盖手写历史，`make release` 会创建标签并向 npm 发布，准备 PR 时请勿运行这两个目标。
+
+| 任务 | 命令 |
+| --- | --- |
+| 用 GoReleaser 构建跨平台快照 | `make release-build VERSION=0.1.0` |
+| 从 Conventional Commits 生成变更日志 | `make changelog VERSION=0.1.0` |
+| 发布 npm 包 | `make npm-publish` |
+| 创建标签、生成变更日志、更新版本、构建并发布 npm 包 | `make release VERSION=0.1.0` |

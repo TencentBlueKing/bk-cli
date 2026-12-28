@@ -5,25 +5,19 @@ description: 当需要为 bk-cli 扩展 system 能力时使用：无论是新增
 
 # 扩展 bk-cli System
 
-## 使用目标
+## 选择扩展路径
 
-这个技能统一覆盖两类工作：
+先读 [AGENTS.md](../../../AGENTS.md) 的注册与验证规则，再按任务查 [设计契约](../../../docs/design.md)。确认命令形态和已有注册后，只读取对应模板。
 
-- 新增一个顶层 system 命令
-- 给已有 system 新增一个或多个 action
-- 给已有 system 新增一层 subsystem，并在 subsystem 下新增 YAML 或 Go actions
-
-本技能同时提供创建/扩展 system 时必查的共享契约摘要；详细规则以 `docs/design.md` 为准。先判断 system 是否已存在，再决定走哪条分支；不要先写代码再回头补注册或补结构。
-
-## 推荐读取顺序
-
-1. 先读 `AGENTS.md` 和 `docs/design.md`，确认仓库边界与设计基线。
-2. 再读本技能中的“扩展 system 必查摘要”，确认扩展 system 时最容易踩坑的共享规则；详细契约一律回到 `docs/design.md`。
-3. 最后按本技能的分支流程判断是“新建 system”还是“给已有 system 增加 action”。
+| 当前结构 | 实施入口 |
+|---|---|
+| 目标 system 尚未注册 | [分支 A](#分支-asystem-不存在先创建-system) |
+| system 或 subsystem 已存在 | [分支 B](#分支-bsystem-已存在新增-action) |
+| system 已存在，需要增加一层分组 | [分支 C](#分支-csystem-已存在新增一层-subsystem) |
 
 ## 第零步：先判断是否需要 subsystem
 
-如果用户的需求、OpenAPI 列表、资源 tags 或业务描述天然分成多个模块，先暂停实现，给用户两个选项：
+如果用户的需求、OpenAPI 列表、资源 tags 或业务描述天然分成多个模块，先暂停实现，请用户选择扁平 action 或一层 subsystem。
 
 1. **扁平 action**：继续使用 `bk-cli <system> <action>`，通过 action 名区分模块，例如 `get_pipeline_build_list`。
 2. **一层 subsystem**：使用 `bk-cli <system> <subsystem> <action>`，例如 `bk-cli devops pipeline get_build_list`、`bk-cli devops codecc get_task_detail`、`bk-cli devops stream trigger`。
@@ -34,7 +28,7 @@ description: 当需要为 bk-cli 扩展 system 能力时使用：无论是新增
 
 按下面顺序检查：
 
-1. 阅读 `AGENTS.md`、`docs/design.md`，并先通读本技能后面的“扩展 system 必查摘要”
+1. 检查下面的“扩展 system 必查摘要”
 2. 查看 `cmd/system/register.go`，确认 `systemCatalog()` 的注册方式
 3. 检查以下文件是否已经存在：
    - `cmd/system/<system>.go`
@@ -52,18 +46,11 @@ description: 当需要为 bk-cli 扩展 system 能力时使用：无论是新增
 
 ## 扩展 system 必查摘要
 
-文档分层以 `AGENTS.md` 为准；详细共享契约以 `docs/design.md` 为准。生成 system/action 时，至少先确认：
-
-- context 表示独立 BlueKing 部署目标，不是 API Gateway stage；详细 context 规则以 `docs/design.md` 为准。
-- `--stage`、timeout、tenant、`--header` 的优先级不要自己重写；涉及这些行为时回查 `docs/design.md`。
-- 即使用户用 `--header` 覆盖 `X-Bkapi-Authorization`，`--dry-run` / `--verbose` 仍必须脱敏展示认证内容。
-- YAML action 必须显式声明 `authConfig`；`resourcePermissionRequired: true` 必须同时设置 `appVerifiedRequired: true`。
-- YAML `params` 只支持 `in: path`、`in: query` 和帮助用途的 `in: header`；不要声明 `in: body`。
-- YAML action 统一获得共享输入：`--stage`、`--body '<json>'`、重复的 `--header 'Key:Value'`；保留 flag 名冲突时应跳过 action 并给出 warning。
-- 如果 OpenAPI request body 很复杂、需要 Agent 或调用方自行构造完整 JSON，不要强行把 body 字段拆成 command flags；继续使用共享 `--body '<json>'`，请求体示例放进 `examples`，并在 YAML action 中配置 `body_schema`。如果 OpenAPI 标记 request body 为 required，同时配置 `body_required: true`。默认 help 按 `Usage`、`Examples`、schema 查看提示的顺序展示，完整 schema 通过 `bk-cli <system> [subsystem] <action> -h --body-schema` 查看。
-- 路径占位符值会按单个 URL path segment 转义，不能依赖它注入 `/` 或 `?`。
-- Go-implemented action 要通过 `systemcmd.ResolveRuntime(deps)` 和 `systemcmd.ExecuteRequest(...)` 或 `syslib.ExecuteRequest(...)` 走共享执行路径，不要绕过 runtime / output / credential 逻辑。
-- 当 Go-implemented action 同时支持命名 flags 和原始 `--body` 时，把 `--body` 视为显式覆盖。
+| 实现点 | 开始前确认 |
+|---|---|
+| 环境 | context 选择 BlueKing 部署。stage 选择网关阶段。复用 context、stage、timeout、tenant、headers 的解析与优先级，详见[配置与凭据](../../../docs/design.md#8-配置上下文与凭据模型)及[请求构造](../../../docs/design.md#9-请求构造与认证头)。 |
+| YAML | 显式声明 `authConfig`。资源权限依赖应用认证。只有 path/query 生成 flags，header 仅补充帮助，body 走共享输入。检查保留名冲突、重复 param 与路径段转义。 |
+| Go | 通过 `systemcmd.ResolveRuntime` 和共享执行层发送请求。命名 flags 合成 body 时尊重显式 `--body`。保留网关请求的 dry-run、认证头脱敏和最终输出投影。 |
 
 ### command group 形态
 
@@ -94,7 +81,7 @@ description: 当需要为 bk-cli 扩展 system 能力时使用：无论是新增
 必须用 Go-implemented action，只要满足任一条件：
 
 - 需要本地校验、分支、编排或分页聚合
-- 需要零次、一次或多次 API 调用
+- 无远端请求，或需要编排多次 API 调用
 - 需要本地专属 flags，例如 `--bk_biz_id`、`--fields`、`--limit`, 封装/处理/编排后再作为请求参数
 - 需要请求前由 CLI 根据命名 flags 合成 body，或需要对 body 字段做本地专属校验/默认值处理
 - 需要请求后用 `mutate` 或手工 envelope 调整返回
@@ -115,44 +102,8 @@ description: 当需要为 bk-cli 扩展 system 能力时使用：无论是新增
 
 ### 核心类型
 
-#### `systemcmd.SystemSpec`
-
-```go
-type SystemSpec struct {
-    Name              string
-    Description       string
-    YAMLFile          string
-    RegisterGoActions RegisterGoActionsFunc
-    Subsystems        []SystemSpec
-}
-```
-
-#### `systemcmd.BuildDeps`
-
-```go
-type BuildDeps struct {
-    GetContext func() string
-    IsDryRun   func() bool
-    IsVerbose  func() bool
-    WarnWriter io.Writer
-}
-```
-
-#### `syslib.RequestSpec`
-
-Go-implemented action 用它描述单次请求。常用字段：
-
-- `GatewayName`
-- `Method`
-- `Path`
-- `ParamsJSON`
-- `BodyJSON`
-- `Headers`
-- `Stage`
-- `Timeout`
-- `AuthConfig`
-
-`AuthConfig` 必须显式设置，使用 `&syslib.AuthConfig{...}`。
+- `SystemSpec` 描述 action 来源和可选 subsystem。`BuildDeps` 提供 context、dry-run、verbose、insecure 访问器和 warning 输出。查阅[类型定义](../../../internal/systemcmd/types.go)。
+- `syslib.RequestSpec` 描述单次请求。常用字段为 `GatewayName`、`Method`、`Path`、`ParamsJSON`、`BodyJSON`、`Headers`、`Stage`、`Timeout` 和 `AuthConfig`。Go action 显式设置 `AuthConfig: &syslib.AuthConfig{...}`。完整字段和回调契约见[请求执行器](../../../internal/requestexec/requestexec.go)。
 
 ### 共享 helper 地图
 
@@ -169,8 +120,8 @@ Go-implemented action 用它描述单次请求。常用字段：
 
 | Helper | 用途 |
 |--------|------|
-| `systemcmd.AddCommonRequestFlags(cmd, &stage, &body, &headers)` | 注册 `--stage`、`--body`、`--header` |
-| `systemcmd.AddCommonRequestFlagsWithoutBody(cmd, &stage, &headers)` | 注册 `--stage`、`--header` |
+| `systemcmd.AddCommonRequestFlags(cmd, &stage, &body, &headers)` | 注册 `--stage`、`--body`、`--header`、`--jq` |
+| `systemcmd.AddCommonRequestFlagsWithoutBody(cmd, &stage, &headers)` | 注册 `--stage`、`--header`、`--jq` |
 | `systemcmd.MarshalJSON(payload)` | 统一序列化 body |
 | `systemcmd.ValidatePositiveIntFlag(...)` | 校验必填正整数 |
 | `systemcmd.ValidatePositiveIntFlagIfChanged(...)` | 校验可选正整数 |
@@ -376,7 +327,7 @@ actions:
 - `header` 仅用于帮助文本，不生成独立 flag
 - 不要写 `in: body`
 - action 额外共享 `--stage`、`--body '<json>'` 和重复的 `--header 'Key:Value'`；有 `body_schema` 时额外支持 help modifier `--body-schema`；有 `body_required: true` 时 `--body` 是执行必填项
-- param 名不能与保留 flag 冲突：`body`、`body-schema`、`header`、`stage`、`help`、`context`、`dry-run`、`format`、`verbose`、`insecure`
+- param 名不能与保留 flag 冲突：`body`、`body-schema`、`header`、`stage`、`help`、`context`、`dry-run`、`format`、`jq`、`verbose`、`insecure`
 - 同一 action 内 path 和 query param 名不能重复
 
 ### Go-implemented action 工作流
@@ -604,35 +555,10 @@ subsystem YAML 的 `gateway_name` 必须独立声明，不从父 system 继承�
 
 ## 最终检查清单
 
-1. 先确认目标 system 是否已存在，再选分支
-2. `cmd/system/<system>.go` 与 `cmd/system/<system>/spec.go` 都存在
-3. `SystemSpec.Name`、YAML 顶层 `name`、注册项三者一致
-4. `cmd/system/register.go` 的 `systemCatalog()` 已包含目标 system
-5. YAML 文件路径是 `cmd/system/<system>/actions.yaml`
-6. YAML action 都有完整 `authConfig`
-7. Go-implemented action 使用 `systemcmd.ResolveRuntime`
-8. Go-implemented action 使用 `systemcmd.ExecuteRequest` 或 `syslib.ExecuteRequest`
-9. 共享 flags、校验、JSON 解析优先复用 `systemcmd` helper
-10. 测试优先复用 `cmd/system/testutil`
-11. 新增公开 system 已补中文 `skills/bk-cli-<system>/SKILL.md`；已有 system 的命令用法已按本次变更同步
-12. 相关 system 的集成用例已在 `tests/integration/cases/system/<system>/` 补齐或确认无需变更
-13. 已按 `AGENTS.md` 的“Documentation sync rules”确认其他文档的更新范围；如集成用例作者约定有变化，已更新 `tests/integration/AGENTS.md`
-14. 如果新增 subsystem，确认只使用一层 subsystem
-15. 如果新增 subsystem，确认 subsystem action 路径是 `cmd/system/<system>/<subsystem>/...`
-16. 如果新增 subsystem，确认 subsystem YAML 顶层 `name` 是 `<subsystem>`，并且独立声明 `gateway_name`
-17. 确认父 system 的 action 名没有和 subsystem 名冲突
-18. 完成后执行：
-
-```bash
-make fmt
-make lint
-make test
-make build
-```
-
-集成验证按 [tests/integration/AGENTS.md 的 Verification Workflow](../../../tests/integration/AGENTS.md#verification-workflow) 执行。
-有可用 Docker 时运行 Compose；无可用 Docker 时，按该规则使用真实 CLI、现有 runner 和本地配套服务执行相同 YAML 用例。
-替代检查通过后继续已有授权的交付，无需逐任务询问 Docker 豁免；容器相关变更的验证要求以主规则为准。
+- **注册**。已有 system 按选定分支扩展。新 system 的薄包装、`spec.go`、`systemCatalog()` 和 YAML 顶层名称一致。按 embed 路径放置 `actions.yaml`。subsystem 只允许一层，独立声明 `name` 和 `gateway_name`，父命令下的 action 和 subsystem 名称唯一。
+- **请求**。YAML action 显式声明认证，检查参数位置、冲突、body 与 help。Go action 通过统一 runtime、请求执行、flags、校验及 JSON 解析 helper，使用约定的 `syslib`、`systemcmd` 别名。
+- **覆盖**。复用 `cmd/system/testutil`，补对应测试、系统使用 Skill 和适用的集成用例。新 system 用中文编写使用 Skill。其他文档依照 [AGENTS.md 的更新规则](../../../AGENTS.md#documentation-sync-rules)。
+- **验证**。按 [AGENTS.md 的检查清单](../../../AGENTS.md#change-checklist)执行 `make fmt`、`make lint`、`make test`、`make build` 及适用的覆盖率检查。按[集成验证规则](../../../tests/integration/AGENTS.md#verification-workflow)使用 Compose，或在无可用 Docker 时用真实 CLI、现有 runner 和本地配套服务执行同一批 YAML。主规则确定容器相关变更的验证要求。许可的本地替代检查通过后可继续已授权交付。
 
 ## 排障顺序
 
@@ -641,20 +567,8 @@ make build
 3. 使用 `--dry-run` 查看最终请求构造。
 4. 仍有问题时，再回到具体 system 技能或 `docs/design.md` 深挖。
 
-## 常见错误
+## 注册故障速查
 
-- 没先判断 system 是否已存在，结果重复创建结构
-- 只写 `actions.yaml`，却没有补 `cmd/system/<system>.go` 与 `spec.go`
-- 忘了把 system 加到 `systemCatalog()`
-- YAML 文件不在 `cmd/system/<system>/actions.yaml`
-- YAML action 缺少 `authConfig`
-- 在 YAML `params` 中写 `in: body`
-- Go-implemented action 绕过 `ResolveRuntime` 或 `ExecuteRequest`
-- 在 system 目录里重复定义测试 helper
-- 新增公开 system 却没补 `skills/bk-cli-<system>/SKILL.md`
-- 导入别名没用 `syslib` / `systemcmd`
-- 用户给出的 API 列表已经按 pipeline/codecc/stream 这类模块划分，agent 没先让用户选择扁平 action 还是 subsystem
-- subsystem YAML 写成了父 system 的 `name`
-- subsystem YAML 试图省略 `gateway_name` 并继承父 system
-- 创建了多层 subsystem
-- 父 system action 和 subsystem 使用了同一个命令名
+- action 消失时，先检查 `systemCatalog()`、`SystemSpec.YAMLFile` 和 embed 路径。再读 warning，查 `authConfig`、参数位置、重名或保留 flag 冲突。
+- subsystem 无法挂载时，检查它的 YAML 名称与 `SystemSpec.Name` 一致，独立声明 `gateway_name`，并且只使用一层嵌套。
+- Go action 行为与 YAML 不一致时，先核对 runtime、执行与输出 helper，再调整该 action 的本地业务逻辑。共享测试和请求逻辑复用已有包。

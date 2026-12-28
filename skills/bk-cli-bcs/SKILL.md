@@ -5,11 +5,11 @@ description: 当需要通过 `bk-cli bcs` 调用 BCS API 时使用；当前主�
 
 # bk-cli bcs
 
-用于让 Agent 通过 `bk-cli bcs` 调用 BCS API。开始前先读取 `../bk-cli-shared/SKILL.md`，共享 skill 负责认证、context、tenant、stage、dry-run、verbose、header/body 等通用调用规则。
+开始前必须先用 Read 读取[共享使用指引](../bk-cli-shared/SKILL.md)。使用内置指引时执行 `bk-cli skills read bk-cli-shared --raw`。
 
 当前可用命令层级：
 
-```bash
+```text
 bk-cli bcs cluster_manager <action>
 ```
 
@@ -28,73 +28,20 @@ bk-cli bcs cluster_manager <action>
 
 ## 调用步骤
 
-1. 找 action：
-   ```bash
-   bk-cli bcs cluster_manager -h
-   ```
-2. 看目标 action 的默认帮助。默认 `-h` 会展示 `Usage`、`Examples`、flags，以及是否有 body schema：
-   ```bash
-   bk-cli bcs cluster_manager create_cluster -h
-   ```
-3. 如果默认帮助提示可查看 body schema，用 `-h --body-schema` 查看完整 request body schema：
-   ```bash
-   bk-cli bcs cluster_manager create_cluster -h --body-schema
-   ```
-4. 按 `Examples` 构造命令。复杂请求体统一通过 `--body '<json>'` 传入，不要猜 body 字段。
-5. 首次执行或写操作前先加 `--dry-run`，确认 `request.url`、`request.params`、`request.body`、`request.headers`。
-
-## 输入规则
-
-- 路径参数和 query 参数是普通 flags，例如 `--clusterID`、`--nodeGroupID`、`--nodes`、`--isForce=true`。
-- DELETE action 的 query string 也用 flags 传入。
-- 有些写操作要求 `--body`；缺失时会返回 `missing_param` 和 `required parameter --body is missing`。
-- `-h --body-schema` 只显示 schema，不执行请求。
-
-## 常用示例
-
-更新集群：
+先找 action，再读用法、示例和 flags。帮助提示有请求体 Schema 时，追加 `--body-schema` 查看完整结构。这些帮助命令不会执行请求。
 
 ```bash
-bk-cli bcs cluster_manager update_cluster \
-  --clusterID BCS-K8S-12345 \
-  --body '{"clusterID":"BCS-K8S-12345"}'
+bk-cli bcs cluster_manager -h
+bk-cli bcs cluster_manager create_cluster -h
+bk-cli bcs cluster_manager create_cluster -h --body-schema
 ```
 
-下架集群节点：
-
-```bash
-bk-cli bcs cluster_manager delete_nodes_from_cluster \
-  --clusterID BCS-K8S-12345 \
-  --nodes 10.0.0.1,10.0.0.2 \
-  --deleteMode terminate \
-  --isForce=true \
-  --operator admin
-```
-
-创建节点组：
-
-```bash
-bk-cli bcs cluster_manager create_node_group -h
-bk-cli bcs cluster_manager create_node_group -h --body-schema
-
-bk-cli bcs cluster_manager create_node_group \
-  --body '{"name":"node-group","clusterID":"BCS-K8S-12345","region":"ap-guangzhou","autoScaling":{"vpcID":"vpc-id","zones":["ap-guangzhou-1"],"maxSize":1},"launchTemplate":{"CPU":1,"GPU":0,"Mem":1},"creator":"admin","nodeOS":"linux"}'
-```
-
-回收节点组节点 V2：
-
-```bash
-bk-cli bcs cluster_manager clean_nodes_in_group_v2 \
-  --nodeGroupID node-group-id \
-  --clusterID BCS-K8S-12345 \
-  --nodes 10.0.0.1,10.0.0.2 \
-  --operator admin
-```
+- 路径和查询参数使用原名，包括 DELETE 的查询参数，例如 `--clusterID`、`--nodeGroupID`、`--nodes`、`--isForce=true`。
+- 复杂请求体按示例用 `--body '<json>'` 或 `--body @file` 传入，不要猜字段。首次执行或写操作先用 `--dry-run` 核对 `request.url`、`request.params`、`request.body` 和 `request.headers`。
+- 更新集群、下架节点、创建节点组、回收节点前看[操作示例](references/examples.md)。
 
 ## 排障
 
 - `missing_param`：检查是否缺少必填 flag，例如 `--clusterID`、`--nodeGroupID`、`--projectID`、`--body`。
 - `required parameter --body is missing`：先运行该 action 的 `-h`，按 `Examples` 补 `--body '<json>'`。
 - body JSON 解析失败：把 JSON 压成一行，或用脚本生成合法 JSON 后再传给 `--body`。
-- 不确定 body 字段：运行 `bk-cli bcs cluster_manager <action> -h --body-schema`。
-- 请求不符合预期：加 `--dry-run` 检查最终请求。
