@@ -145,6 +145,18 @@ steps:
 	})
 
 	Describe("EvaluateExpectations", func() {
+		It("checks every help fragment on stdout without requiring JSON", func() {
+			expect := runner.Expectation{StdoutContains: []string{"Usage:", "Guidance:"}}
+			result := runner.ExecutionResult{Stdout: "Usage: demo", Stderr: "Guidance:"}
+			Expect(
+				runner.EvaluateExpectations(result, expect),
+			).To(
+				MatchError(ContainSubstring("Guidance:")),
+			)
+			result.Stdout += "\nGuidance: choose a gateway"
+			Expect(runner.EvaluateExpectations(result, expect)).To(Succeed())
+		})
+
 		It("supports stderr JSON fallback and structured checks", func() {
 			result := runner.ExecutionResult{
 				Command:  []string{"bk-cli", "auth", "check"},

@@ -7,6 +7,8 @@ description: 使用 bk-cli sops 查找项目与流程模板、选择执行方案
 
 开始前必须先用 Read 读取[共享使用指引](../bk-cli-shared/SKILL.md)。使用内置指引时执行 `bk-cli skills read bk-cli-shared --raw`。
 
+定位失败节点时，先看 `bk-cli sops task get_task_status -h` 的 `Guidance` 和 `Skills`。注意区分分组命令和旧版扁平入口。
+
 确认 context、租户、用户身份和网关环境。命令格式为 `bk-cli sops <模块> <操作>`。用 `-h` 查看示例和参数，有请求体说明的命令可用 `-h --body-schema`。
 
 ## 执行前确认

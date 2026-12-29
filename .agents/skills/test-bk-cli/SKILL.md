@@ -20,6 +20,12 @@ description: 交互式测试和探索蓝鲸 CLI（bk-cli）命令。当用户希
 
 只有用户要求预览时使用 `--dry-run`。保护用户已有 context、凭据和激活状态。命令及输出中的凭据必须脱敏。
 
+## 离线检查命令指引
+
+只检查系统命令帮助时无需配置 context、登录或发起请求。用待测二进制依次查看系统、子系统和 action 的 `-h`。已接入指引的命令应能从 `Guidance` 找到输入来源或操作注意事项，按 `Skills` 中的命令打开内置文档。检查同名 action 是否与父路径匹配。声明了请求体结构时另查 `-h --body-schema`，此时只显示结构。
+
+例如用 `bk-cli devops pipeline get_build_status -h` 确认构建 ID 的来源，再用 `bk-cli devops pipeline get_build_list -h` 检查上一步的输入。只看帮助和内置文档即可完成此检查。
+
 ## 本地配置和登录
 
 先看 `bk-cli context -h` 与 `bk-cli auth -h`。以下命令在子 shell 设置新的 `BK_CLI_CONFIG_DIR`，用占位地址和固定测试凭据验证写入、读取和清理。这里的 `default` 与 `test-ctx` 都属于临时目录。`auth status` 检查本地状态，无需验证网络或凭据的服务端有效性。

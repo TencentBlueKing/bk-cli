@@ -1,0 +1,13 @@
+id: DEVOPS-021
+name: Offline devops guidance
+steps:
+  - name: find the build ID source in the pipeline subsystem
+    command: [devops, pipeline, get_build_status, -h]
+    expect:
+      exit_code: 0
+      stdout_contains:
+        - "Guidance:"
+        - "Skills:"
+        - bk-cli skills read bk-cli-devops --raw
+        - bk-cli devops pipeline get_build_list
+        - --buildId

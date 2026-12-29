@@ -31,7 +31,9 @@ bk-cli auth check
 bk-cli apigateway list_gateways
 ```
 
-用 `bk-cli --help` 查命令。支持预览的命令可加 `--dry-run` 检查请求。连接或登录异常时，用 `bk-cli doctor` 检查当前环境。
+用 `bk-cli --help` 查命令。试试 `bk-cli apigateway retrieve_gateway_api_details -h`，在 `Guidance` 中查看网关名和 API 名从哪里取，离线也能看。
+
+支持预览的命令可加 `--dry-run` 检查请求。连接或登录异常时，用 `bk-cli doctor` 检查当前环境。
 
 ## 继续使用
 

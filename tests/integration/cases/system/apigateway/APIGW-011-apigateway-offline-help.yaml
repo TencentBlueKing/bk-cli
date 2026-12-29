@@ -1,0 +1,47 @@
+id: APIGW-011
+name: Read API Gateway guidance without setting up a context or logging in
+steps:
+  - name: find the discovery entry point
+    command: [apigateway, --help]
+    expect:
+      exit_code: 0
+      stdout_contains:
+        - bk-cli apigateway list_gateways
+        - bk-cli skills read bk-cli-apigateway --raw
+  - name: find the resource name for a schema lookup
+    command: [apigateway, retrieve_gateway_api_details, -h]
+    expect:
+      exit_code: 0
+      stdout_contains:
+        - "Usage:"
+        - "Examples:"
+        - "Flags:"
+        - |-
+          Prerequisites:
+              - Set --gateway_name from bk-cli apigateway list_gateways.
+              - For --api_name
+        - bk-cli apigateway list_gateway_apis
+        - bk-cli skills read bk-cli-apigateway/references/discovery.md --raw
+  - name: locate the failed request and its troubleshooting guide
+    command: [help, apigateway, query_log_by_request_id]
+    expect:
+      exit_code: 0
+      stdout_contains:
+        - "Guidance:"
+        - X-Bkapi-Request-Id
+        - |-
+          Skills:
+            bk-cli skills read bk-cli-apigateway --raw
+            bk-cli skills read bk-cli-shared/references/api-debug.md --raw
+  - name: open the recommended embedded reference
+    command: [skills, read, bk-cli-shared/references/api-debug.md, --raw]
+    expect:
+      exit_code: 0
+      stdout_contains: [x-bkapi-request-id]
+  - name: check grants before applying
+    command: [apigateway, apply_gateway_permission, --help]
+    expect:
+      exit_code: 0
+      stdout_contains:
+        - bk-cli apigateway list_current_app_permissions
+        - bk-cli skills read bk-cli-apigateway/references/permissions.md --raw

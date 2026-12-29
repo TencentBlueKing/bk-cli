@@ -7,6 +7,8 @@ description: 当需要通过 `bk-cli paas` 查询蓝鲸 PaaS 应用、模块、�
 
 开始前先读 [共享使用指引](../bk-cli-shared/SKILL.md)。只通过 CLI 读取内置指引时，执行 `bk-cli skills read bk-cli-shared --raw`。
 
+已有部署任务时，查看 `bk-cli paas get_deployment_result -h` 获取部署 ID 来源，按 `Skills` 中的命令读取部署参考。
+
 ## 选择命令
 
 | 任务 | 推荐顺序 | 按需读取 |

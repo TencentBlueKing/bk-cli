@@ -111,6 +111,7 @@ Each step should be minimal and explicit:
 - `command` is the exact CLI arg vector after `bk-cli`
 - use `${...}` placeholders only for environment values already exposed by the harness
 - assert on `exit_code`
+- for plain-text help, use `stdout_contains` with a list of stable fragments. Reserve `checks` for JSON.
 - add only the checks needed to prove the behavior
 - `bk-cli auth status` is a query command:
   with credentials it returns `exit_code: 0`, `ok: true`, and

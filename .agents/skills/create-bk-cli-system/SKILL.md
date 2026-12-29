@@ -1,9 +1,9 @@
 ---
 name: create-bk-cli-system
-description: 当需要为 bk-cli 扩展 system 能力时使用：无论是新增顶层 system、给已有 system 增加 action、还是为大 system 增加一层 subsystem，都应先使用此技能。技能会先检查目标 system/subsystem 是否已存在，遇到多模块 API 列表时先让用户在扁平 action 与一层 subsystem 两种命令形态中选择，再复用共享的 YAML/Go 选型、注册、测试和文档约定。
+description: 为 bk-cli 新增、修改、迁移或删除 system、subsystem 和 action 时使用。检查真实命令路径，选择 YAML 或 Go 实现，同步命令级 Guidance、内置 Skill、测试和集成用例。
 ---
 
-# 扩展 bk-cli System
+# 创建和维护 bk-cli 系统命令
 
 ## 选择扩展路径
 
@@ -14,6 +14,7 @@ description: 当需要为 bk-cli 扩展 system 能力时使用：无论是新增
 | 目标 system 尚未注册 | [分支 A](#分支-asystem-不存在先创建-system) |
 | system 或 subsystem 已存在 | [分支 B](#分支-bsystem-已存在新增-action) |
 | system 已存在，需要增加一层分组 | [分支 C](#分支-csystem-已存在新增一层-subsystem) |
+| 调整参数、行为、命令路径或下线命令 | 先看[维护命令指引](#维护命令指引)，再检查对应的 YAML 和 Go 注册 |
 
 ## 第零步：先判断是否需要 subsystem
 
@@ -50,6 +51,7 @@ description: 当需要为 bk-cli 扩展 system 能力时使用：无论是新增
 |---|---|
 | 环境 | context 选择 BlueKing 部署。stage 选择网关阶段。复用 context、stage、timeout、tenant、headers 的解析与优先级，详见[配置与凭据](../../../docs/design.md#8-配置上下文与凭据模型)及[请求构造](../../../docs/design.md#9-请求构造与认证头)。 |
 | YAML | 显式声明 `authConfig`。资源权限依赖应用认证。只有 path/query 生成 flags，header 仅补充帮助，body 走共享输入。检查保留名冲突、重复 param 与路径段转义。 |
+| 命令指引 | 查 `affordance/<system>.md`，按[维护命令指引](#维护命令指引)核对新旧路径、上下游命令与文档入口。 |
 | Go | 通过 `systemcmd.ResolveRuntime` 和共享执行层发送请求。命名 flags 合成 body 时尊重显式 `--body`。保留网关请求的 dry-run、认证头脱敏和最终输出投影。 |
 
 ### command group 形态
@@ -151,6 +153,7 @@ description: 当需要为 bk-cli 扩展 system 能力时使用：无论是新增
 | `cmd/system/<system>.go` | 薄包装，调用 `<system>.NewSystemSpec()` |
 | `cmd/system/<system>/spec.go` | `NewSystemSpec()` 实现 |
 | `cmd/system/register.go` | 在 `systemCatalog()` 中注册 |
+| `affordance/<system>.md` | 系统摘要、默认 Skill 及全部公开命令的指引 |
 
 按需新增：
 
@@ -532,6 +535,15 @@ actions:
 
 subsystem YAML 的 `gateway_name` 必须独立声明，不从父 system 继承。
 
+## 维护命令指引
+
+遵循 [AGENTS.md 的覆盖规则](../../../AGENTS.md#command-guidance)和[帮助格式](../../../docs/design.md#66---help-带真实示例)。先列出实际注册路径，检查目标系统是否已有指引。没有指引的存量系统沿用原帮助，整系统接入时移除对应测试例外。
+
+1. **新增**。在同一份 `affordance/<system>.md` 里维护系统、分组和 action。扁平路径见 [apigateway](../../../affordance/apigateway.md)，分组路径见 [devops](../../../affordance/devops.md)。例如 `## pipeline get_build_status` 用 `[[pipeline get_build_list]]` 说明 `--buildId` 的来源。分组只写摘要和 Skill 入口。保留的旧命令也要有独立条目。
+2. **变更**。对照 YAML、Go 实现、帮助及响应样例，检查 ID、参数、分页、授权、写操作确认和异步结果。输入来源或返回值变化时，反查使用这些结果的条目。只写能帮助选择和执行命令的事项，示例由 action 维护。
+3. **改名、移动或删除**。搜索整个 `affordance/` 的旧标题、`[[相对路径]]`、`[[bk-cli 完整路径]]` 和 Skill 路径。同步更新引用、替代入口及测试，移除不再注册的标题。
+4. **验证**。运行 `go test . ./internal/affordance ./cmd/system ./cmd -count=1`，构建后从目标命令的 `-h` 走一遍实际任务。检查 `Guidance`、`Skills` 和推荐的 `skills read`，带 schema 时另查 `-h --body-schema`。缺项时先查测试报出的路径和行号，运行时帮助会回退。
+
 ## 测试与文档要求
 
 至少补充或更新：
@@ -545,7 +557,7 @@ subsystem YAML 的 `gateway_name` 必须独立声明，不从父 system 继承�
 文档更新范围统一遵循 `AGENTS.md` 的“Documentation sync rules”，不要维护另一份无条件同步清单：
 
 - 新增公开 system 时，补齐中文 `skills/bk-cli-<system>/SKILL.md`；新增 subsystem、action 或改动已有命令、参数时，更新对应 system skill 的用法、示例和必要排障说明。
-- 普通 system/subsystem/action 扩展默认只同步对应 system skill 和必要集成用例，不为了增加命令列表而修改 README、用户指南或设计文档。
+- 普通扩展同步受影响的命令指引、对应 system skill 和必要集成用例，不为了增加命令列表而修改 README、用户指南或设计文档。
 - 其他文档仅在各自承载的规则或已记载事实变化时按主规则更新；例如新增公开 system 后更新 `AGENTS.md` 的 system 清单，集成用例作者约定变化时更新 `tests/integration/AGENTS.md`。
 
 如果变更影响公开 system 的可见行为，补充或更新：
@@ -557,7 +569,7 @@ subsystem YAML 的 `gateway_name` 必须独立声明，不从父 system 继承�
 
 - **注册**。已有 system 按选定分支扩展。新 system 的薄包装、`spec.go`、`systemCatalog()` 和 YAML 顶层名称一致。按 embed 路径放置 `actions.yaml`。subsystem 只允许一层，独立声明 `name` 和 `gateway_name`，父命令下的 action 和 subsystem 名称唯一。
 - **请求**。YAML action 显式声明认证，检查参数位置、冲突、body 与 help。Go action 通过统一 runtime、请求执行、flags、校验及 JSON 解析 helper，使用约定的 `syslib`、`systemcmd` 别名。
-- **覆盖**。复用 `cmd/system/testutil`，补对应测试、系统使用 Skill 和适用的集成用例。新 system 用中文编写使用 Skill。其他文档依照 [AGENTS.md 的更新规则](../../../AGENTS.md#documentation-sync-rules)。
+- **覆盖**。复用 `cmd/system/testutil`，补对应测试、[命令指引](#维护命令指引)、系统使用 Skill 和适用的集成用例。新 system 用中文编写使用 Skill。其他文档依照 [AGENTS.md 的更新规则](../../../AGENTS.md#documentation-sync-rules)。
 - **验证**。按 [AGENTS.md 的检查清单](../../../AGENTS.md#change-checklist)执行 `make fmt`、`make lint`、`make test`、`make build` 及适用的覆盖率检查。按[集成验证规则](../../../tests/integration/AGENTS.md#verification-workflow)使用 Compose，或在无可用 Docker 时用真实 CLI、现有 runner 和本地配套服务执行同一批 YAML。主规则确定容器相关变更的验证要求。许可的本地替代检查通过后可继续已授权交付。
 
 ## 排障顺序

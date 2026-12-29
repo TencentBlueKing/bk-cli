@@ -7,6 +7,8 @@ description: 当需要通过 `bk-cli aidev` 查询或管理蓝鲸 AIDev 空间�
 
 开始前必须先用 Read 读取[共享使用指引](../bk-cli-shared/SKILL.md)。使用内置指引时执行 `bk-cli skills read bk-cli-shared --raw`。
 
+准备创建知识文档时，先看 `bk-cli aidev create_knowledge -h` 的 `Guidance` 和 `Skills`，再用 `-h --body-schema` 核对完整请求体。
+
 完整命令列表以 `bk-cli aidev --help` 为准，单个命令参数以 `bk-cli aidev <action> --help` 为准。
 
 ## 输入约定和易错点

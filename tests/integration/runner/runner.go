@@ -136,9 +136,10 @@ type Step struct {
 }
 
 type Expectation struct {
-	ExitCode ExitCodeExpectation `yaml:"exit_code"`
-	Category string              `yaml:"category"`
-	Checks   []Check             `yaml:"checks"`
+	StdoutContains []string            `yaml:"stdout_contains"`
+	ExitCode       ExitCodeExpectation `yaml:"exit_code"`
+	Category       string              `yaml:"category"`
+	Checks         []Check             `yaml:"checks"`
 }
 
 type Check struct {
@@ -364,6 +365,20 @@ func EvaluateExpectations(result ExecutionResult, expect Expectation) error {
 		}
 	}
 
+	category := expect.Category
+	if category == "" {
+		category = CategoryExpectation
+	}
+
+	for _, fragment := range expect.StdoutContains {
+		if !strings.Contains(result.Stdout, fragment) {
+			return &ExpectationError{
+				Category: category,
+				Message:  fmt.Sprintf("expected stdout to contain %q", fragment),
+			}
+		}
+	}
+
 	var envelope any
 	if len(expect.Checks) > 0 {
 		var ok bool
@@ -375,11 +390,6 @@ func EvaluateExpectations(result ExecutionResult, expect Expectation) error {
 				Details:  strings.TrimSpace(firstNonEmpty(result.Stdout, result.Stderr)),
 			}
 		}
-	}
-
-	category := expect.Category
-	if category == "" {
-		category = CategoryExpectation
 	}
 
 	for _, check := range expect.Checks {

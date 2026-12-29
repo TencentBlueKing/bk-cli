@@ -1,0 +1,13 @@
+id: PAAS-027
+name: Offline paas guidance
+steps:
+  - name: find the deployment ID and deployment guide
+    command: [paas, get_deployment_result, -h]
+    expect:
+      exit_code: 0
+      stdout_contains:
+        - "Guidance:"
+        - "Skills:"
+        - bk-cli skills read bk-cli-paas --raw
+        - bk-cli paas deploy_with_module
+        - bk-cli-paas/references/applications-and-deployments.md

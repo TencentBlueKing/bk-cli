@@ -7,6 +7,8 @@ description: 当需要通过 `bk-cli monitor` 以用户权限查询蓝鲸观测�
 
 开始前先读 [共享使用指引](../bk-cli-shared/SKILL.md)。只通过 CLI 读取内置指引时，执行 `bk-cli skills read bk-cli-shared --raw`。使用包含 `monitor` 的构建，并登录用户选定的数据来源。人工准备配置见 [Profile 初始化](../../docs/monitor.md)。
 
+查看 `bk-cli monitor log search_logs -h` 的 `Guidance` 和 `Skills` 可离线核对查询条件和日志参考。帮助内容不代表已取得查询权限。
+
 ## 先选业务和数据来源
 
 - 有团队 Profile 时，先用 `profile list` 与 `profile show` 核对业务和资源。多组件或多绑定时明确传 `--component`、`--binding`，范围冲突时停下来确认。Profile 只保存观测配置，查询权限仍由服务端校验。

@@ -1,0 +1,19 @@
+id: SOPS-045
+name: Offline sops guidance
+steps:
+  - name: locate failed node details for a grouped task
+    command: [sops, task, get_task_status, -h]
+    expect:
+      exit_code: 0
+      stdout_contains:
+        - "Guidance:"
+        - "Skills:"
+        - bk-cli skills read bk-cli-sops --raw
+        - bk-cli sops node get_task_node_detail
+        - bk-cli-sops/references/diagnostics.md
+  - name: redirect the flat status query to the richer grouped command
+    command: [sops, get_task_status, -h]
+    expect:
+      exit_code: 0
+      stdout_contains:
+        - bk-cli sops task get_task_status

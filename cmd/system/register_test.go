@@ -155,6 +155,9 @@ actions:
 		}, testBuildDeps(nil), yamlFS)
 		Expect(err).NotTo(HaveOccurred())
 
+		BindGuidance(root, fstest.MapFS{
+			"affordance/demo.md": {Data: []byte("# demo\nManage items.\n## update_item\nUpdate one item.")},
+		})
 		actionCmd, _, err := root.Find([]string{"demo", "update_item"})
 		Expect(err).NotTo(HaveOccurred())
 
@@ -170,9 +173,13 @@ actions:
 		Expect(usageIndex).NotTo(Equal(-1))
 		Expect(examplesIndex).To(BeNumerically(">", usageIndex))
 		Expect(schemaIndex).To(BeNumerically(">", examplesIndex))
-		Expect(flagsIndex).To(BeNumerically(">", schemaIndex))
+		guidanceIndex := strings.Index(helpText, "Guidance:")
+		Expect(guidanceIndex).To(BeNumerically(">", schemaIndex))
+		Expect(flagsIndex).To(BeNumerically(">", guidanceIndex))
+		Expect(helpText).NotTo(ContainSubstring("Skills:"))
 		Expect(helpText).To(ContainSubstring(`--body '{"name":"demo"}'`))
 		Expect(helpText).To(ContainSubstring("Run with -h --body-schema"))
+		Expect(helpText).To(ContainSubstring("Update one item."))
 		Expect(helpText).To(ContainSubstring("[Required] JSON request body"))
 		Expect(helpText).NotTo(ContainSubstring("Request body example:"))
 		Expect(helpText).NotTo(ContainSubstring(`"properties": {`))
@@ -221,6 +228,9 @@ actions:
 		}, testBuildDeps(nil), yamlFS)
 		Expect(err).NotTo(HaveOccurred())
 
+		BindGuidance(root, fstest.MapFS{
+			"affordance/demo.md": {Data: []byte("# demo\nManage items.\n## update_item\nUpdate one item.")},
+		})
 		var help bytes.Buffer
 		root.SetOut(&help)
 		root.SetArgs([]string{"demo", "update_item", "-h", "--body-schema"})
@@ -229,6 +239,7 @@ actions:
 		Expect(help.String()).To(HavePrefix("Request body schema:\n"))
 		Expect(help.String()).To(ContainSubstring(`"name": {"type": "string"}`))
 		Expect(help.String()).NotTo(ContainSubstring("Usage:"))
+		Expect(help.String()).NotTo(ContainSubstring("Guidance:"))
 		Expect(help.String()).NotTo(ContainSubstring("Request body example:"))
 	})
 

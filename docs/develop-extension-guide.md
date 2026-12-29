@@ -57,6 +57,8 @@ API 天然分组时，先让 Agent 比较扁平命令与一层子系统，确认
 
 复杂请求体沿用 `--body '<json>'`、`--body @file` 或 `--body -`。在 YAML 中写 `examples` 和 `body_schema`，上游要求请求体时加 `body_required: true`。默认帮助依次展示 Usage、Examples 和 Schema 提示。用 `bk-cli <system> [subsystem] <action> -h --body-schema` 查看完整结构。
 
+新增系统时创建 `affordance/<system>.md`。对于已有指引的系统，在同一份文件中维护分组和 action 的完整相对路径。改名、删除或调整参数时也要检查引用该命令的其他条目。例如查询构建状态需要构建 ID，应说明从哪个列表取得。见[命令指引维护流程](../.agents/skills/create-bk-cli-system/SKILL.md#维护命令指引)。
+
 ## Prompts
 
 选择能处理仓库上下文的模型。小改动可直接使用计划模式或 Superpowers，按独立功能拆分 PR。下面的模板适用于表中三种任务，替换占位符，删掉无关行。
@@ -76,12 +78,12 @@ API 天然分组时，先让 Agent 比较扁平命令与一层子系统，确认
 对照已有实现做最小扩展。保留已发布命令的路径和行为，子系统最多一层。
 若父级已有同名操作或子系统，停止并说明冲突。
 若必须修改公共契约，停止实现并给出 proposal issue 建议。
-补齐帮助、测试和对应的使用指引，按 AGENTS.md 的 Change checklist 检查并报告验证命令和结果。
+检查 affordance 中的输入来源、替代命令和 Skill 引用，补齐帮助、测试和对应的使用指引，按 AGENTS.md 的 Change checklist 检查并报告验证命令和结果。
 ```
 
 ## 开发完成后的检查
 
-1. 核对实现、`_test.go`、集成用例、命令帮助和 `skills/` 下对应的系统指引。
+1. 核对实现、`_test.go`、集成用例、命令帮助、`affordance/` 中的关联条目和 `skills/` 下对应的系统指引。
 2. 运行 `make fmt`、`make lint`、`make test` 和 `make build`。集成验证按[验证流程](../tests/integration/AGENTS.md#verification-workflow)选择 Compose 或本地方式。写操作仅在获准的测试环境验证。
 3. 建议用另一模型复核，再进行人工审查并[提交 PR](CONTRIBUTING.md#pull-request)。
 

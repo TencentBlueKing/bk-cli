@@ -138,6 +138,8 @@ harness 会将报告写入 `tests/integration/artifacts/latest/`：
 5. 只断言能够证明该行为所需的字段。
 6. 单独运行新用例进行验证。
 
+对于 `--help` 等纯文本输出，在 `expect` 中用 `stdout_contains` 列出 stdout 必须包含的片段，例如 `stdout_contains: ["Usage:", "Guidance:"]`。仅对 JSON 输出使用 `checks`。
+
 ### 最小结构
 
 ```yaml

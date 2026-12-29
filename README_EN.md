@@ -31,7 +31,9 @@ bk-cli auth check
 bk-cli apigateway list_gateways
 ```
 
-Use `bk-cli --help` to find commands. Add `--dry-run` to preview requests on supported commands. Run `bk-cli doctor` if you have trouble connecting or signing in.
+Use `bk-cli --help` to find commands. Try `bk-cli apigateway retrieve_gateway_api_details -h` to see where to find the gateway and API names under `Guidance`. This help works offline.
+
+Add `--dry-run` to preview requests on supported commands. Run `bk-cli doctor` if you have trouble connecting or signing in.
 
 ## Next Steps
 

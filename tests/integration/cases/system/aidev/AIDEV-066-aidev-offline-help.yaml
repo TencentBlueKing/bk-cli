@@ -1,0 +1,14 @@
+id: AIDEV-066
+name: Offline aidev guidance
+steps:
+  - name: find the knowledge base ID alongside the schema hint
+    command: [aidev, create_knowledge, -h]
+    expect:
+      exit_code: 0
+      stdout_contains:
+        - "Guidance:"
+        - "Skills:"
+        - bk-cli skills read bk-cli-aidev --raw
+        - Run with -h --body-schema
+        - bk-cli aidev list_knowledgebases
+        - bk-cli-aidev/references/knowledge.md

@@ -39,7 +39,7 @@ var (
 	skillNamePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
 )
 
-// SetSkillsFS sets the embedded skill content filesystem used by `bk-cli skills`.
+// SetSkillsFS supplies embedded Skills and their command guidance.
 func SetSkillsFS(fsys fs.FS) {
 	embeddedSkillsFS = fsys
 }
