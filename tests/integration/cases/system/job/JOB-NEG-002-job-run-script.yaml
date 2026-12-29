@@ -1,0 +1,33 @@
+id: JOB-NEG-002
+name: block unconfirmed or partially resolved script submissions
+tags: [coverage-system_go, suite-integration]
+steps:
+  - name: init isolated context
+    command: [context, init, --bk_api_url_tmpl, "${MOCK_API_BASE_URL}/{gateway_name}", --tenant_id, shortcut-job]
+    expect:
+      exit_code: 0
+  - name: login
+    command: [auth, login, --access_token, integration-token]
+    expect:
+      exit_code: 0
+  - name: require explicit confirmation
+    command: [job, +run-script, --biz, "2", --hosts, "10.0.0.1,27:10.0.0.2", --account_alias, ops, --script_content, echo hello]
+    expect:
+      exit_code: 1
+      checks:
+        - path: error.code
+          equals: confirmation_required
+  - name: reject missing execution account
+    command: [job, +run-script, --biz, "2", --hosts, "10.0.0.1", --script_content, echo hello, --yes]
+    expect:
+      exit_code: 1
+      checks:
+        - path: error.code
+          equals: invalid_argument
+  - name: reject partial matches
+    command: [job, +run-script, --biz, "2", --hosts, "10.0.0.1,27:10.0.0.2,10.0.0.3", --account_alias, ops, --script_content, echo hello, --yes]
+    expect:
+      exit_code: 1
+      checks:
+        - path: error.code
+          equals: host_resolution_failed

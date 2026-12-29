@@ -1,0 +1,43 @@
+id: JOB-007
+name: resolve exact CMDB cloud and IP pairs before submitting one JOB task
+tags: [coverage-system_go, suite-integration]
+steps:
+  - name: init isolated context
+    command: [context, init, --bk_api_url_tmpl, "${MOCK_API_BASE_URL}/{gateway_name}", --tenant_id, shortcut-job]
+    expect:
+      exit_code: 0
+  - name: login
+    command: [auth, login, --access_token, integration-token]
+    expect:
+      exit_code: 0
+  - name: preview starts with CMDB
+    command: [job, +run-script, --biz, "2", --hosts, "10.0.0.1,27:10.0.0.2", --account_alias, ops, --script_content, echo hello, --dry-run]
+    expect:
+      exit_code: 0
+      checks:
+        - path: dry_run
+          equals: true
+        - path: request.url
+          contains: /bk-cmdb/prod/api/v3/open/hosts/app/2/list_hosts
+  - name: project the submitted task ID
+    command:
+      - job
+      - +run-script
+      - --biz
+      - "2"
+      - --hosts
+      - "10.0.0.1,27:10.0.0.2"
+      - --account_alias
+      - ops
+      - --script_content
+      - echo hello
+      - --header
+      - X-Mock-Scenario:JOB-007
+      - --yes
+      - --jq
+      - '{id:.data.data.job_instance_id}'
+    expect:
+      exit_code: 0
+      checks:
+        - path: id
+          equals: 42

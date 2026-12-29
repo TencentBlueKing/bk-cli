@@ -32,6 +32,13 @@ import (
 	systemcmd "github.com/TencentBlueKing/bk-cli/internal/systemcmd"
 )
 
+const (
+	// DefaultScriptLanguage is the default language for script execution.
+	DefaultScriptLanguage = "shell"
+	// DefaultScriptTimeout is the default script execution timeout in seconds.
+	DefaultScriptTimeout = 7200
+)
+
 var validScriptLanguages = map[string]int{
 	"shell":      1,
 	"bat":        2,
@@ -86,34 +93,32 @@ Do not mix partial --body fragments with synthesized flags.`,
 				return err
 			}
 
-			bodyJSON, err := buildFastExecScriptBody(
-				body, bizID, scriptContent, scriptFile, scriptLanguage,
-				targetServer, accountAlias, scriptParam, timeout, taskName,
-			)
-			if err != nil {
-				return err
+			spec := fastExecuteScriptRequest(body, stage, headers)
+			if body == "" {
+				spec, err = buildFastExecScriptRequest(FastExecuteScriptInput{
+					BizID:          bizID,
+					ScriptContent:  scriptContent,
+					ScriptFile:     scriptFile,
+					ScriptLanguage: scriptLanguage,
+					AccountAlias:   accountAlias,
+					ScriptParam:    scriptParam,
+					Timeout:        timeout,
+					TaskName:       taskName,
+					Stage:          stage,
+					Headers:        headers,
+				}, targetServer)
+				if err != nil {
+					return err
+				}
 			}
-
-			return systemcmd.ExecuteRequest(cmd, runtime, "fast_execute_script", syslib.RequestSpec{
-				GatewayName: gatewayName,
-				Method:      "POST",
-				Path:        "/api/v3/fast_execute_script",
-				BodyJSON:    bodyJSON,
-				Headers:     headers,
-				Stage:       stage,
-				AuthConfig: &syslib.AuthConfig{
-					AppVerifiedRequired:        true,
-					UserVerifiedRequired:       true,
-					ResourcePermissionRequired: true,
-				},
-			}, nil)
+			return systemcmd.ExecuteRequest(cmd, runtime, "fast_execute_script", spec, nil)
 		},
 	}
 
 	cmd.Flags().IntVar(&bizID, "bk_biz_id", 0, "Business ID (required when not using --body)")
 	cmd.Flags().StringVar(&scriptContent, "script_content", "", "Script content (will be Base64-encoded)")
 	cmd.Flags().StringVar(&scriptFile, "script_file", "", "Local script file path")
-	cmd.Flags().StringVar(&scriptLanguage, "script_language", "shell",
+	cmd.Flags().StringVar(&scriptLanguage, "script_language", DefaultScriptLanguage,
 		"Script language: shell, bat, perl, python, powershell")
 	cmd.Flags().StringVar(
 		&targetServer,
@@ -123,7 +128,7 @@ Do not mix partial --body fragments with synthesized flags.`,
 	)
 	cmd.Flags().StringVar(&accountAlias, "account_alias", "", "Execution account alias (e.g. root)")
 	cmd.Flags().StringVar(&scriptParam, "script_param", "", "Script parameters (will be Base64-encoded)")
-	cmd.Flags().IntVar(&timeout, "timeout", 7200, "Timeout in seconds")
+	cmd.Flags().IntVar(&timeout, "timeout", DefaultScriptTimeout, "Timeout in seconds")
 	cmd.Flags().StringVar(&taskName, "task_name", "", "Task name (optional)")
 	systemcmd.AddCommonRequestFlags(cmd, &stage, &body, &headers)
 	cmd.MarkFlagsMutuallyExclusive("script_content", "script_file")
@@ -131,57 +136,111 @@ Do not mix partial --body fragments with synthesized flags.`,
 	return cmd
 }
 
-func buildFastExecScriptBody(
-	bodyOverride string,
-	bizID int,
-	scriptContent, scriptFile, scriptLanguage string,
-	targetServer string,
-	accountAlias, scriptParam string,
-	timeout int,
-	taskName string,
-) (string, error) {
-	if bodyOverride != "" {
-		return bodyOverride, nil
-	}
-	if err := validateBizID(bizID); err != nil {
-		return "", err
-	}
-	resolvedScriptContent, err := resolveFastExecuteScriptContent(scriptContent, scriptFile)
-	if err != nil {
-		return "", err
-	}
-	parsedTargetServer, err := systemcmd.ParseJSONObjectFlag("target_server", targetServer)
-	if err != nil {
-		return "", err
-	}
+// FastExecuteScriptInput holds the required script settings before a target is selected.
+type FastExecuteScriptInput struct {
+	BizID          int
+	ScriptContent  string
+	ScriptFile     string
+	ScriptLanguage string
+	AccountAlias   string
+	ScriptParam    string
+	Timeout        int
+	TaskName       string
+	Stage          string
+	Headers        []string
+}
 
-	langID, ok := validScriptLanguages[scriptLanguage]
+// PreparedFastExecuteScript contains validated script settings. It reads a script file
+// once and can be bound to targets selected after preparation.
+type PreparedFastExecuteScript struct {
+	payload map[string]any
+	stage   string
+	headers []string
+}
+
+// PrepareFastExecuteScript validates and prepares a script without making a request.
+func PrepareFastExecuteScript(input FastExecuteScriptInput) (*PreparedFastExecuteScript, error) {
+	script, err := validateScriptSource(input)
+	if err != nil {
+		return nil, err
+	}
+	return prepareFastExecuteScript(input, script)
+}
+
+func buildFastExecScriptRequest(input FastExecuteScriptInput, targetServer string) (syslib.RequestSpec, error) {
+	script, err := validateScriptSource(input)
+	if err != nil {
+		return syslib.RequestSpec{}, err
+	}
+	targets, err := systemcmd.ParseJSONObjectFlag("target_server", targetServer)
+	if err != nil {
+		return syslib.RequestSpec{}, err
+	}
+	prepared, err := prepareFastExecuteScript(input, script)
+	if err != nil {
+		return syslib.RequestSpec{}, err
+	}
+	return prepared.Request(targets)
+}
+
+func validateScriptSource(input FastExecuteScriptInput) (string, error) {
+	if err := validateBizID(input.BizID); err != nil {
+		return "", err
+	}
+	return resolveFastExecuteScriptContent(input.ScriptContent, input.ScriptFile)
+}
+
+func prepareFastExecuteScript(input FastExecuteScriptInput, script string) (*PreparedFastExecuteScript, error) {
+	langID, ok := validScriptLanguages[input.ScriptLanguage]
 	if !ok {
-		return "", output.UserError(
+		return nil, output.UserError(
 			"invalid_argument",
 			"script_language must be one of: shell, bat, perl, python, powershell",
 			"Use --script_language shell",
 		)
 	}
 
-	payload := buildBizScopePayload(bizID)
-	maps.Copy(payload, map[string]any{
-		"script_language": langID,
-		"script_content":  base64.StdEncoding.EncodeToString([]byte(resolvedScriptContent)),
-		"target_server":   parsedTargetServer,
-		"timeout":         timeout,
-	})
+	payload := buildBizScopePayload(input.BizID)
+	payload["script_language"] = langID
+	payload["script_content"] = base64.StdEncoding.EncodeToString([]byte(script))
+	payload["timeout"] = input.Timeout
+	if input.AccountAlias != "" {
+		payload["account_alias"] = input.AccountAlias
+	}
+	if input.ScriptParam != "" {
+		payload["script_param"] = base64.StdEncoding.EncodeToString([]byte(input.ScriptParam))
+	}
+	if input.TaskName != "" {
+		payload["task_name"] = input.TaskName
+	}
+	return &PreparedFastExecuteScript{payload: payload, stage: input.Stage, headers: input.Headers}, nil
+}
 
-	if accountAlias != "" {
-		payload["account_alias"] = accountAlias
+// Request constructs a request for the prepared script and the supplied JOB target selector.
+func (script *PreparedFastExecuteScript) Request(targetServer map[string]any) (syslib.RequestSpec, error) {
+	payload := maps.Clone(script.payload)
+	payload["target_server"] = targetServer
+	body, err := systemcmd.MarshalJSON(payload)
+	if err != nil {
+		return syslib.RequestSpec{}, err
 	}
-	if scriptParam != "" {
-		payload["script_param"] = base64.StdEncoding.EncodeToString([]byte(scriptParam))
+	return fastExecuteScriptRequest(body, script.stage, script.headers), nil
+}
+
+func fastExecuteScriptRequest(body, stage string, headers []string) syslib.RequestSpec {
+	return syslib.RequestSpec{
+		GatewayName: gatewayName,
+		Method:      "POST",
+		Path:        "/api/v3/fast_execute_script",
+		BodyJSON:    body,
+		Headers:     headers,
+		Stage:       stage,
+		AuthConfig: &syslib.AuthConfig{
+			AppVerifiedRequired:        true,
+			UserVerifiedRequired:       true,
+			ResourcePermissionRequired: true,
+		},
 	}
-	if taskName != "" {
-		payload["task_name"] = taskName
-	}
-	return systemcmd.MarshalJSON(payload)
 }
 
 func resolveFastExecuteScriptContent(scriptContent, scriptFile string) (string, error) {

@@ -169,20 +169,28 @@ func GeneratedFlagName(p Param) string {
 func RegisterActionFlags(cmd *cobra.Command, inputSpec *ActionInputSpec) {
 	for _, flag := range inputSpec.GeneratedFlags {
 		p := flag.Param
-		switch p.Type {
-		case "bool":
-			cmd.Flags().Bool(flag.FlagName, p.Default == "true", p.Description)
-		case "int":
-			defaultInt := 0
-			if p.Default != "" {
-				defaultInt, _ = strconv.Atoi(p.Default)
-			}
-			cmd.Flags().Int(flag.FlagName, defaultInt, p.Description)
-		default:
-			cmd.Flags().String(flag.FlagName, p.Default, p.Description)
+		switch value := actionParamDefault(p).(type) {
+		case bool:
+			cmd.Flags().Bool(flag.FlagName, value, p.Description)
+		case int:
+			cmd.Flags().Int(flag.FlagName, value, p.Description)
+		case string:
+			cmd.Flags().String(flag.FlagName, value, p.Description)
 		}
 		if p.Required {
 			_ = cmd.MarkFlagRequired(flag.FlagName)
 		}
+	}
+}
+
+func actionParamDefault(p Param) any {
+	switch p.Type {
+	case "bool":
+		return p.Default == "true"
+	case "int":
+		value, _ := strconv.Atoi(p.Default)
+		return value
+	default:
+		return p.Default
 	}
 }

@@ -9,11 +9,17 @@ description: 用 bk-cli apigateway 按业务目标或关键词发现公开网关
 
 ## 从业务目标找到调用方式
 
-1. 先按名称或关键词搜索公开网关，再在候选网关下查 API。目标不唯一时列出 `gateway_name`、`api_name` 和匹配理由（名称、描述或路径），请用户确认后再查详情。
-2. 从详情核对认证、方法、路径、请求和响应 Schema。缺失信息需确认，禁止猜测。
-3. 优先用已有系统命令。需要原始调用时按 `bk-cli-api` 填入网关名、method 和路径，查询和请求体分别用 `--query`、`--body`，路径模板用 `--path`，仅按接口要求补 `--header`。首次调用、参数不确定或排障先用 `--dry-run`。
+1. 用 `+find-api` 按 API 名称、描述或标签查找。知道网关时加 `--gateway` 缩小范围。
+2. 检查 `data.complete` 和 `data.candidates`。结果不完整时指定网关或缩小关键词。多个候选时列出网关名和 API 名，请用户确认后用 `retrieve_gateway_api_details` 查详情。
+3. 从详情核对认证、方法、路径、请求和响应 Schema。优先用已有系统命令。需要原始调用时，可以参考 `--emit-call` 生成的预览模板，按接口契约填入参数并检查 `--dry-run` 结果。
 
-例如，按“权限系统”搜索，确认候选后查看创建系统的接口。
+```bash
+bk-cli apigateway +find-api --gateway bk-iam --keyword system --emit-call
+```
+
+见 [查找 API 和生成调用模板](references/discovery.md#find-api)。
+
+需要逐步定位时，可以分别使用下列命令。
 
 ```bash
 # 先找可能相关的公开网关

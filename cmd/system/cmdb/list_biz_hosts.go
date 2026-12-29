@@ -27,9 +27,11 @@ import (
 )
 
 func newListBizHostsCmd(deps systemcmd.BuildDeps) *cobra.Command {
-	const defaultLimit = 500
+	return newHostListCommand(bizHostListSpec(), deps)
+}
 
-	return newHostListCommand(hostListCommandSpec{
+func bizHostListSpec() hostListCommandSpec {
+	return hostListCommandSpec{
 		Name:          "list_biz_hosts",
 		Short:         "List hosts in a business",
 		Example:       "  bk-cli cmdb list_biz_hosts --bk_biz_id 2 --host_ips 10.0.0.1,27:10.0.0.2",
@@ -40,9 +42,9 @@ func newListBizHostsCmd(deps systemcmd.BuildDeps) *cobra.Command {
 			"bk_cloud_id",
 			"bk_host_name",
 		},
-		Limit: defaultLimit,
+		Limit: 500,
 		PathBuilder: func(bizID int) string {
 			return fmt.Sprintf("/api/v3/open/hosts/app/%d/list_hosts", bizID)
 		},
-	}, deps)
+	}
 }

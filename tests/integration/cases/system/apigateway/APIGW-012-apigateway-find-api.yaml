@@ -1,0 +1,67 @@
+id: APIGW-012
+name: discover an API across gateways and return a preview template
+tags: [coverage-system_go, suite-integration]
+steps:
+  - name: init mock context
+    command: [context, init, --bk_api_url_tmpl, "${MOCK_API_BASE_URL}/{gateway_name}"]
+    expect:
+      exit_code: 0
+  - name: login
+    command: [auth, login, --access_token, integration-token]
+    expect:
+      exit_code: 0
+  - name: preview scoped search
+    command: [apigateway, +find-api, --gateway, bk-iam, --keyword, system, --dry-run]
+    expect:
+      exit_code: 0
+      checks:
+        - path: dry_run
+          equals: true
+        - path: request.url
+          contains: /bk-apigateway/prod/api/v2/open/gateways/bk-iam/resources/
+  - name: search across gateways and retrieve details by name
+    command:
+      - apigateway
+      - +find-api
+      - --keyword
+      - system
+      - --stage_name
+      - test
+      - --header
+      - X-Mock-Scenario:APIGW-012
+      - --emit-call
+    expect:
+      exit_code: 0
+      checks:
+        - path: data.complete
+          equals: true
+        - path: data.candidates.0.gateway_name
+          equals: bk-iam
+        - path: data.candidates.0.api_name
+          equals: list_systems
+        - path: data.detail.path
+          equals: /api/systems/
+        - path: data.call
+          contains: --dry-run
+        - path: data.call
+          contains: /api/systems/
+  - name: retain the candidate if its stage has no published detail
+    command:
+      - apigateway
+      - +find-api
+      - --gateway
+      - bk-iam
+      - --keyword
+      - system
+      - --stage_name
+      - unreleased
+      - --header
+      - X-Mock-Scenario:APIGW-012
+      - --emit-call
+    expect:
+      exit_code: 0
+      checks:
+        - path: data.candidates.0.api_name
+          equals: list_systems
+        - path: data.detail_unavailable
+          equals: not_found_in_stage

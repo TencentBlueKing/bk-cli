@@ -1,6 +1,6 @@
 ---
 name: bk-cli-job
-description: 用 bk-cli job 执行脚本、分发文件或配置，查询作业实例状态与单机日志。
+description: 用 bk-cli job 按 CMDB 主机 IP 提交脚本、分发文件或配置，查询作业实例状态与单机日志。
 ---
 
 # bk-cli job — 作业平台
@@ -31,6 +31,21 @@ bk-cli job get_job_instance_ip_log --bk_biz_id 2 --job_instance_id 100 --step_in
 - 调用路径：`GET /api/v3/get_job_instance_ip_log`
 
 ## 执行脚本或分发文件
+
+### `+run-script`
+
+通过 CMDB 把业务内的 IPv4 地址解析成 JOB 主机 ID，再提交脚本。所选 context 需要能查询 CMDB 主机并提交 JOB 任务。先预览，得到用户确认后再提交。
+
+```bash
+bk-cli job +run-script --biz 2 --hosts 10.0.0.1,27:10.0.0.2 --account_alias ops --script_file ./script.sh --dry-run
+bk-cli job +run-script --biz 2 --hosts 10.0.0.1,27:10.0.0.2 --account_alias ops --script_file ./script.sh --yes
+```
+
+- 普通 IP 使用云区域 0。其他区域使用 `云区域:IP`。所有目标必须在同一业务内被唯一解析，否则会停止。
+- 必须指定执行账号别名 `--account_alias`。请将示例中的 `ops` 替换为业务下的实际账号别名。`--timeout` 为正整数秒，上限由 JOB 配置决定。
+- 脚本通过 `--script_file` 或 `--script_content` 提供。预览会验证脚本输入并展示请求计划，隐藏脚本内容和参数。主机 ID 在实际提交前解析。
+- `--stage` 应用于 CMDB 和 JOB。额外 `--header` 只发给 JOB。请用 `--context` 为两个步骤选择同一身份和租户。快捷命令拒绝覆盖身份、租户的请求头和可能触发重试的幂等请求头。
+- 成功后从 `data.data.job_instance_id` 取实例 ID，可加 `--jq '.data.data.job_instance_id'`。提交后用 `get_job_instance_status` 查执行结果。收到 `job_submit_unknown` 时先核对 JOB 记录，避免重复提交。
 
 ### `fast_execute_script`
 

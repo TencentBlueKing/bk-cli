@@ -7,6 +7,8 @@ description: 当需要为 bk-cli 扩展 system 能力时使用：无论是新增
 
 ## 选择扩展路径
 
+组合已有 action 实现 `+name` 工作流时，按[快捷命令开发流程](../create-bk-cli-shortcut/SKILL.md)独立注册。首次复用 Go action 时，在原系统包中提取接收 runtime 和业务参数、返回结构化结果的导出函数，保留原 CLI 的行为和测试。
+
 先读 [AGENTS.md](../../../AGENTS.md) 的注册与验证规则，再按任务查 [设计契约](../../../docs/design.md)。确认命令形态和已有注册后，只读取对应模板。
 
 | 当前结构 | 实施入口 |
