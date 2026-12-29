@@ -68,31 +68,75 @@ func bindHelp(cmd *cobra.Command, resolve affordance.Resolver) {
 	}
 	original := cmd.HelpFunc()
 	cmd.SetHelpFunc(func(c *cobra.Command, args []string) {
-		original(c, args)
-		if full, _ := c.Flags().GetBool(syslib.ActionBodySchemaFlagName); full {
+		full, _ := c.Flags().GetBool(syslib.ActionBodySchemaFlagName)
+		if full {
+			original(c, args)
 			return
 		}
 		g, err := resolve(c.CommandPath())
 		if err != nil || g == nil {
+			original(c, args)
 			return
 		}
-		out := c.OutOrStdout()
+		if c.Flags().Lookup(syslib.ActionBodySchemaFlagName) != nil {
+			writeYAMLActionHelpWithSchemaHint(c, g)
+			return
+		}
+
+		writeHelpWithGuidance(c, g)
+	})
+}
+
+func writeHelpWithGuidance(c *cobra.Command, g *affordance.Guidance) {
+	out := c.OutOrStdout()
+	description := c.Long
+	if description == "" {
+		description = c.Short
+	}
+	if description != "" {
+		_, _ = fmt.Fprintf(out, "%s\n\n", strings.TrimRight(description, " \t\r\n"))
+	}
+
+	// Keep Cobra's formatting. Search from the end so an example can contain a Flags: line.
+	usage := c.UsageString()
+	pos := strings.LastIndex(usage, "\nFlags:\n")
+	if pos < 0 {
+		pos = strings.LastIndex(usage, "\nGlobal Flags:\n")
+	}
+	if pos < 0 {
+		pos = len(usage)
+	}
+	_, _ = fmt.Fprintln(out, strings.TrimRight(usage[:pos], "\n"))
+	writeGuidance(c, g)
+	_, _ = fmt.Fprint(out, usage[pos:])
+}
+
+func writeGuidance(c *cobra.Command, g *affordance.Guidance) {
+	if g == nil {
+		return
+	}
+	out := c.OutOrStdout()
+	group := c.HasSubCommands()
+	if g.Summary != "" || (!group && len(g.AvoidWhen)+len(g.Prerequisites)+len(g.Tips) > 0) {
 		_, _ = fmt.Fprintln(out, "\nGuidance:")
-		if g.Summary != "" {
-			_, _ = fmt.Fprintln(out, " ", g.Summary)
-		}
-		if !c.HasSubCommands() {
-			writeItems := func(label string, items []string) {
-				for _, item := range items {
-					_, _ = fmt.Fprintf(out, "  %s: %s\n", label, item)
-				}
+	}
+	if g.Summary != "" {
+		_, _ = fmt.Fprintln(out, " ", g.Summary)
+	}
+	if !group {
+		writeItems := func(label string, items []string) {
+			for _, item := range items {
+				_, _ = fmt.Fprintf(out, "  %s: %s\n", label, item)
 			}
-			writeItems("Avoid when", g.AvoidWhen)
-			writeItems("Prerequisites", g.Prerequisites)
-			writeItems("Tips", g.Tips)
 		}
+		writeItems("Avoid when", g.AvoidWhen)
+		writeItems("Prerequisites", g.Prerequisites)
+		writeItems("Tips", g.Tips)
+	}
+	if len(g.Skills) > 0 {
+		_, _ = fmt.Fprintln(out, "\nSkills:")
 		for _, skill := range g.Skills {
 			_, _ = fmt.Fprintf(out, "  bk-cli skills read %s --raw\n", skill)
 		}
-	})
+	}
 }

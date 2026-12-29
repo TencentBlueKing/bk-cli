@@ -327,9 +327,16 @@ var _ = Describe("API Gateway guidance", func() {
 		for _, answer := range answers {
 			Expect(out.String()).To(ContainSubstring(answer))
 		}
-		Expect(out.String()).To(ContainSubstring("bk-cli skills read bk-cli-apigateway --raw"))
-		Expect(out.String()).To(ContainSubstring("Examples:"))
-		Expect(out.String()).To(ContainSubstring("Flags:"))
+		help := out.String()
+		previous := -1
+		for _, heading := range []string{"Examples:", "Guidance:", "Skills:", "Flags:", "Global Flags:"} {
+			marker := "\n" + heading + "\n"
+			Expect(strings.Count(help, marker)).To(Equal(1), heading)
+			index := strings.Index(help, marker)
+			Expect(index).To(BeNumerically(">", previous), heading)
+			previous = index
+		}
+		Expect(help).To(ContainSubstring("Skills:\n  bk-cli skills read bk-cli-apigateway --raw"))
 	},
 		Entry("choose the resource name for --api_name", "retrieve_gateway_api_details",
 			"bk-cli apigateway list_gateway_apis", "name", "numeric ID"),

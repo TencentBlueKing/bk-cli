@@ -23,8 +23,12 @@ steps:
     expect:
       exit_code: 0
       stdout_contains:
+        - "Guidance:"
         - X-Bkapi-Request-Id
-        - bk-cli skills read bk-cli-shared/references/api-debug.md --raw
+        - |-
+          Skills:
+            bk-cli skills read bk-cli-apigateway --raw
+            bk-cli skills read bk-cli-shared/references/api-debug.md --raw
   - name: open the recommended embedded reference
     command: [skills, read, bk-cli-shared/references/api-debug.md, --raw]
     expect:

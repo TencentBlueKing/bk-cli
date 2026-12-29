@@ -77,7 +77,7 @@ Second items.
 		Expect(help("demo")).NotTo(ContainSubstring("First items."))
 		Expect(help("demo first")).To(ContainSubstring("Pick a first operation."))
 		Expect(help("demo first")).NotTo(ContainSubstring("Hidden group tip."))
-		Expect(help("demo first")).To(ContainSubstring("bk-cli skills read sample --raw"))
+		Expect(help("demo first")).To(ContainSubstring("Skills:\n  bk-cli skills read sample --raw"))
 		Expect(help("demo first list")).To(ContainSubstring("First items."))
 		Expect(help("demo first list")).NotTo(ContainSubstring("Second items."))
 		Expect(strings.Count(help("demo first list"), "Guidance:")).To(Equal(1))

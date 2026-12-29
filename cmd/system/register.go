@@ -28,6 +28,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/TencentBlueKing/bk-cli/internal/affordance"
 	"github.com/TencentBlueKing/bk-cli/internal/output"
 	syslib "github.com/TencentBlueKing/bk-cli/internal/system"
 	systemcmd "github.com/TencentBlueKing/bk-cli/internal/systemcmd"
@@ -350,7 +351,7 @@ func buildYAMLActionCmd(
 				return
 			}
 
-			writeYAMLActionHelpWithSchemaHint(cmd)
+			writeYAMLActionHelpWithSchemaHint(cmd, nil)
 		})
 	}
 
@@ -359,7 +360,7 @@ func buildYAMLActionCmd(
 	return cmd
 }
 
-func writeYAMLActionHelpWithSchemaHint(cmd *cobra.Command) {
+func writeYAMLActionHelpWithSchemaHint(cmd *cobra.Command, guidance *affordance.Guidance) {
 	out := cmd.OutOrStdout()
 
 	_, _ = fmt.Fprintf(out, "Usage:\n  %s\n", cmd.UseLine())
@@ -370,6 +371,7 @@ func writeYAMLActionHelpWithSchemaHint(cmd *cobra.Command) {
 
 	_, _ = fmt.Fprintln(out, "\nRequest body schema:")
 	_, _ = fmt.Fprintln(out, "  Run with -h --body-schema to show the full schema.")
+	writeGuidance(cmd, guidance)
 
 	if cmd.HasAvailableLocalFlags() {
 		_, _ = fmt.Fprintf(
