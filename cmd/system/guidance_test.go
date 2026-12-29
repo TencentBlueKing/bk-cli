@@ -67,6 +67,12 @@ Pick a first operation.
 - Hidden group tip.
 ## first list
 First items.
+### Prerequisites
+- Select the second subsystem and check its available items with [[second list]].
+- Check the result.
+### Tips
+- Use this action to discover gateways before continuing to the step ([[second list]]).
+- Check the available items in the second subsystem before using ` + "`[[second list]]`" + `.
 ## second list
 Second items.
 `)},
@@ -78,7 +84,14 @@ Second items.
 		Expect(help("demo first")).To(ContainSubstring("Pick a first operation."))
 		Expect(help("demo first")).NotTo(ContainSubstring("Hidden group tip."))
 		Expect(help("demo first")).To(ContainSubstring("Skills:\n  bk-cli skills read sample --raw"))
-		Expect(help("demo first list")).To(ContainSubstring("First items."))
+		Expect(help("demo first list")).To(ContainSubstring(`  First items.
+
+  Prerequisites:
+    - Select the second subsystem and check its available items with
+      bk-cli demo second list.
+    - Check the result.`))
+		Expect(help("demo first list")).To(ContainSubstring("\n      (bk-cli demo second list)."))
+		Expect(help("demo first list")).To(ContainSubstring("\n      `bk-cli demo second list`."))
 		Expect(help("demo first list")).NotTo(ContainSubstring("Second items."))
 		Expect(strings.Count(help("demo first list"), "Guidance:")).To(Equal(1))
 		Expect(help("demo second list")).To(ContainSubstring("Second items."))

@@ -20,6 +20,7 @@ package main
 
 import (
 	"io/fs"
+	"slices"
 	"strings"
 	"testing"
 
@@ -41,12 +42,50 @@ var _ = Describe("Command guidance", func() {
 		Expect(syscmd.RegisterAll(root, nil, nil, nil, nil)).To(Succeed())
 		paths, err := fs.Glob(skillsFS, "affordance/*.md")
 		Expect(err).NotTo(HaveOccurred())
-		Expect(paths).To(ContainElement("affordance/apigateway.md"))
+		// Only existing systems without a document may omit guidance. Remove an
+		// exception when its system adopts guidance, so deleting a file fails CI.
+		var unguided []string
+		for _, system := range root.Commands() {
+			if !slices.Contains(paths, "affordance/"+system.Name()+".md") {
+				unguided = append(unguided, system.Name())
+			}
+		}
+		Expect(unguided).To(ConsistOf("bcs", "cmdb", "gse", "job", "nodeman"),
+			"new systems need affordance/<system>.md; remove a legacy exception when adding its document")
+
 		for _, path := range paths {
 			name := strings.TrimSuffix(strings.TrimPrefix(path, "affordance/"), ".md")
 			resolve := syscmd.NewGuidanceResolver(root, skillsFS, name)
-			_, err := resolve("bk-cli " + name)
+			system, _, err := root.Find([]string{name})
 			Expect(err).NotTo(HaveOccurred(), path)
+			var check func(*cobra.Command)
+			check = func(cmd *cobra.Command) {
+				command := cmd.CommandPath()
+				g, err := resolve(command)
+				Expect(err).NotTo(HaveOccurred(), path)
+				Expect(g).NotTo(BeNil(), "missing guidance for %s in %s", command, path)
+				Expect(g.Summary).NotTo(BeEmpty(), "missing summary for %s", command)
+				Expect(
+					g.Skills,
+				).To(
+					ContainElement("bk-cli-"+name),
+					"missing system Skill for %s",
+					command,
+				)
+				if cmd.HasSubCommands() {
+					Expect(len(g.AvoidWhen)+len(g.Prerequisites)+len(g.Tips)).To(
+						BeZero(),
+						"%s only renders its summary and Skills; move advice to an action",
+						command,
+					)
+				}
+				for _, child := range cmd.Commands() {
+					if child.IsAvailableCommand() {
+						check(child)
+					}
+				}
+			}
+			check(system)
 		}
 	})
 })

@@ -1,0 +1,13 @@
+id: MONITOR-021
+name: Offline monitor guidance
+steps:
+  - name: find scene filters and the log reference
+    command: [monitor, log, search_logs, -h]
+    expect:
+      exit_code: 0
+      stdout_contains:
+        - "Guidance:"
+        - "Skills:"
+        - bk-cli skills read bk-cli-monitor --raw
+        - --where
+        - bk-cli-monitor/references/logs.md

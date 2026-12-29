@@ -7,6 +7,8 @@ description: 用 bk-cli devops 操作蓝盾流水线构建和制品，查 CodeCC
 
 开始前必须先用 Read 读取[共享使用指引](../bk-cli-shared/SKILL.md)。使用内置指引时执行 `bk-cli skills read bk-cli-shared --raw`。
 
+查构建状态时，先看 `bk-cli devops pipeline get_build_status -h` 的 `Guidance`，确认从哪里取 `buildId`，避免传入流水线 ID。
+
 `bk-cli devops` 只做分组，使用 `bk-cli devops <subsystem> <action>`。保留上游参数大小写，例如 `projectId`、`buildNo` 和 `pageSize`。启动、停止或触发前先核对目标及参数。
 
 | 子系统 | 任务 | 标识 |

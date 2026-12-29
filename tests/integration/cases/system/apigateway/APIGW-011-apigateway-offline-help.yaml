@@ -16,6 +16,10 @@ steps:
         - "Usage:"
         - "Examples:"
         - "Flags:"
+        - |-
+          Prerequisites:
+              - Set --gateway_name from bk-cli apigateway list_gateways.
+              - For --api_name
         - bk-cli apigateway list_gateway_apis
         - bk-cli skills read bk-cli-apigateway/references/discovery.md --raw
   - name: locate the failed request and its troubleshooting guide

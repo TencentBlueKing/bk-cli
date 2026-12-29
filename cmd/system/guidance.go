@@ -21,8 +21,9 @@ package system
 import (
 	"fmt"
 	"io/fs"
-	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/spf13/cobra"
 
@@ -47,18 +48,25 @@ func NewGuidanceResolver(root *cobra.Command, files fs.FS, system string) afford
 	return affordance.NewResolver(files, system, func(path string) bool {
 		cmd := root
 		for name := range strings.SplitSeq(strings.TrimPrefix(path, "bk-cli "), " ") {
-			children := cmd.Commands()
-			i := slices.IndexFunc(children, func(child *cobra.Command) bool { return child.Name() == name })
-			if i < 0 {
+			cmd = childByName(cmd, name)
+			if cmd == nil {
 				return false
 			}
-			cmd = children[i]
 			if cmd.Parent() == root && !strings.HasPrefix(cmd.Short, systemCommandPrefix) {
 				return false
 			}
 		}
 		return true
 	})
+}
+
+func childByName(parent *cobra.Command, name string) *cobra.Command {
+	for _, child := range parent.Commands() {
+		if child.Name() == name {
+			return child
+		}
+	}
+	return nil
 }
 
 func bindHelp(cmd *cobra.Command, resolve affordance.Resolver) {
@@ -121,12 +129,16 @@ func writeGuidance(c *cobra.Command, g *affordance.Guidance) {
 		_, _ = fmt.Fprintln(out, "\nGuidance:")
 	}
 	if g.Summary != "" {
-		_, _ = fmt.Fprintln(out, " ", g.Summary)
+		writeGuidanceText(c, "  ", g.Summary)
 	}
 	if !group {
 		writeItems := func(label string, items []string) {
+			if len(items) == 0 {
+				return
+			}
+			_, _ = fmt.Fprintf(out, "\n  %s:\n", label)
 			for _, item := range items {
-				_, _ = fmt.Fprintf(out, "  %s: %s\n", label, item)
+				writeGuidanceText(c, "    - ", item)
 			}
 		}
 		writeItems("Avoid when", g.AvoidWhen)
@@ -139,4 +151,45 @@ func writeGuidance(c *cobra.Command, g *affordance.Guidance) {
 			_, _ = fmt.Fprintf(out, "  bk-cli skills read %s --raw\n", skill)
 		}
 	}
+}
+
+// Keep command paths together, including subsystem names, when wrapping prose.
+func guidanceWords(root *cobra.Command, text string) []string {
+	words := strings.Fields(text)
+	var cmd *cobra.Command
+	result := words[:0]
+	for _, word := range words {
+		name := strings.TrimFunc(word, func(r rune) bool { return unicode.IsPunct(r) || r == '`' })
+		if cmd != nil {
+			cmd = childByName(cmd, name)
+			if cmd != nil {
+				result[len(result)-1] += " " + word
+				continue
+			}
+		}
+		if name == root.Name() {
+			cmd = root
+		}
+		result = append(result, word)
+	}
+	return result
+}
+
+func writeGuidanceText(c *cobra.Command, prefix, text string) {
+	const width = 80
+	out := c.OutOrStdout()
+	indent := strings.Repeat(" ", len(prefix))
+	line := prefix
+	for _, word := range guidanceWords(c.Root(), text) {
+		if len(line) > len(prefix) {
+			if utf8.RuneCountInString(line)+1+utf8.RuneCountInString(word) > width {
+				_, _ = fmt.Fprintln(out, line)
+				line = indent
+			} else {
+				line += " "
+			}
+		}
+		line += word
+	}
+	_, _ = fmt.Fprintln(out, line)
 }

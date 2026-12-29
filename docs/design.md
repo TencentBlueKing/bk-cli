@@ -325,7 +325,7 @@ CLI 级错误不混入 stdout，而是输出到 stderr，格式固定为：
 
 对于 Agent 来说，帮助文本既是说明书，也是可直接复制执行的样例库。因此命令帮助必须包含真实命令示例，而不是只列参数名。
 
-系统命令可在 `Examples` 之后、`Flags` 之前显示 `Guidance` 和 `Skills`。前者说明何时使用、输入从哪里取以及何时换用其他命令，后者列出可直接执行的文档读取命令。声明了请求体结构时，先显示 schema 提示。首批内容见 [apigateway.md](../affordance/apigateway.md)。参数、可执行示例和请求体结构仍由 YAML 或 Go action 维护。
+系统命令可在 `Examples` 之后、`Flags` 之前显示 `Guidance` 和 `Skills`。前者说明何时使用、输入从哪里取以及何时换用其他命令，后者列出可直接执行的文档读取命令。同类条目共用一个小标题，正文按 80 列折行，续行与条目正文对齐。命令路径和 `skills read` 命令保持完整。声明了请求体结构时，先显示 schema 提示。扁平和分组示例见 [apigateway](../affordance/apigateway.md) 和 [devops](../affordance/devops.md)。参数、可执行示例和请求体结构仍由 YAML 或 Go action 维护。
 
 - 每个系统使用一份 `affordance/<system>.md`。首行 `# <system>` 对应公开命令名。可用 `> skill: <name>` 指定默认 Skill，只有文档中列出的命令继承它。
 - 二级标题是相对路径，如 `## list_gateways` 或 `## cluster_manager <action>`。正文是一段简短用途说明。可选的三级标题为 `Avoid when`、`Prerequisites`、`Tips`、`Skills`，每项单独一行，以 `- ` 开头。标题不能重复。
@@ -827,6 +827,7 @@ runner 必须按类型读取 flag 值，避免把数字错误地序列化为字�
 - 与 `--dry-run`、`--verbose` 的语义兼容
 - 不绕过 context、credential、output 这些基础层能力
 - 所属 system 在 `skills/` 下有自己的 `SKILL.md`
+- 依照[命令指引覆盖规则](../AGENTS.md#command-guidance)维护 `affordance/<system>.md` 的完整路径和引用
 
 ## 12. 测试与演进约束
 

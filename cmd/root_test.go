@@ -319,6 +319,20 @@ var _ = Describe("API Gateway guidance", func() {
 		GinkgoT().Setenv("BK_CLI_CONFIG_DIR", GinkgoT().TempDir())
 	})
 
+	It("groups related advice and wraps whole command references with hanging indentation", func() {
+		root := newRootCmd()
+		var out bytes.Buffer
+		root.SetOut(&out)
+		Expect(executeRoot(root, []string{"apigateway", "list_gateway_apis", "-h"})).To(Succeed())
+		help := out.String()
+		Expect(strings.Count(help, "  Tips:")).To(Equal(1))
+		Expect(help).To(ContainSubstring(`  Tips:
+    - Keep name in --fields. Pass the selected name to
+      bk-cli apigateway retrieve_gateway_api_details as --api_name.
+    - Omit --has_openapi_schema`))
+		Expect(help).NotTo(ContainSubstring("Avoid when:"))
+	})
+
 	DescribeTable("answers a task from offline help", func(action string, answers ...string) {
 		root := newRootCmd()
 		var out bytes.Buffer
@@ -338,6 +352,8 @@ var _ = Describe("API Gateway guidance", func() {
 		}
 		Expect(help).To(ContainSubstring("Skills:\n  bk-cli skills read bk-cli-apigateway --raw"))
 	},
+		Entry("find APIs by gateway name", "list_gateways",
+			"  Avoid when:\n    - ", "bk-cli apigateway list_gateway_apis"),
 		Entry("choose the resource name for --api_name", "retrieve_gateway_api_details",
 			"bk-cli apigateway list_gateway_apis", "name", "numeric ID"),
 		Entry("find the request ID and debugging guide", "query_log_by_request_id",

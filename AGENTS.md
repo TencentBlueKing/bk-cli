@@ -76,6 +76,7 @@ Rules that should stay true:
 | `docs/design.md` | Detailed design contract and rationale |
 | `docs/user-guide.md` | Extended user guide and examples |
 | `docs/develop-extension-guide.md` | Developer-facing extension guide |
+| `affordance/` | Per-system help guidance with exact command and embedded Skill references |
 | `skills/` | System-specific and shared repo-local usage skills |
 | `.agents/skills/` | Agent workflow skills for repository-specific development guidance |
 | `.agents/skills/create-bk-cli-system/` | Guided workflow for adding or extending a public system |
@@ -172,9 +173,16 @@ A system with no subcommands is skipped instead of being added as an empty paren
 
 `mcp` and `skills` are registered directly under the root, outside `systemCatalog()` and `actions.yaml`. Their marketplace requests reuse the shared runtime and request executor. Source acquisition and package installation live in `internal/skillsource` and `internal/skillpkg`; see [Skill installation design](docs/skills-design.md).
 
-### Optional command guidance
+### Command guidance
 
-Use [affordance/apigateway.md](affordance/apigateway.md) as the example. When renaming or removing a command or Skill, check headings, `[[command]]` links and Skill targets across `affordance/*.md`. Keep executable examples with the action. See [the help contract](docs/design.md#66---help-带真实示例) for the supported format. Run `go test . ./internal/affordance ./cmd/system ./cmd -count=1` to catch invalid references even when help falls back to its original output.
+Use [apigateway](affordance/apigateway.md) for flat actions and [devops](affordance/devops.md) for subsystem paths. The [help contract](docs/design.md#66---help-带真实示例) defines the Markdown format. Keep flags and executable examples in YAML or Go.
+
+- New systems need `affordance/<system>.md`. For each covered system, document the system, every public subsystem and every action, including Go commands and older public paths. Use the exact registered names. Keep group text to a short summary and Skill links.
+- When changing behavior or flags, check the inputs, ID sources, alternatives, permissions and completion criteria in the affected entries. Follow incoming references from other actions. Update the advice and Skill references when their meaning changes.
+- For a rename, move or removal, search all guidance for old headings, relative and fully qualified `[[...]]` references and moved Skill files. Update callers and tests in the same change.
+- [The embedded-content test](main_suite_test.go) checks both directions against the registered tree. Existing systems without documents retain ordinary help. When adopting guidance for one, cover its full tree and remove its exception. Never add an exception to skip coverage for a new system.
+
+Run `go test . ./internal/affordance ./cmd/system ./cmd -count=1`. Inspect the built command's `-h` and open its recommended `skills read` targets offline. Tests catch missing entries and broken links, but only a task walkthrough can verify the advice.
 
 ### Embedded YAML loading
 
@@ -364,9 +372,10 @@ Before adding or changing a public system:
    - one-level subsystem grouping, such as `bk-cli devops pipeline get_build_list`
 3. prefer reusing shared helpers and request contracts
 4. decide whether the action should be YAML, Go-implemented, or mixed
-5. add or update integration coverage under `tests/integration/cases/system/<system>/` when the public behavior changes
-6. update or add system skill docs in the same change when the public surface changes
-7. apply the Documentation sync rules below to any other docs; ordinary system, subsystem, or action extensions do not require broad user-facing doc updates
+5. check [command guidance](#command-guidance) for affected paths and references
+6. add or update integration coverage under `tests/integration/cases/system/<system>/` when the public behavior changes
+7. update or add system skill docs in the same change when the public surface changes
+8. apply the Documentation sync rules below to any other docs; ordinary system, subsystem, or action extensions do not require broad user-facing doc updates
 
 Use these repo-specific resources when relevant:
 
@@ -394,7 +403,7 @@ Repository Skills in `skills/` are versioned deliverables. An authorized change 
 
 Apply these boundaries to root commands and public systems. Keep the README quick start focused on installation, context setup, login, and a read-only first request.
 
-For ordinary system, subsystem, or action additions and command/flag changes, update the corresponding system usage skill under `skills/` and add or update necessary integration cases in the same change. Do not expand README command lists or update the user guide or design doc merely because an API/action was added.
+For ordinary system, subsystem, or action additions and command/flag changes, follow [command guidance](#command-guidance), update the system usage skill under `skills/` and add or update necessary integration cases in the same change. Do not expand README command lists or update the user guide or design doc merely because an API/action was added.
 
 Update other docs only when the change affects their own scope or makes existing content inaccurate:
 
@@ -417,7 +426,7 @@ When finishing a code or CLI-surface change, verify all relevant items:
 - run `make test`
 - run `make test-cover` when coverage-sensitive code or thresholds changed
 - run `make build`
-- update the corresponding system usage skill for command/flag/example changes; apply Documentation sync rules to other user-facing docs
+- verify [command guidance](#command-guidance) and update the corresponding system usage skill for command/flag/example changes; apply Documentation sync rules to other user-facing docs
 - update agent guidance when architectural or extension rules or recorded facts changed
 - add or update necessary system integration cases when system behavior changes; update `tests/integration/AGENTS.md` only when authoring or layout guidance changes
 - add a matching skill when introducing a new public system under `cmd/system/`
