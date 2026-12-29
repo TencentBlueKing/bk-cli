@@ -181,6 +181,7 @@ Examples:
 	// whether callers use cmd.Help() directly or execute with -h/--help.
 	cmd.InitDefaultHelpCmd()
 	cmd.InitDefaultCompletionCmd()
+	syscmd.BindGuidance(cmd, embeddedSkillsFS)
 	markTopLevelRootCommands(cmd)
 
 	return cmd

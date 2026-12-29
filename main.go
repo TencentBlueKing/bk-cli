@@ -35,7 +35,7 @@ var (
 	buildTime = "unknown"
 )
 
-//go:embed skills/*/SKILL.md skills/*/references/*
+//go:embed skills/*/SKILL.md skills/*/references/* affordance/*.md
 var skillsFS embed.FS
 
 func main() {

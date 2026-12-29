@@ -311,3 +311,38 @@ var _ = Describe("version command", func() {
 		))
 	})
 })
+
+var _ = Describe("API Gateway guidance", func() {
+	BeforeEach(func() {
+		SetSkillsFS(os.DirFS(".."))
+		DeferCleanup(func() { SetSkillsFS(nil) })
+		GinkgoT().Setenv("BK_CLI_CONFIG_DIR", GinkgoT().TempDir())
+	})
+
+	DescribeTable("answers a task from offline help", func(action string, answers ...string) {
+		root := newRootCmd()
+		var out bytes.Buffer
+		root.SetOut(&out)
+		Expect(executeRoot(root, []string{"apigateway", action, "-h"})).To(Succeed())
+		for _, answer := range answers {
+			Expect(out.String()).To(ContainSubstring(answer))
+		}
+		Expect(out.String()).To(ContainSubstring("bk-cli skills read bk-cli-apigateway --raw"))
+		Expect(out.String()).To(ContainSubstring("Examples:"))
+		Expect(out.String()).To(ContainSubstring("Flags:"))
+	},
+		Entry("choose the resource name for --api_name", "retrieve_gateway_api_details",
+			"bk-cli apigateway list_gateway_apis", "name", "numeric ID"),
+		Entry("find the request ID and debugging guide", "query_log_by_request_id",
+			"X-Bkapi-Request-Id", "bk-cli skills read bk-cli-shared/references/api-debug.md --raw"),
+		Entry("read every page of grants", "list_current_app_permissions",
+			"Guidance:", "--offset", "data.data.count", "bk-cli-apigateway/references/permissions.md"),
+		Entry(
+			"check grants before applying",
+			"apply_gateway_permission",
+			"bk-cli apigateway list_current_app_permissions",
+			"--confirmed",
+			"bk-cli-apigateway/references/permissions.md",
+		),
+	)
+})

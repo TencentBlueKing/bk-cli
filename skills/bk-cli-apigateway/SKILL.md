@@ -7,6 +7,8 @@ description: 用 bk-cli apigateway 按业务目标或关键词发现公开网关
 
 开始前必须先用 Read 读取[共享使用指引](../bk-cli-shared/SKILL.md)。使用内置指引时执行 `bk-cli skills read bk-cli-shared --raw`。
 
+不确定参数从哪里取时，先看对应命令的 `--help`。例如 `bk-cli apigateway query_log_by_request_id -h` 会说明如何从原响应头获取请求 ID，并给出读取[网关排错参考](../bk-cli-shared/references/api-debug.md)的命令。这些帮助和参考文档都可以离线查看。
+
 ## 从业务目标找到调用方式
 
 1. 先按名称或关键词搜索公开网关，再在候选网关下查 API。目标不唯一时列出 `gateway_name`、`api_name` 和匹配理由（名称、描述或路径），请用户确认后再查详情。

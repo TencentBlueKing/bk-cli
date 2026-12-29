@@ -85,6 +85,7 @@ Rules that should stay true:
 
 | Package | Purpose |
 |---------|---------|
+| `internal/affordance` | Lazy per-system help guidance, exact command references and embedded Skill checks |
 | `internal/config` | Config model, context management, defaults, timeout settings |
 | `internal/credential` | Credential types, encryption, and storage |
 | `internal/api` | HTTP client, URL construction, auth header generation, request/response helpers |
@@ -170,6 +171,10 @@ The flow is:
 A system with no subcommands is skipped instead of being added as an empty parent.
 
 `mcp` and `skills` are registered directly under the root, outside `systemCatalog()` and `actions.yaml`. Their marketplace requests reuse the shared runtime and request executor. Source acquisition and package installation live in `internal/skillsource` and `internal/skillpkg`; see [Skill installation design](docs/skills-design.md).
+
+### Optional command guidance
+
+Use [affordance/apigateway.md](affordance/apigateway.md) as the example. When renaming or removing a command or Skill, check headings, `[[command]]` links and Skill targets across `affordance/*.md`. Keep executable examples with the action. See [the help contract](docs/design.md#66---help-带真实示例) for the supported format. Run `go test . ./internal/affordance ./cmd/system ./cmd -count=1` to catch invalid references even when help falls back to its original output.
 
 ### Embedded YAML loading
 

@@ -25,6 +25,9 @@ jobs:
       - name: Build bk-cli binary
         run: go build -o ./bin/bk-cli .
 
+      - name: Validate command guidance and references
+        run: go test . ./internal/affordance ./cmd/system ./cmd -count=1
+
       - name: Run integration suite
         run: make test-integration
 

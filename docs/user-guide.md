@@ -215,6 +215,13 @@ bk-cli apigateway list_gateway_apis --help
 bk-cli paas create_cloud_native_app -h --body-schema
 ```
 
+`apigateway` 的发现、详情、日志和权限命令会在帮助末尾显示 `Guidance`。例如查日志时，从原请求的响应头取 `X-Bkapi-Request-Id` 作为 `--request_id`。下列命令可在未登录、未配置 context 或断网时使用。
+
+```bash
+bk-cli apigateway query_log_by_request_id -h
+bk-cli skills read bk-cli-shared/references/api-debug.md --raw
+```
+
 查阅[各系统的使用指引](../skills/)了解具体业务字段。准备执行写操作时，先核对 context、目标资源和请求内容。
 
 ### 先用 `apigateway` 查接口，再用 `api` 调用

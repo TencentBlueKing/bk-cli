@@ -50,6 +50,7 @@ description: 当需要为 bk-cli 扩展 system 能力时使用：无论是新增
 |---|---|
 | 环境 | context 选择 BlueKing 部署。stage 选择网关阶段。复用 context、stage、timeout、tenant、headers 的解析与优先级，详见[配置与凭据](../../../docs/design.md#8-配置上下文与凭据模型)及[请求构造](../../../docs/design.md#9-请求构造与认证头)。 |
 | YAML | 显式声明 `authConfig`。资源权限依赖应用认证。只有 path/query 生成 flags，header 仅补充帮助，body 走共享输入。检查保留名冲突、重复 param 与路径段转义。 |
+| 命令指引 | 如果系统维护了 [affordance](../../../affordance/apigateway.md)，同步检查完整命令路径、输入来源、替代命令和 Skill 引用。跨系统改名时搜索所有指引。示例仍放在 action 中，见[帮助契约](../../../docs/design.md#66---help-带真实示例)。 |
 | Go | 通过 `systemcmd.ResolveRuntime` 和共享执行层发送请求。命名 flags 合成 body 时尊重显式 `--body`。保留网关请求的 dry-run、认证头脱敏和最终输出投影。 |
 
 ### command group 形态
