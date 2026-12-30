@@ -4,7 +4,8 @@
 
 ## 覆盖策略
 
-- 每个公开的 `system` action 都至少应有一个已提交的 happy-path 用例
+- 每个公开的 `system` action 都要有[成功调用步骤](AGENTS.md#public-action-coverage)。先写完整命令路径，再写参数，明确预期退出码为 0，并在 `checks` 中用 `{path: ok, equals: true}` 检查原始结果。帮助、预览、`--jq` 投影和间接调用不计入成功覆盖。
+- CI 先运行 runner 测试，对照注册命令树检查遗漏，再通过 Compose 执行实际用例。
 - 有风险的变更类 action 还应补充有针对性的负向覆盖
 - 负向用例应保持有选择性且有明确目的，默认不追求穷尽
 

@@ -39,6 +39,9 @@ It defines the required checks for both Docker Compose and local execution
 without usable Docker. Use that policy when extending systems or applying
 the checklist in `.agents/skills/create-bk-cli-system/SKILL.md`.
 
+Every public system action needs a [successful integration step](tests/integration/AGENTS.md#public-action-coverage).
+The runner tests compare the registered command tree with checked-in cases before CI runs Compose.
+
 ## Core mental model
 
 `bk-cli` is a Go CLI for BlueKing APIs with an **agent-first** contract:

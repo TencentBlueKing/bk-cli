@@ -19,6 +19,7 @@ steps:
     expect:
       exit_code: 0
       checks:
+        - {path: ok, equals: true}
         - {path: data.bk_biz_id, equals: '100100'}
         - {path: data.id, equals: sample-alert}
   - name: derive scope from profile
@@ -32,6 +33,7 @@ steps:
     expect:
       exit_code: 0
       checks:
+        - {path: ok, equals: true}
         - {path: data.scope.0, equals: '100100'}
   - name: reject conflicting raw business array before sending
     command: [monitor, alert, list_alerts, --body, '{"bk_biz_id":"100100","start_time":"1799996400","end_time":"1800000000","bk_biz_ids":["100200"]}', --header, 'X-Mock-Scenario:MONITOR-013']

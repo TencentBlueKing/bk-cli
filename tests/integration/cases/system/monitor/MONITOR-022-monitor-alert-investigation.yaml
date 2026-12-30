@@ -1,0 +1,118 @@
+id: MONITOR-022
+name: Inspect alert targets, events, traces and strategy snapshots
+tags: [coverage-system_go, suite-integration]
+steps:
+  - name: initialize isolated context
+    command: [context, init, --bk_api_url_tmpl, '${MOCK_API_BASE_URL}/{gateway_name}']
+    expect: {exit_code: 0}
+  - name: login
+    command: [auth, login, --access_token, integration-token]
+    expect: {exit_code: 0}
+  - name: get_alert_host_target
+    command: [monitor, alert, get_alert_host_target, --bk_biz_id, '100100', --alert_id, '5012']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: true}
+        - {path: data.method, equals: GET}
+        - {path: data.request_path, equals: /bk-monitor/prod/mcp/get_alert_host_target/}
+        - {path: data.tool_args.alert_id, equals: 5012}
+  - name: get_alert_k8s_target
+    command: [monitor, alert, get_alert_k8s_target, --bk_biz_id, '100100', --alert_id, '5012']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: true}
+        - {path: data.method, equals: GET}
+        - {path: data.request_path, equals: /bk-monitor/prod/mcp/get_alert_k8s_target/}
+        - {path: data.tool_args.alert_id, equals: 5012}
+  - name: get_alert_log_relations
+    command: [monitor, alert, get_alert_log_relations, --bk_biz_id, '100100', --alert_id, '5012']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: true}
+        - {path: data.method, equals: GET}
+        - {path: data.request_path, equals: /bk-monitor/prod/mcp/get_alert_log_relations/}
+        - {path: data.tool_args.alert_id, equals: 5012}
+  - name: get_alert_traces
+    command: [monitor, alert, get_alert_traces, --bk_biz_id, '100100', --alert_id, '5012', --limit, '5']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: true}
+        - {path: data.method, equals: POST}
+        - {path: data.request_path, equals: /bk-monitor/prod/mcp/get_alert_traces/}
+        - {path: data.tool_args.alert_id, equals: '5012'}
+  - name: get_alert_events
+    command: [monitor, alert, get_alert_events, --bk_biz_id, '100100', --alert_id, '5012', --limit, '10']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: true}
+        - {path: data.method, equals: POST}
+        - {path: data.request_path, equals: /bk-monitor/prod/mcp/get_alert_events/}
+        - {path: data.tool_args.limit, equals: '10'}
+  - name: get_alert_event_ts
+    command: [monitor, alert, get_alert_event_ts, --bk_biz_id, '100100', --alert_id, '5012', --start_time, '1791871200s', --end_time, '1791874800s']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: true}
+        - {path: data.method, equals: POST}
+        - {path: data.request_path, equals: /bk-monitor/prod/mcp/get_alert_event_ts/}
+        - {path: data.tool_args.end_time, equals: '1791874800'}
+  - name: get_alert_event_tag_detail
+    command: [monitor, alert, get_alert_event_tag_detail, --bk_biz_id, '100100', --alert_id, '5012', --start_time, '1791871200s']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: true}
+        - {path: data.method, equals: POST}
+        - {path: data.request_path, equals: /bk-monitor/prod/mcp/get_alert_event_tag_detail/}
+        - {path: data.tool_args.start_time, equals: '1791871200'}
+  - name: get_strategy_detail
+    command: [monitor, alert, get_strategy_detail, --bk_biz_id, '100100', --id, '42']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: true}
+        - {path: data.method, equals: GET}
+        - {path: data.request_path, equals: /bk-monitor/prod/mcp/get_strategy_detail/}
+        - {path: data.tool_args.id, equals: 42}
+  - name: get_strategy_snapshot
+    command: [monitor, alert, get_strategy_snapshot, --bk_biz_id, '100100', --id, '5012']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: true}
+        - {path: data.method, equals: POST}
+        - {path: data.request_path, equals: /bk-monitor/prod/mcp/get_strategy_snapshot/}
+        - {path: data.tool_args.id, equals: '5012'}
+  - name: list_events
+    command: [monitor, event, list_events, --bk_biz_id, '100100', --data_source_label, custom, --data_type_label, event]
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: true}
+        - {path: data.method, equals: POST}
+        - {path: data.request_path, equals: /bk-monitor/prod/mcp/list_events/}
+        - {path: data.tool_args.data_source_label, equals: custom}
+  - name: get_event_view_config
+    command: [monitor, event, get_event_view_config, --bk_biz_id, '100100', --data_source_label, custom, --data_type_label, event, --table, checkout.events, --start_time, '1791871200s', --end_time, '1791874800s']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: true}
+        - {path: data.method, equals: POST}
+        - {path: data.request_path, equals: /bk-monitor/prod/mcp/get_event_view_config/}
+        - {path: data.tool_args.table, equals: checkout.events}
+  - name: search_event_log
+    command: [monitor, event, search_event_log, --bk_biz_id, '100100', --data_source_label, custom, --data_type_label, event, --table, checkout.events, --query_string, timeout, --start_time, '1791871200s', --end_time, '1791874800s']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: true}
+        - {path: data.method, equals: POST}
+        - {path: data.request_path, equals: /bk-monitor/prod/mcp/search_event_log/}
+        - {path: data.tool_args.query_string, equals: timeout}
