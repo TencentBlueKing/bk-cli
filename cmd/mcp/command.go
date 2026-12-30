@@ -35,6 +35,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/TencentBlueKing/bk-cli/internal/config"
 	"github.com/TencentBlueKing/bk-cli/internal/mcpclient"
 	"github.com/TencentBlueKing/bk-cli/internal/output"
 	"github.com/TencentBlueKing/bk-cli/internal/requestexec"
@@ -51,7 +52,11 @@ type runner struct {
 func (r *runner) run() error {
 	inv := r.inv
 	if !inv.configSet {
-		name, path, err := mcpclient.ResolveContextConfig(inv.contextName)
+		selected, err := config.ContextOverride(inv.contextName)
+		if err != nil {
+			return r.localFailure(usageError(err.Error()))
+		}
+		name, path, err := mcpclient.ResolveContextConfig(selected)
 		if err != nil {
 			return r.localFailure(err)
 		}

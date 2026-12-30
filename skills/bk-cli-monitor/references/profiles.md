@@ -109,6 +109,8 @@ bk-cli monitor status --check_update
 - `--check_update` 可选查询官方 GitHub Release。发布源不可达或版本不可比时显示 `warn`。
 - 检查失败会保留 stdout 诊断报告并非零退出；`warn` 不导致失败。不要只看顶层 `ok`，也要看每条检查是 `pass`、`warn` 还是 `skipped`。
 
+使用 Profile 时先核对部署。显式 `--context` 优先于进程变量 `BK_CLI_CONTEXT`。指定的值必须非空，并与目标绑定一致。切换任务时可用 `unset BK_CLI_CONTEXT` 清除进程选择。
+
 `profile_not_found` 先查 `profile list`；`profile_context_mismatch` / `profile_business_mismatch` 不要靠自动切换绕过；资源不可见请让 SRE 核对配置；`permission_missing` 用 `permission apply`；`auth_failed` 在绑定 context 下重新登录。
 
 ## FDE 交付清单

@@ -187,6 +187,17 @@ bk-cli context status
 bk-cli api bk-iam GET /api/v2/systems/ --context dev
 ```
 
+并发脚本或 Agent 可用进程变量固定部署，避免互相切换全局环境。先检查目标，再发起请求。
+
+```bash
+BK_CLI_CONTEXT=dev bk-cli context status
+BK_CLI_CONTEXT=dev bk-cli api bk-iam GET /api/v2/systems/ --stage testing --dry-run
+```
+
+选择顺序为 `--context`、`BK_CLI_CONTEXT`、当前激活的 context。未激活且有多个 context 时必须明确选择。要取消进程设置请用 `unset BK_CLI_CONTEXT`，不要传空值。`context list` 的 `active` 仍表示持久化选择。
+
+`--stage` 控制网关阶段。省略时默认使用 `prod`，显式空值会报错。脚本从变量取值时请使用 `--stage "$STAGE"`，避免漏掉值后吞掉下一个选项。
+
 <details>
 <summary>分别登录和调用两个环境</summary>
 

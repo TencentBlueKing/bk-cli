@@ -14,6 +14,13 @@ steps:
       exit_code: 1
       checks:
         - {path: error.code, equals: profile_context_mismatch}
+  - name: reject empty process selection before using a profile
+    env: {BK_CLI_CONTEXT: ""}
+    command: [monitor, log, get_index_set_fields, --profile, worker, --profile_file, /workspace/tests/integration/fixtures/monitor-profiles.yaml]
+    expect:
+      exit_code: 1
+      checks:
+        - {path: error.code, equals: profile_context_mismatch}
   - name: reject business conflict before context resolution
     command: [monitor, log, get_index_set_fields, --bk_biz_id, '200200', --profile, worker, --profile_file, /workspace/tests/integration/fixtures/monitor-profiles.yaml]
     expect:

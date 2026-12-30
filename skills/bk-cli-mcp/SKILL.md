@@ -20,7 +20,7 @@ description: 用 bk-cli mcp 查询蓝鲸 API 网关公开的 MCP Server，按环
 
 ## 调用前后检查
 
-- 核对 `mcp show <name>` 的地址、配置路径与脱敏头。同名服务在不同环境可能有不同地址与身份。显式选择 `--context` 或 `--config` 后，所有后续命令继续使用同一选项。两项互斥。
+- 核对 `mcp show <name>` 的地址、配置路径与脱敏头。同名服务在不同环境可能有不同地址与身份。显式选择 `--context` 或 `--config` 后，所有后续命令继续使用同一选项。两项互斥。省略两项时先看 `BK_CLI_CONTEXT`，再看当前激活的 context。独立 `--config` 不受环境选择影响。
 - 工具调用使用所选服务配置中的 headers，`auth login` 不会更新这些凭据。header 值按字面发送，避免将真实凭据提交到仓库或留在 shell 历史。
 - 简单参数可按 Schema 传具名参数。复杂类型、保留字段及完整参数用 `--body '<json>'`、`--body @arguments.json` 或 `--body -`。`--body` 必须是对象，完全替代具名参数。
 - 离线预览用完整 `--body` 加 `--dry-run`，无参数用 `--body '{}'`。预览不会校验工具有效性或业务权限。

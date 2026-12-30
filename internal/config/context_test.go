@@ -42,6 +42,35 @@ var _ = Describe("Context", func() {
 		})
 	})
 
+	It("requires selection if multiple deployments have no active marker", func() {
+		for _, name := range []string{"prod", "test"} {
+			Expect(
+				config.CreateContext(
+					name,
+					&config.Config{BkAPIURLTmpl: "https://example.com/{gateway_name}"},
+				),
+			).To(
+				Succeed(),
+			)
+		}
+		for _, resolve := range []func(string) (string, *config.Config, error){config.ResolveContext, config.ResolveContextReadOnly} {
+			_, _, err := resolve("")
+			Expect(err).To(MatchError(ContainSubstring("--context")))
+			name, _, err := resolve("test")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(name).To(Equal("test"))
+			Expect(config.ActiveContextName()).To(BeEmpty())
+		}
+	})
+
+	It("rejects blank process contexts", func() {
+		GinkgoT().Setenv("BK_CLI_CONTEXT", "  ")
+		_, err := config.ContextOverride("")
+		Expect(err).To(MatchError(ContainSubstring("BK_CLI_CONTEXT")))
+		GinkgoT().Setenv("BK_CLI_CONTEXT", "test")
+		Expect(config.ContextOverride("")).To(Equal("test"))
+	})
+
 	Describe("ResolveContext without existing contexts", func() {
 		It("returns an initialization error when no contexts exist", func() {
 			_, _, err := config.ResolveContext("")

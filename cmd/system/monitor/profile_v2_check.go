@@ -158,7 +158,7 @@ func v2SourceRuntime(
 	offline bool,
 ) (*monitorapi.Runtime, map[string]any, int) {
 	row := map[string]any{"context": source.Context, "bk_biz_id": source.BizID}
-	if deps.GetContext != nil && deps.GetContext() != "" && deps.GetContext() != source.Context {
+	if !profileContextMatches(deps, source.Context) {
 		row["status"], row["decision"] = "fail", "profile_context_mismatch"
 		return nil, row, output.ExitCodeUserError
 	}

@@ -11,10 +11,10 @@ description: bk-cli 共享请求规则与排障。处理登录、context、tenan
 
 ## 请求前检查
 
-- **部署**。`bk-cli context list` 查看部署，`--context <name>` 单次指定。网关请求通常依次使用显式指定、当前激活、已有的 context。显式名称不存在会报错。每个 context 独立保存凭据、tenant 和超时。网关阶段另用 `--stage`，默认 `prod`，测试常用 `testing`。
+- **部署**。`bk-cli context list` 查看部署，`--context <name>` 单次指定。并发任务可用 `BK_CLI_CONTEXT` 固定部署，避免切换共享的 active context。网关请求优先使用 `--context`，再看进程变量、当前激活的 context。未激活且有多个部署时必须明确选择。空值或不存在的名称会报错。每个 context 独立保存凭据、tenant 和超时。网关阶段另用 `--stage`，省略时默认 `prod`，显式空值会报错，测试常用 `testing`。
 - **身份**。`bk-cli auth status` 看 `data.has_credentials`，无凭据也会返回 `ok:true`。脚本用 `bk-cli auth check`，无凭据时返回 `no_credentials`、退出码 1。本地检查无法确认远程有效期和权限。初始化、切换部署、四种登录方式和环境变量冲突见[配置与登录](references/setup.md)。
 - **个人 token**。单独登录，不带 `Bearer ` 前缀。原始 API 和要求认证的系统命令自动使用 Bearer，明确匿名的命令不带凭据。检查目标接口有无额外的应用身份要求。
-- **MCP**。`mcp search/get` 使用 context 的应用认证。已配置服务仅使用指定或激活的 context 下的 `mcp.json`，也可用 `--config` 指定独立文件。`mcp add --header` 会保存请求头，连接与调用只用该配置，详见 `bk-cli-mcp`。
+- **MCP**。`mcp search/get` 使用 context 的应用认证。已配置服务依次按 `--context`、`BK_CLI_CONTEXT`、当前激活的 context 选择 `mcp.json`，也可用 `--config` 指定独立文件。`mcp add --header` 会保存请求头，连接与调用只用该配置，详见 `bk-cli-mcp`。
 
 ## 构造与预览
 
