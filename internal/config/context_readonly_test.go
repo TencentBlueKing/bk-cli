@@ -118,13 +118,13 @@ var _ = Describe("context read-only helpers", func() {
 
 	It("previews with normal context precedence and never persists the fallback", func() {
 		cfg := &config.Config{BkAPIURLTmpl: "https://example.com/api/{gateway_name}/"}
-		Expect(config.CreateContext("beta", cfg)).To(Succeed())
 		Expect(config.CreateContext("alpha", cfg)).To(Succeed())
 		name, _, err := config.ResolveContextForCommand("", true)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(name).To(Equal("alpha"))
 		Expect(config.ActiveContextName()).To(BeEmpty())
 
+		Expect(config.CreateContext("beta", cfg)).To(Succeed())
 		Expect(config.SetActiveContext("beta")).To(Succeed())
 		name, _, err = config.ResolveContextForCommand("", true)
 		Expect(err).NotTo(HaveOccurred())
