@@ -557,6 +557,7 @@ subsystem YAML 的 `gateway_name` 必须独立声明，不从父 system 继承�
 
 - **注册**。已有 system 按选定分支扩展。新 system 的薄包装、`spec.go`、`systemCatalog()` 和 YAML 顶层名称一致。按 embed 路径放置 `actions.yaml`。subsystem 只允许一层，独立声明 `name` 和 `gateway_name`，父命令下的 action 和 subsystem 名称唯一。
 - **请求**。YAML action 显式声明认证，检查参数位置、冲突、body 与 help。Go action 通过统一 runtime、请求执行、flags、校验及 JSON 解析 helper，使用约定的 `syslib`、`systemcmd` 别名。
+- **数字精度**。涉及数字时，按[精度检查](../../../AGENTS.md#numeric-precision)追踪首次解析、参数合成和输出，确认测试能区分相邻大整数。
 - **覆盖**。复用 `cmd/system/testutil`，补对应测试、系统使用 Skill 和适用的集成用例。新 system 用中文编写使用 Skill。其他文档依照 [AGENTS.md 的更新规则](../../../AGENTS.md#documentation-sync-rules)。
 - **验证**。按 [AGENTS.md 的检查清单](../../../AGENTS.md#change-checklist)执行 `make fmt`、`make lint`、`make test`、`make build` 及适用的覆盖率检查。按[集成验证规则](../../../tests/integration/AGENTS.md#verification-workflow)使用 Compose，或在无可用 Docker 时用真实 CLI、现有 runner 和本地配套服务执行同一批 YAML。主规则确定容器相关变更的验证要求。许可的本地替代检查通过后可继续已授权交付。
 
