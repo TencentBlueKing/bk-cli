@@ -101,6 +101,21 @@ var _ = Describe("heterogeneous profiles v2", func() {
 		Expect(os.WriteFile(file, []byte(testProfilesV2), 0o600)).To(Succeed())
 	})
 
+	It("preserves profile numbers in tool presets and rejects fractional integer fields", func() {
+		raw := strings.Replace(testProfilesV2, "execute_range_query: {promql: \"sum(request_qps)\"}",
+			"execute_sql_query: {limit: 9007199254740993.0001}", 1)
+		Expect(os.WriteFile(file, []byte(raw), 0o600)).To(Succeed())
+		value, _, err := loadProfiles(file)
+		Expect(err).NotTo(HaveOccurred())
+		b := value.Profiles["monitor-prod"].Components["backend"].Bindings["traffic"]
+		Expect(b.Tools["execute_sql_query"]["limit"]).To(Equal(json.Number("9007199254740993.0001")))
+
+		raw = strings.Replace(testProfilesV2, "index_set_id: 101001", "index_set_id: 9007199254740992.1", 1)
+		Expect(os.WriteFile(file, []byte(raw), 0o600)).To(Succeed())
+		_, _, err = loadProfiles(file)
+		Expect(err).To(HaveOccurred())
+	})
+
 	DescribeTable("validates recording rule preview presets", func(value string, expected any) {
 		const preset = `version: 2
 sources:

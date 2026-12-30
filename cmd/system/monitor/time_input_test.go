@@ -223,6 +223,45 @@ var _ = Describe("explicit monitor time inputs", func() {
 		Expect(err).To(MatchError(ContainSubstring("invalid_time_precision")))
 	})
 
+	DescribeTable("checks the original fractional timestamp digits", func(raw string, valid bool) {
+		value, err := parseTimeValue(raw, "ms", shanghai, reference)
+		if valid {
+			Expect(err).NotTo(HaveOccurred())
+			Expect(value.Nanosecond()).To(Equal(123000000))
+		} else {
+			Expect(err).To(MatchError(ContainSubstring("invalid_time_precision")))
+		}
+	},
+		Entry("RFC3339 sub-nanosecond fraction", "2026-10-13T14:00:00.1230000001+08:00", false),
+		Entry("local time with a comma fraction", "2026-10-13 14:00:00,1230000001", false),
+		Entry("calendar keyword with a sub-nanosecond fraction", "yesterday 14:00:00.1230000001", false),
+		Entry("extra zeroes after exact milliseconds", "2026-10-13T14:00:00.123000000000+08:00", true),
+	)
+
+	DescribeTable(
+		"checks the original fractional since duration",
+		func(since string, expected time.Duration) {
+			item := toolsByName["execute_sql_query"]
+			start, end, err := relativeWindow(item, since, reference)
+			if expected == 0 {
+				Expect(err).To(MatchError(ContainSubstring("invalid_since")))
+			} else {
+				Expect(err).NotTo(HaveOccurred())
+				Expect(end.Sub(start)).To(Equal(expected))
+			}
+		},
+		Entry("seconds with sub-nanosecond precision", "1.0000000001s", time.Duration(0)),
+		Entry("composite with sub-nanosecond precision", "1s0.1ns", time.Duration(0)),
+		Entry(
+			"very long fractional minutes with a significant tail",
+			"1.000000000000000000000000000001m",
+			time.Duration(0),
+		),
+		Entry("extra zeroes after exact seconds", "1.0000000000s", time.Second),
+		Entry("fractional minutes", "+.125m", 7500*time.Millisecond),
+		Entry("composite with fractional microseconds", "1s999.5us0.5µs", 1001*time.Millisecond),
+	)
+
 	It("keeps body endpoints over --since and rejects too-small relative windows", func() {
 		cmd := toolCommand("search_logs", true)
 		setFlags(

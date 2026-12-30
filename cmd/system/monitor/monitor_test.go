@@ -53,6 +53,47 @@ var _ = Describe("monitor command tree", func() {
 		Expect(os.RemoveAll(tmpDir)).To(Succeed())
 	})
 
+	DescribeTable("preserves number flags in the SQL request", func(raw string) {
+		received := make(chan string, 1)
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			body, _ := io.ReadAll(r.Body)
+			received <- string(body)
+			_, _ = io.WriteString(w, `{"result":true,"data":{}}`)
+		}))
+		DeferCleanup(server.Close)
+		Expect(systemtest.SetupTestContext(server.URL)).To(Succeed())
+		cmd := toolCommand("execute_sql_query", false)
+		setFlags(cmd, "bk_biz_id", "2", "table_id", "sample", "sql", "SELECT 1", "since", "5m", "limit", raw)
+		_, err := runProfileCommand(cmd)
+		Expect(err).NotTo(HaveOccurred())
+		var body string
+		Expect(received).To(Receive(&body))
+		var request map[string]json.RawMessage
+		Expect(json.Unmarshal([]byte(body), &request)).To(Succeed())
+		Expect(string(request["limit"])).To(Equal(raw))
+	},
+		Entry("large integer", "9007199254740993"),
+		Entry("decimal", "0.1234567890123456789"),
+		Entry("exponent", "1.2300e+02"),
+	)
+
+	It("keeps decimal flag spellings without using floating point", func() {
+		for raw, want := range map[string]string{
+			"+10": "10", "01": "1", "-.5": "-0.5", "1.": "1.0", "9_007_199_254_740_993": "9007199254740993",
+		} {
+			n, err := scalar("limit", "number", raw)
+			Expect(err).NotTo(HaveOccurred(), raw)
+			Expect(n).To(Equal(json.Number(want)))
+		}
+	})
+
+	It("rejects nonnumeric JSON and nonfinite number flags", func() {
+		for _, raw := range []string{"NaN", "+Inf", "null", `"1"`, "1 2", "1e400", ".", "e3", "1__2"} {
+			_, err := scalar("limit", "number", raw)
+			Expect(err).To(MatchError(ContainSubstring("invalid_number")), raw)
+		}
+	})
+
 	It("exposes every reviewed read-only tool in exactly one module", func() {
 		Expect(catalogErr).NotTo(HaveOccurred())
 		Expect(catalogData.Tools).To(HaveLen(96))

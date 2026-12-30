@@ -81,7 +81,43 @@ var _ = Describe("SRE profiles", func() {
 		Expect(os.WriteFile(file, []byte(raw), 0o600)).To(Succeed())
 		value, _, err = loadProfiles(file)
 		Expect(err).NotTo(HaveOccurred())
-		Expect(value.Profiles["worker"].Log.IndexSetID).To(Equal(int64(9007199254740993)))
+		Expect(value.Profiles["worker"].Log.IndexSetID).To(Equal(profileIndexID(9007199254740993)))
+	})
+
+	DescribeTable("rejects inexact profile IDs before selecting an index set", func(id string) {
+		raw := strings.Replace(testProfiles, "101003", id, 1)
+		Expect(os.WriteFile(file, []byte(raw), 0o600)).To(Succeed())
+		_, _, err := loadProfiles(file)
+		Expect(err).To(HaveOccurred())
+	},
+		Entry("fractional", "123.9"),
+		Entry("float beyond 53 bits", "9007199254740993.0"),
+		Entry("overflow", "9223372036854775808"),
+	)
+
+	It("preserves profile numbers in nested conditions and aliases", func() {
+		raw := strings.Replace(testProfiles, "101003}", `101003, conditions: {
+        first: &values [18446744073709551617, 0.1234567890123456789, "00123", true, null],
+        again: *values, quoted: "1e400", ratio: .5,
+        merged: {<<: {n: 1.2300, id: 18446744073709551617}, n: 3e+08}}}`, 1)
+		Expect(os.WriteFile(file, []byte(raw), 0o600)).To(Succeed())
+		value, _, err := loadProfiles(file)
+		Expect(err).NotTo(HaveOccurred())
+		conditions := value.Profiles["worker"].Log.Conditions
+		Expect(conditions["quoted"]).To(Equal("1e400"))
+		Expect(conditions["ratio"]).To(Equal(json.Number("0.5")))
+		Expect(conditions["merged"]).To(Equal(map[string]any{
+			"n": json.Number("3e+08"), "id": json.Number("18446744073709551617"),
+		}))
+		for _, key := range []string{"first", "again"} {
+			encoded, err := json.Marshal(conditions[key])
+			Expect(err).NotTo(HaveOccurred())
+			Expect(
+				string(encoded),
+			).To(
+				Equal(`[18446744073709551617,0.1234567890123456789,"00123",true,null]`),
+			)
+		}
 	})
 
 	DescribeTable(
@@ -92,6 +128,14 @@ var _ = Describe("SRE profiles", func() {
 			Expect(err).To(HaveOccurred())
 			Expect(err.Error()).NotTo(ContainSubstring("secret-value"))
 		},
+		Entry(
+			"overflowing plain number",
+			strings.Replace(testProfiles, "101003}", "101003, conditions: {n: 1e400}}", 1),
+		),
+		Entry(
+			"cyclic condition",
+			strings.Replace(testProfiles, "101003}", "101003, conditions: &a {n: *a}}", 1),
+		),
 		Entry("unknown version", strings.Replace(testProfiles, "version: 1", "version: 2", 1)),
 		Entry(
 			"token",
