@@ -248,88 +248,48 @@ func normalizeSystemCommandBoolArgs(root *cobra.Command, args []string) []string
 		return args
 	}
 
-	commandArgsLen := len(args) - len(remainingArgs)
-	if commandArgsLen < 0 || !stringSlicesEqual(args[commandArgsLen:], remainingArgs) {
-		return args
-	}
-
-	normalizedRemainingArgs, changed := normalizeBoolFlagValues(cmd, remainingArgs)
-	if !changed {
-		return args
-	}
-
-	normalizedArgs := make([]string, 0, commandArgsLen+len(normalizedRemainingArgs))
-	normalizedArgs = append(normalizedArgs, args[:commandArgsLen]...)
-	normalizedArgs = append(normalizedArgs, normalizedRemainingArgs...)
-	return normalizedArgs
+	// Find removes the command words from anywhere in argv. Use the resolved
+	// command's flag definitions while preserving the original argument order.
+	return normalizeBoolFlagValues(cmd, args)
 }
 
-func normalizeBoolFlagValues(cmd *cobra.Command, args []string) ([]string, bool) {
+func normalizeBoolFlagValues(cmd *cobra.Command, args []string) []string {
 	cmd.InitDefaultHelpFlag()
 
 	normalized := make([]string, 0, len(args))
-	changed := false
-
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
 		if arg == "--" {
-			normalized = append(normalized, args[i:]...)
-			break
+			return append(normalized, args[i:]...)
 		}
+		normalized = append(normalized, arg)
+
+		var knownFlag *flag.Flag
 		if strings.HasPrefix(arg, "--") {
 			name, hasValue := splitLongFlag(arg)
-			knownFlag := lookupLongFlag(cmd, name)
-			if hasValue || knownFlag == nil || !isBoolFlag(knownFlag) || i+1 >= len(args) {
-				normalized = append(normalized, arg)
-				continue
+			if !hasValue {
+				knownFlag = lookupLongFlag(cmd, name)
 			}
-			if _, err := strconv.ParseBool(args[i+1]); err != nil {
-				normalized = append(normalized, arg)
-				continue
-			}
-
-			normalized = append(normalized, arg+"="+args[i+1])
-			changed = true
-			i++
+		} else if strings.HasPrefix(arg, "-") && len(arg) == 2 {
+			knownFlag = lookupShortFlag(cmd, arg[1:])
+		}
+		if knownFlag == nil || i+1 >= len(args) {
 			continue
 		}
-		if strings.HasPrefix(arg, "-") && arg != "-" && len(arg) == 2 {
-			knownFlag := lookupShortFlag(cmd, arg[1:])
-			if knownFlag == nil || !isBoolFlag(knownFlag) || i+1 >= len(args) {
-				normalized = append(normalized, arg)
-				continue
-			}
-			if _, err := strconv.ParseBool(args[i+1]); err != nil {
-				normalized = append(normalized, arg)
-				continue
-			}
-
-			normalized = append(normalized, arg+"="+args[i+1])
-			changed = true
+		if knownFlag.NoOptDefVal == "" {
+			// pflag consumes a required value even when it starts with '-'.
 			i++
+			normalized = append(normalized, args[i])
 			continue
 		}
-
-		normalized = append(normalized, arg)
-	}
-
-	return normalized, changed
-}
-
-func isBoolFlag(f *flag.Flag) bool {
-	return f != nil && f.NoOptDefVal != ""
-}
-
-func stringSlicesEqual(left, right []string) bool {
-	if len(left) != len(right) {
-		return false
-	}
-	for i := range left {
-		if left[i] != right[i] {
-			return false
+		if knownFlag.Value.Type() == "bool" {
+			if _, err := strconv.ParseBool(args[i+1]); err == nil {
+				normalized[len(normalized)-1] = arg + "=" + args[i+1]
+				i++
+			}
 		}
 	}
-	return true
+	return normalized
 }
 
 func validateSystemCommandArgs(root *cobra.Command, args []string) error {

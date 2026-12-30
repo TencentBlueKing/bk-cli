@@ -23,11 +23,15 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 
 	json "github.com/goccy/go-json"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+
+	systemtest "github.com/TencentBlueKing/bk-cli/cmd/system/testutil"
+	"github.com/TencentBlueKing/bk-cli/internal/output"
 )
 
 func captureStdoutForRoot(fn func() error) (string, error) {
@@ -309,5 +313,81 @@ var _ = Describe("version command", func() {
 		Expect(err.Error()).To(ContainSubstring(
 			`unknown command "extra" for "bk-cli devops pipeline get_build_list"`,
 		))
+	})
+
+	Describe("system action flag order", func() {
+		BeforeEach(func() {
+			Expect(systemtest.SetupTestContext("http://127.0.0.1:1")).To(Succeed())
+		})
+
+		previewParams := func(args []string) any {
+			GinkgoHelper()
+			root := newRootCmd()
+			var stdout bytes.Buffer
+			root.SetOut(&stdout)
+			Expect(executeRoot(root, args)).To(Succeed())
+
+			var envelope output.Envelope
+			Expect(json.Unmarshal(stdout.Bytes(), &envelope)).To(Succeed())
+			Expect(envelope.DryRun).To(BeTrue())
+			Expect(envelope.Request).NotTo(BeNil())
+			return envelope.Request.Params
+		}
+
+		for _, position := range []struct {
+			name  string
+			index int
+		}{
+			{"before the system", 0},
+			{"after the system", 1},
+			{"after the subsystem", 2},
+			{"after the action", 3},
+			{"at the end", -1},
+		} {
+			for _, value := range []string{"true", "false"} {
+				for _, boolArgs := range [][]string{{"--archiveFlag", value}, {"--archiveFlag=" + value}} {
+					name := "accepts " + strings.Join(
+						boolArgs,
+						" ",
+					) + " with --dry-run " + position.name
+					It(name, func() {
+						args := []string{"devops", "pipeline", "get_build_list"}
+						args = append(args, "--projectId", "demo", "--pipelineId", "demo")
+						args = append(args, boolArgs...)
+						index := position.index
+						if index < 0 {
+							index = len(args)
+						}
+						params := previewParams(slices.Insert(args, index, "--dry-run"))
+						Expect(params).To(HaveKeyWithValue("archiveFlag", value == "true"))
+						Expect(params).To(HaveKeyWithValue("pipelineId", "demo"))
+					})
+				}
+			}
+		}
+
+		It("preserves a flag-shaped value before normalizing the next flag", func() {
+			params := previewParams([]string{
+				"--context", "default", "--dry-run", "devops", "pipeline", "get_build_list",
+				"--projectId", "demo", "--pipelineId", "--", "--archiveFlag", "false",
+			})
+			Expect(params).To(HaveKeyWithValue("pipelineId", "--"))
+			Expect(params).To(HaveKeyWithValue("archiveFlag", false))
+		})
+
+		It("leaves arguments after the flag terminator untouched", func() {
+			root := newRootCmd()
+			err := executeRoot(root, []string{
+				"--dry-run", "devops", "pipeline", "get_build_list", "--projectId", "demo",
+				"--archiveFlag", "false", "--", "--archiveFlag", "true",
+			})
+			Expect(
+				err,
+			).To(
+				MatchError(
+					`unknown command "--archiveFlag" for "bk-cli devops pipeline get_build_list"`,
+				),
+			)
+		})
 	})
 })

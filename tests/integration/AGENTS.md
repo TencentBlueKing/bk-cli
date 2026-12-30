@@ -110,8 +110,16 @@ Each step should be minimal and explicit:
 
 - `command` is the exact CLI arg vector after `bk-cli`
 - use `${...}` placeholders only for environment values already exposed by the harness
-- assert on `exit_code`
-- add only the checks needed to prove the behavior
+- use one YAML document per file and unique case IDs valid as single directory names.
+  Step names within a case must remain unique after lowercasing and replacing
+  spaces, underscores and slashes with hyphens
+- set `expect.exit_code` to a nonnegative integer or `nonzero` on every step
+- add only the checks needed to prove the behavior. Each check needs a `path`
+  and at least one of `equals`, `contains`, `kind` or
+  `length_at_least`. A missing field never matches `equals: null`
+- checks read one JSON value from stdout. For failed commands with blank stdout,
+  they read stderr. For nonzero exits, set `expect.stream` to `stdout` or `stderr`
+  to require that stream. Success checks always use stdout
 - `bk-cli auth status` is a query command:
   with credentials it returns `exit_code: 0`, `ok: true`, and
   `data.has_credentials: true`; without credentials it still returns
