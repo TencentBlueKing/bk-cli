@@ -117,7 +117,7 @@ func ResolveRuntimeWithOptions(
 	dryRun, verbose bool,
 	opts RuntimeOptions,
 ) (*Runtime, error) {
-	ctxName, cfg, err := config.ResolveContext(ctxOverride)
+	ctxName, cfg, err := config.ResolveContextForCommand(ctxOverride, dryRun)
 	if err != nil {
 		return nil, output.UserError("config_error", err.Error(),
 			"Run: bk-cli context init --bk_api_url_tmpl=...")

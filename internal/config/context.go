@@ -124,6 +124,12 @@ func DeleteContext(name string) error {
 // ResolveContext resolves the context to use: explicit override or active.
 // The first context must be created explicitly with `bk-cli context init`.
 func ResolveContext(override string) (string, *Config, error) {
+	return ResolveContextForCommand(override, false)
+}
+
+// ResolveContextForCommand requires a usable context even for previews. A dry run
+// selects the same fallback as normal execution without saving it as active.
+func ResolveContextForCommand(override string, dryRun bool) (string, *Config, error) {
 	name := override
 	if name == "" {
 		active, err := ActiveContextName()
@@ -148,10 +154,12 @@ func ResolveContext(override string) (string, *Config, error) {
 			if err := validate.ValidateContextName(contexts[0]); err != nil {
 				return "", nil, err
 			}
-			if err := SetActiveContext(contexts[0]); err != nil {
-				return "", nil, err
-			}
 			name = contexts[0]
+			if !dryRun {
+				if err := SetActiveContext(name); err != nil {
+					return "", nil, err
+				}
+			}
 		}
 	}
 	if err := validate.ValidateContextName(name); err != nil {

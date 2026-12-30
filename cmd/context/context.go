@@ -19,7 +19,11 @@
 // Package context defines Cobra commands for managing CLI contexts.
 package context
 
-import "github.com/spf13/cobra"
+import (
+	"github.com/spf13/cobra"
+
+	"github.com/TencentBlueKing/bk-cli/internal/output"
+)
 
 // NewContextCmd creates the parent "context" command.
 func NewContextCmd() *cobra.Command {
@@ -29,6 +33,7 @@ func NewContextCmd() *cobra.Command {
 		Long: `Manage named contexts, each targeting a different BlueKing deployment.
 
 Each context has its own config (URL template, tenant) and credentials. And the data is stored in ~/.bk-cli/contexts.
+The init, create, use and delete commands do not support --dry-run.
 
 Examples:
   # First-run setup
@@ -48,6 +53,17 @@ Examples:
 
   # Delete a context
   bk-cli context delete old-env`,
+		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
+			dryRun, _ := cmd.Flags().GetBool("dry-run")
+			if !dryRun || cmd.Name() == "list" || cmd.Name() == "status" {
+				return nil
+			}
+			return output.UserError(
+				"dry_run_not_supported",
+				cmd.CommandPath()+" does not support --dry-run",
+				"Use bk-cli context list to inspect existing contexts.",
+			)
+		},
 	}
 	cmd.AddCommand(newInitCmd())
 	cmd.AddCommand(newCreateCmd())

@@ -28,7 +28,8 @@ import (
 
 func resolveStoredCredential(cmd *cobra.Command) (string, *credential.Credential, bool, error) {
 	ctxOverride, _ := cmd.Root().PersistentFlags().GetString("context")
-	ctxName, _, err := config.ResolveContext(ctxOverride)
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	ctxName, _, err := config.ResolveContextForCommand(ctxOverride, dryRun)
 	if err != nil {
 		return "", nil, false, output.UserError(
 			"context_error",

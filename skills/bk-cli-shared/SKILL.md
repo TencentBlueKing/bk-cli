@@ -19,6 +19,7 @@ description: bk-cli 共享请求规则与排障。处理登录、context、tenan
 ## 构造与预览
 
 - 网关请求先用 `--dry-run` 检查 URL、query、headers 和 body。路径占位值按单个路径段转义，不能用 `/` 或 `?` 改变结构。已配置的 `mcp call` 预览须给完整 `--body`。
+- `context init/create/use/delete`、`auth login/logout` 和 `doctor` 不支持 `--dry-run`，返回 `dry_run_not_supported`、退出码 1。用 `context list`、`auth status` 或 `doctor --offline` 检查本地状态。不要自动去掉 `--dry-run` 重试写操作。独立二进制的 `update --dry-run` 会联网查版本，不安装更新。
 - `--header 'Key:Value'` 可重复，网关请求仅本次生效。缺冒号或名称为空会在本地失败。同名覆盖忽略大小写，租户用 `X-Bk-Tenant-Id`。旧凭据可覆盖 `X-Bkapi-Authorization`，个人 token 可覆盖 `Authorization`，自动生成个人认证时叠加前者会报错。
 - 支持 JSON 请求体的命令可用 `--body '<json>'`、`--body @file` 或 `--body -`。传入后由 CLI 管理 `Content-Type: application/json`，禁止手动覆盖。
 - context 超时默认 `60s`，`api --timeout 180s` 单次覆盖。系统命令的特殊规则见各命令帮助。`mcp check/tools/call` 的 `--timeout` 覆盖连接、发现和调用的总时间。

@@ -1,0 +1,80 @@
+id: CTX-003
+name: dry-run rejects local mutations and connectivity probes without changing state
+tags: [coverage-context, coverage-auth, suite-integration]
+steps:
+  - name: reject initialization
+    command: [--dry-run, context, init, --bk_api_url_tmpl, "${HTTPBIN_BASE_URL}/{gateway_name}"]
+    expect:
+      exit_code: 1
+      checks:
+        - {path: error.code, equals: dry_run_not_supported}
+  - name: initialize for real after rejected preview
+    command: [context, init, --bk_api_url_tmpl, "${HTTPBIN_BASE_URL}/{gateway_name}"]
+    expect:
+      exit_code: 0
+  - name: reject creating a second context
+    command: [context, create, beta, --bk_api_url_tmpl, "${MOCK_API_BASE_URL}/{gateway_name}", --dry-run]
+    expect:
+      exit_code: 1
+      checks:
+        - {path: error.code, equals: dry_run_not_supported}
+  - name: create the second context
+    command: [context, create, beta, --bk_api_url_tmpl, "${MOCK_API_BASE_URL}/{gateway_name}"]
+    expect:
+      exit_code: 0
+  - name: reject context switch
+    command: [context, use, beta, --dry-run]
+    expect:
+      exit_code: 1
+      checks:
+        - {path: error.code, equals: dry_run_not_supported}
+  - name: reject context deletion
+    command: [context, delete, beta, --dry-run]
+    expect:
+      exit_code: 1
+      checks:
+        - {path: error.code, equals: dry_run_not_supported}
+  - name: verify both contexts and active marker
+    command: [context, list, --dry-run]
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.active, equals: default}
+        - {path: data.contexts.0.name, equals: beta}
+        - {path: data.contexts.1.name, equals: default}
+  - name: reject login
+    command: [auth, login, --access_token, integration-token, --dry-run]
+    expect:
+      exit_code: 1
+      checks:
+        - {path: error.code, equals: dry_run_not_supported}
+  - name: no credential stored
+    command: [auth, status, --dry-run]
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.has_credentials, equals: false}
+  - name: store a test credential
+    command: [auth, login, --access_token, integration-token]
+    expect:
+      exit_code: 0
+  - name: reject logout
+    command: [--dry-run, auth, logout]
+    expect:
+      exit_code: 1
+      checks:
+        - {path: error.code, equals: dry_run_not_supported}
+  - name: test credential remains usable for a preview
+    command: [api, bk-demo, GET, /ping, --dry-run]
+    expect:
+      exit_code: 0
+      checks:
+        - {path: dry_run, equals: true}
+        - {path: request.url, equals: "http://httpbin/bk-demo/prod/ping"}
+  - name: doctor points to offline diagnostics
+    command: [doctor, --dry-run]
+    expect:
+      exit_code: 1
+      checks:
+        - {path: error.code, equals: dry_run_not_supported}
+        - {path: error.hint, contains: "--offline"}

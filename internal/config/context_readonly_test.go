@@ -116,6 +116,33 @@ var _ = Describe("context read-only helpers", func() {
 		Expect(resolved).NotTo(BeNil())
 	})
 
+	It("previews with normal context precedence and never persists the fallback", func() {
+		cfg := &config.Config{BkAPIURLTmpl: "https://example.com/api/{gateway_name}/"}
+		Expect(config.CreateContext("beta", cfg)).To(Succeed())
+		Expect(config.CreateContext("alpha", cfg)).To(Succeed())
+		name, _, err := config.ResolveContextForCommand("", true)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(name).To(Equal("alpha"))
+		Expect(config.ActiveContextName()).To(BeEmpty())
+
+		Expect(config.SetActiveContext("beta")).To(Succeed())
+		name, _, err = config.ResolveContextForCommand("", true)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(name).To(Equal("beta"))
+		name, _, err = config.ResolveContextForCommand("alpha", true)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(name).To(Equal("alpha"))
+		Expect(config.ActiveContextName()).To(Equal("beta"))
+	})
+
+	It("requires a valid context even during previews", func() {
+		_, _, err := config.ResolveContextForCommand("", true)
+		Expect(err).To(MatchError(ContainSubstring("no context configured")))
+		Expect(config.SetActiveContext("missing")).To(Succeed())
+		_, _, err = config.ResolveContextForCommand("", true)
+		Expect(err).To(MatchError(ContainSubstring(`context "missing" not found`)))
+	})
+
 	It("auto-selects the first context and persists it in normal resolve mode", func() {
 		cfg := &config.Config{BkAPIURLTmpl: "https://example.com/api/{gateway_name}/"}
 		Expect(config.CreateContext("alpha", cfg)).To(Succeed())
