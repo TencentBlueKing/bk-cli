@@ -82,6 +82,9 @@ var _ = Describe("cmdb list_biz_hosts_all", func() {
 		var env map[string]any
 		Expect(json.Unmarshal([]byte(stdout), &env)).To(Succeed())
 		data := env["data"].(map[string]any)
+		Expect(data["pagination"]).To(Equal(map[string]any{
+			"reported_total": float64(3), "returned": float64(3), "complete": true,
+		}))
 		Expect(data["count"]).To(BeNumerically("==", 3))
 		Expect(data["info"]).To(Equal([]any{
 			map[string]any{"bk_host_id": float64(1)},
@@ -128,6 +131,12 @@ var _ = Describe("cmdb list_biz_hosts_all", func() {
 		var env map[string]any
 		Expect(json.Unmarshal([]byte(stdout), &env)).To(Succeed())
 		data := env["data"].(map[string]any)
+		Expect(data["pagination"]).To(Equal(map[string]any{
+			"reported_total": float64(4),
+			"returned":       float64(3),
+			"complete":       false,
+			"reason":         "duplicate_hosts",
+		}))
 		Expect(data["count"]).To(BeNumerically("==", 3))
 		Expect(data["info"]).To(Equal([]any{
 			map[string]any{"bk_host_id": float64(1)},
@@ -135,6 +144,79 @@ var _ = Describe("cmdb list_biz_hosts_all", func() {
 			map[string]any{"bk_host_id": float64(3)},
 		}))
 	})
+
+	DescribeTable("reports completeness when the server returns short or empty pages",
+		func(pages map[int]string, count, reportedTotal int, reason string) {
+			starts := make(chan int, len(pages)+1)
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				defer GinkgoRecover()
+				var payload struct {
+					Page struct {
+						Start int `json:"start"`
+					} `json:"page"`
+				}
+				Expect(json.NewDecoder(r.Body).Decode(&payload)).To(Succeed())
+				start := payload.Page.Start
+				starts <- start
+				Expect(pages).To(HaveKey(start))
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = io.WriteString(w, pages[start])
+			}))
+			DeferCleanup(server.Close)
+			Expect(systemtest.SetupTestContext(server.URL)).To(Succeed())
+
+			cmd := newListBizHostsAllCmd(systemtest.BuildDeps(false))
+			Expect(cmd.Flags().Set("bk_biz_id", "2")).To(Succeed())
+			Expect(cmd.Flags().Set("page_limit", "3")).To(Succeed())
+			stdout, err := systemtest.CaptureCommandStdout(func() error {
+				return cmd.RunE(cmd, nil)
+			})
+			Expect(err).NotTo(HaveOccurred())
+			close(starts)
+			gotStarts := []int{}
+			for start := range starts {
+				gotStarts = append(gotStarts, start)
+			}
+			wantStarts := make([]any, 0, len(pages))
+			for start := range pages {
+				wantStarts = append(wantStarts, start)
+			}
+			Expect(gotStarts).To(ConsistOf(wantStarts...))
+
+			var env map[string]any
+			Expect(json.Unmarshal([]byte(stdout), &env)).To(Succeed())
+			Expect(env["ok"]).To(BeTrue())
+			data := env["data"].(map[string]any)
+			Expect(data["count"]).To(BeNumerically("==", count))
+			Expect(data["info"]).To(HaveLen(count))
+			want := map[string]any{
+				"reported_total": float64(reportedTotal),
+				"returned":       float64(count),
+				"complete":       reason == "",
+			}
+			if reason != "" {
+				want["reason"] = reason
+			}
+			Expect(data["pagination"]).To(Equal(want))
+		},
+		Entry("short page followed from the actual offset", map[int]string{
+			0: `{"count":4,"info":[{"bk_host_id":1},{"bk_host_id":2}]}`,
+			2: `{"count":4,"info":[{"bk_host_id":3},{"bk_host_id":4}]}`,
+		}, 4, 4, ""),
+		Entry("premature empty page", map[int]string{
+			0: `{"count":5,"info":[{"bk_host_id":1},{"bk_host_id":2}]}`,
+			2: `{"count":5,"info":[]}`,
+		}, 2, 5, "total_mismatch"),
+		Entry("reported count changes to match the final number of results", map[int]string{
+			0: `{"count":4,"info":[{"bk_host_id":1},{"bk_host_id":2}]}`,
+			2: `{"count":3,"info":[{"bk_host_id":3}]}`,
+			3: `{"count":3,"info":[]}`,
+		}, 3, 3, "count_changed"),
+		Entry("empty business", map[int]string{0: `{"count":0,"info":[]}`}, 0, 0, ""),
+		Entry("reported total less than returned hosts", map[int]string{
+			0: `{"count":1,"info":[{"bk_host_id":1},{"bk_host_id":2}]}`,
+		}, 2, 1, "total_mismatch"),
+	)
 
 	It("preserves distinct large host IDs while deduplicating across pages", func() {
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -293,6 +375,7 @@ var _ = Describe("cmdb list_biz_hosts_all", func() {
 			Expect(err.Error()).To(ContainSubstring("invalid integer count"))
 		},
 		Entry("fractional count", "1.5"),
+		Entry("negative count", "-1"),
 		Entry("out-of-range count", "18446744073709551616"),
 	)
 

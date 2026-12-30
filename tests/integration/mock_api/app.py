@@ -712,6 +712,13 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
                     {"bk_host_id": 9007199254740993},
                     {"bk_host_id": 9223372036854775807},
                 ]
+            scenario = active_scenario()
+            if scenario in {"CMDB-021", "CMDB-021-PARTIAL", "CMDB-021-FAILURE"}:
+                if scenario == "CMDB-021-FAILURE" and start:
+                    return jsonify({"count": 4, "info": [], "error": "page_unavailable"}), 503
+                if scenario == "CMDB-021":
+                    hosts += [{"bk_host_id": 103}, {"bk_host_id": 104}]
+                return jsonify({"count": 4, "info": hosts[start : start + min(limit, 2)]})
             return jsonify(
                 {
                     "count": len(hosts),
