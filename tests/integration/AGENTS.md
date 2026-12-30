@@ -40,6 +40,23 @@ Examples:
 If you add a new public system command to `cmd/system/<system>/`, add
 its integration cases under the matching system folder here.
 
+## Public Action Coverage
+
+The runner tests compare the public leaves of `system.RegisterAll` with the YAML steps in
+`cases/system/<system>/`. Include at least one step per registered path, including older paths
+that still work. Related actions can share a scenario.
+
+- Start `command` with the exact system, optional subsystem and action names, then add flags.
+  Write control flags literally. The coverage check reads YAML without expanding environment variables.
+- Set `expect.exit_code: 0` and include `{path: ok, equals: true}` in `checks`. HTTP errors can exit
+  zero and previews can return `ok: true`. Also check a field under `data` or `headers`, the full
+  `data` or `headers` value, or an exact 2xx `status`.
+- Keep this step free of `--jq`, which can replace the original envelope. Test projections separately.
+  Help, schema help, dry runs, indirect calls and expected failures do not count.
+
+CI checks these declarations before running the cases in Compose. The runner still supports
+selecting a single scenario or file for local verification.
+
 ## One Scenario Per File
 
 Each YAML file is one scenario and must contain:

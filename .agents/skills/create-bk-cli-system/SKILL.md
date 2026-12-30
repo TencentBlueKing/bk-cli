@@ -550,7 +550,7 @@ subsystem YAML 的 `gateway_name` 必须独立声明，不从父 system 继承�
 
 如果变更影响公开 system 的可见行为，补充或更新：
 
-- `tests/integration/cases/system/<system>/` 下的 YAML 集成用例
+- `tests/integration/cases/system/<system>/` 下的 YAML 集成用例。每条公开命令路径至少有一个[直接调用并断言原始结果 `ok: true` 的成功步骤](../../../tests/integration/AGENTS.md#public-action-coverage)。用 `go test ./tests/integration/runner -count=1` 核对注册树覆盖。
 - `tests/integration/mock_api/app.py`（仅当 `httpbin` 不够表达该行为时）
 
 ## 最终检查清单

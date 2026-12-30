@@ -22,6 +22,9 @@ jobs:
         with:
           go-version-file: go.mod
 
+      - name: Check integration runner and public action coverage
+        run: go test ./tests/integration/runner -count=1
+
       - name: Build bk-cli binary
         run: go build -o ./bin/bk-cli .
 

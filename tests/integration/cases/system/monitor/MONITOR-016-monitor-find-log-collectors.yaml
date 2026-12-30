@@ -26,6 +26,7 @@ steps:
     expect:
       exit_code: 0
       checks:
+        - {path: ok, equals: true}
         - {path: data.results.0.items.0.id, equals: 2}
         - {path: data.results.0.page, equals: 2}
         - {path: data.results.0.has_more, equals: false}

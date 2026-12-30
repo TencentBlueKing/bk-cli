@@ -1,0 +1,104 @@
+id: MONITOR-027
+name: Discover Monitor tools, spaces, dashboards, metrics and resource relations
+tags: [coverage-system_go, suite-integration]
+steps:
+  - name: initialize isolated context
+    command: [context, init, --bk_api_url_tmpl, '${MOCK_API_BASE_URL}/{gateway_name}']
+    expect: {exit_code: 0}
+  - name: login
+    command: [auth, login, --access_token, integration-token]
+    expect: {exit_code: 0}
+  - name: search
+    command: [monitor, tools, search, --bk_biz_id, '100100', --category, alert]
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: true}
+        - {path: data.method, equals: POST}
+        - {path: data.request_path, equals: /bk-monitor/prod/mcp/lookup_tool/}
+        - {path: data.tools.0.command, equals: 'bk-cli monitor alert list_alerts'}
+        - {path: data.tool_args.for_cli, equals: true}
+  - name: schema
+    command: [monitor, tools, schema, --tool, get_index_set_fields]
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: true}
+        - {path: data.method, equals: POST}
+        - {path: data.request_path, equals: /bk-monitor/prod/mcp/lookup_tool_schema/}
+        - {path: data.catalog_version, equals: integration}
+        - {path: data.tool_args.tool_name, equals: get_index_set_fields}
+        - {path: data.permission.fallback_permission.resource_arg, equals: index_set_id}
+  - name: search_spaces
+    command: [monitor, space, search_spaces, --space_name, checkout]
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: true}
+        - {path: data.method, equals: GET}
+        - {path: data.request_path, equals: /bk-monitor/prod/mcp/search_spaces/}
+        - {path: data.tool_args.space_name, equals: checkout}
+  - name: list_bcs_clusters
+    command: [monitor, space, list_bcs_clusters, --bk_biz_id, '100100']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: true}
+        - {path: data.method, equals: GET}
+        - {path: data.request_path, equals: /bk-monitor/prod/mcp/search_bcs_clusters/}
+        - {path: data.tool_args.bk_biz_id, equals: '100100'}
+  - name: get_dashboard_tree_list
+    command: [monitor, dashboard, get_dashboard_tree_list, --bk_biz_id, '100100']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: true}
+        - {path: data.method, equals: GET}
+        - {path: data.request_path, equals: /bk-monitor/prod/mcp/get_dashboard_tree_list/}
+        - {path: data.tool_args.bk_biz_id, equals: '100100'}
+  - name: get_dashboard_detail_by_uid
+    command: [monitor, dashboard, get_dashboard_detail_by_uid, --bk_biz_id, '100100', --dashboard_uid, checkout-health]
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: true}
+        - {path: data.method, equals: GET}
+        - {path: data.request_path, equals: /bk-monitor/prod/mcp/get_dashboard_detail_by_uid/}
+        - {path: data.tool_args.dashboard_uid, equals: checkout-health}
+  - name: find_metrics
+    command: [monitor, metric, find_metrics, --bk_biz_id, '100100', --keyword, latency]
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: true}
+        - {path: data.method, equals: POST}
+        - {path: data.request_path, equals: /bk-monitor/prod/mcp/find_metrics/}
+        - {path: data.tool_args.keyword, equals: latency}
+  - name: list_time_series_groups
+    command: [monitor, metric, list_time_series_groups, --bk_biz_id, '100100', --page, '1', --page_size, '10']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: true}
+        - {path: data.method, equals: POST}
+        - {path: data.request_path, equals: /bk-monitor/prod/mcp/list_time_series_groups/}
+        - {path: data.tool_args.page_size, equals: '10'}
+  - name: list_time_series_metrics
+    command: [monitor, metric, list_time_series_metrics, --bk_biz_id, '100100', --table_id, checkout.latency]
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: true}
+        - {path: data.method, equals: GET}
+        - {path: data.request_path, equals: /bk-monitor/prod/mcp/list_time_series_metrics/}
+        - {path: data.tool_args.table_id, equals: checkout.latency}
+  - name: find_relations_range
+    command: [monitor, relation, find_relations_range, --bk_biz_id, '100100', --query_list, '[{"start_time":1791871200,"end_time":1791874800,"source_info":{"bk_host_id":42}}]']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: true}
+        - {path: data.method, equals: POST}
+        - {path: data.request_path, equals: /bk-monitor/prod/mcp/find_relations_range/}
+        - {path: data.data.0.code, equals: 200}
+        - {path: data.tool_args.query_list.0.start_time, equals: 1791871200}

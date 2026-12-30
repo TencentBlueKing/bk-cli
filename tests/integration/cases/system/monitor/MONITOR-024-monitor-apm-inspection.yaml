@@ -1,0 +1,102 @@
+id: MONITOR-024
+name: Inspect an application, services, traces and profiling data
+tags: [coverage-system_go, suite-integration]
+steps:
+  - name: initialize isolated context
+    command: [context, init, --bk_api_url_tmpl, '${MOCK_API_BASE_URL}/{gateway_name}']
+    expect: {exit_code: 0}
+  - name: login
+    command: [auth, login, --access_token, integration-token]
+    expect: {exit_code: 0}
+  - name: list_apm_applications
+    command: [monitor, apm, list_apm_applications, --bk_biz_id, '100100']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: true}
+        - {path: data.method, equals: GET}
+        - {path: data.request_path, equals: /bk-monitor/prod/mcp/list_apm_applications/}
+        - {path: data.tool_args.bk_biz_id, equals: '100100'}
+  - name: find_apm_applications
+    command: [monitor, apm, find_apm_applications, --bk_biz_id, '100100', --keyword, checkout]
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: true}
+        - {path: data.method, equals: GET}
+        - {path: data.request_path, equals: /bk-monitor/prod/mcp/find_apm_applications/}
+        - {path: data.tool_args.keyword, equals: checkout}
+  - name: list_apm_services
+    command: [monitor, apm, list_apm_services, --bk_biz_id, '100100', --app_name, checkout]
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: true}
+        - {path: data.method, equals: POST}
+        - {path: data.request_path, equals: /bk-monitor/prod/mcp/list_apm_services/}
+        - {path: data.tool_args.app_name, equals: checkout}
+  - name: get_apm_filter_fields
+    command: [monitor, apm, get_apm_filter_fields, --bk_biz_id, '100100', --app_name, checkout]
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: true}
+        - {path: data.method, equals: GET}
+        - {path: data.request_path, equals: /bk-monitor/prod/mcp/get_apm_filter_fields/}
+        - {path: data.tool_args.app_name, equals: checkout}
+  - name: calculate_by_range
+    command: [monitor, apm, calculate_by_range, --bk_biz_id, '100100', --app_name, checkout, --metric_group_name, service, --metric_cal_type, request_count, --start_time, '1791871200s', --end_time, '1791874800s']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: true}
+        - {path: data.method, equals: POST}
+        - {path: data.request_path, equals: /bk-monitor/prod/mcp/calculate_by_range/}
+        - {path: data.tool_args.metric_group_name, equals: service}
+        - {path: data.tool_args.metric_cal_type, equals: request_count}
+  - name: get_trace_detail
+    command: [monitor, apm, get_trace_detail, --bk_biz_id, '100100', --app_name, checkout, --trace_id, '0123456789abcdef0123456789abcdef']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: true}
+        - {path: data.method, equals: POST}
+        - {path: data.request_path, equals: /bk-monitor/prod/mcp/get_trace_detail/}
+        - {path: data.tool_args.trace_id, equals: '0123456789abcdef0123456789abcdef'}
+  - name: get_span_detail
+    command: [monitor, apm, get_span_detail, --bk_biz_id, '100100', --app_name, checkout, --span_id, '0123456789abcdef']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: true}
+        - {path: data.method, equals: POST}
+        - {path: data.request_path, equals: /bk-monitor/prod/mcp/get_span_detail/}
+        - {path: data.tool_args.span_id, equals: '0123456789abcdef'}
+  - name: get_profile_application_service
+    command: [monitor, apm, get_profile_application_service, --bk_biz_id, '100100', --is_get_ebpf, 'true']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: true}
+        - {path: data.method, equals: POST}
+        - {path: data.request_path, equals: /bk-monitor/prod/mcp/get_profile_application_service/}
+        - {path: data.tool_args.is_get_ebpf, equals: true}
+  - name: get_profile_label
+    command: [monitor, apm, get_profile_label, --bk_biz_id, '100100', --app_name, checkout, --service_name, api, --start_time, '1791871200s', --end_time, '1791874800s']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: true}
+        - {path: data.method, equals: POST}
+        - {path: data.request_path, equals: /bk-monitor/prod/mcp/get_profile_label/}
+        - {path: data.tool_args.start_time, equals: 1791871200}
+  - name: query_graph_profile
+    command: [monitor, apm, query_graph_profile, --bk_biz_id, '100100', --app_name, checkout, --service_name, api, --start_time, '1791871200s', --end_time, '1791874800s']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: true}
+        - {path: data.method, equals: POST}
+        - {path: data.request_path, equals: /bk-monitor/prod/mcp/query_graph_profile/}
+        - {path: data.tool_args.service_name, equals: api}
+        - {path: data.tool_args.end_time, equals: 1791874800}

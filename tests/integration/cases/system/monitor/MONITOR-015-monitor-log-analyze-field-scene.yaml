@@ -13,6 +13,7 @@ steps:
     expect:
       exit_code: 0
       checks:
+        - {path: ok, equals: true}
         - {path: data.path, equals: /bk-monitor/prod/mcp/analyze_field/}
         - {path: data.tool_args.target_type, equals: scene}
         - {path: data.tool_args.table_id_conditions.0.0.value.0, equals: host}
