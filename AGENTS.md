@@ -306,6 +306,13 @@ Prefer the shared helpers instead of rebuilding command plumbing:
 
 When a Go-implemented action supports both named flags and raw `--body`, treat `--body` as the explicit override. Skip local body synthesis if `--body` is provided; otherwise validate enough local inputs to build a correct request. When a flag accepts structured JSON, parse and validate it locally before putting it into the final payload.
 
+## Numeric precision
+
+- Preserve numeric tokens from the first decode through request synthesis, preview, response processing and default output. For dynamic JSON, use the standard `encoding/json` decoder with `UseNumber()` and check for EOF after one value, or retain `json.RawMessage`. Decoding through `float64` can merge distinct IDs before a later decoder sees them.
+- For YAML presets and named flags, read exact values from the original scalar. Validate integer syntax and range before conversion or deduplication. Reject unsupported precision instead of rounding or truncating. Preserve the API contract for strings and numbers.
+- When changing numeric handling, test adjacent IDs `9007199254740992` and `9007199254740993` where supported, or assert explicit rejection outside the field's range. Include nested decimals and exponents for dynamic payloads. Check both `--dry-run` and the body or query received by the mock for synthesized requests.
+- Compare raw tokens or exact values. A float-based assertion can pass for the wrong ID. See [CMDB-020](tests/integration/cases/system/cmdb/CMDB-020-cmdb-jq.yaml) for integer-to-string assertions. Check decimal literals without `--jq` to avoid floating-point conversions.
+
 ## Final result projection
 
 `api`, public system actions, MCP subcommands, and `skills search/download/install` register `output.AddJQFlag(cmd)` locally. Go actions inherit it through `AddCommonRequestFlags` / `AddCommonRequestFlagsWithoutBody`; YAML actions register it in their builder. `skills list/read` keep their existing output and do not support `--jq`. `jq` is reserved for generated flags.
