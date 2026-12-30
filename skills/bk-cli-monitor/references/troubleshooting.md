@@ -21,6 +21,8 @@ bk-cli monitor permission apply --bk_biz_id '<业务ID>' --tool search_logs \
 
 这里 JSON 中的索引集 ID 应替换为整数，不带引号。上述单工具 `permission check/apply` 需要服务端判定，不支持 `--dry-run`。
 
+`permission list` 和 `permission apply --module` 会先读取所选模块的完整目录。每个模块最多读取 20 页，每页 100 条。目录缺页、重复或分页信息不一致时会返回错误。检查单个工具可以用 `--tool`。
+
 CLI 会根据服务端结果说明缺少哪类权限，并返回可用的申请链接。用户自行打开链接申请。`all_of` 下的权限需要全部满足，`any_of` 下满足任一项即可。具体工具的权限路径见帮助和服务端契约。
 
 旧版业务权限 API 通过 `authorized` 和 `missing_permissions` 返回判定。CLI 核对 Schema、工具、Action 与业务后展示缺失项。SQL 使用 BkBase 结果表。`collect list_result_tables --scenario_id bkdata` 可以查带 ES 存储的表，结果可能包含关联空间的表。SQL 执行时会重新检查表归属。
@@ -44,6 +46,7 @@ CLI 会根据服务端结果说明缺少哪类权限，并返回可用的申请�
 | `rate_limited` | 请求触发限流；降低查询频率或稍后重试，并保留请求 ID 排查 |
 | `relation_route_unavailable` | 业务缺可用关联存储路由，联系平台管理员检查数据接入和路由 |
 | `retry_later` | 服务端没有成功返回；不能据此断言权限拒绝，保留请求 ID 排查 |
+| `permission_catalog_incomplete` | 当前目录无法确认完整；稍后重试或按单个工具检查权限 |
 | `permission_response_invalid` | 权限响应仍不一致或无法确定目标，保持停止状态，不绕过预检 |
 | `auth_failed` | 在对应数据来源更新登录状态；不通过换账号或换来源掩盖错误 |
 
