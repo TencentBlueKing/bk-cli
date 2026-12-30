@@ -71,7 +71,7 @@ bk-cli cmdb delete_host --bk_host_ids 100,200
 # 先看 dry-run
 bk-cli cmdb search_set --bk_biz_id 2 --bk_set_name web --dry-run
 
-# 聚合业务下所有主机
+# 批量变更前，确认 ok 和 data.pagination.complete 均为 true
 bk-cli cmdb list_biz_hosts_all --bk_biz_id 2 --page_limit 200
 
 # 只查指定云区域和 IP 的主机

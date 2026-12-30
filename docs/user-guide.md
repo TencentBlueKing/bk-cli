@@ -346,8 +346,9 @@ bk-cli api bk-apigateway GET /api/v2/open/gateways/ | jq .
 ```
 
 ```bash
-# 在 CMDB 完成所有分页后汇总主机 ID
-bk-cli cmdb list_biz_hosts_all --bk_biz_id 2 --jq '.data.info | map(.bk_host_id)'
+# 仅在分页结果完整时汇总主机 ID。分页数据不一致时保留原响应并退出 2。
+bk-cli cmdb list_biz_hosts_all --bk_biz_id 2 \
+  --jq 'if .data.pagination.complete then (.data.info | map(.bk_host_id)) else error("incomplete CMDB host list") end'
 
 # stdin 仍用于请求体，jq 不额外读取 stdin
 bk-cli api bk-demo POST /api/v2/foo/ --body - --dry-run --jq '.request.body' < body.json

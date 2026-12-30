@@ -79,9 +79,12 @@ bk-cli cmdb create_module --bk_biz_id <id> --bk_set_id <id> --bk_module_name <na
 bk-cli cmdb list_biz_hosts_all --bk_biz_id <id> [--bk_set_id <id>] [--bk_module_id <id>] [--page_limit 500]
 ```
 
-- 命令会自动循环拉取所有分页结果并聚合返回
+- 命令会自动循环拉取所有分页结果并聚合返回。任一页 HTTP 失败立即停止，返回失败页的 `ok:false`、`status` 和原响应体。退出 0 仍需检查 `ok`。
 - 不暴露 `--body`
 - dry-run 只预览第一页请求，并在 `data.pagination` 里补充分页元数据
+- `data.count` 和 `data.info` 给出去重后的结果。`data.pagination.returned` 等于 `data.count`，`reported_total` 是最后一页报告的总数。
+- 用于要求完整结果的操作前，同时检查 `ok` 和 `data.pagination.complete`。分页期间总数变化（`count_changed`）、出现重复主机（`duplicate_hosts`）或去重数与上游总数不符（`total_mismatch`）时，`complete` 为 `false`，`reason` 记录首个适用原因。此时可保留已取结果供检查，待主机清单稳定后重新查询。
+- 短页后仍有上游报告的数据时，命令按实际读到的条数翻页。某个非空页没有新增主机时返回 `pagination_inconsistent`，达到页数限制时返回 `pagination_limit`。分页结果反映查询期间观测的数据，实时变更的主机清单可能导致重复或缺失。
 - 调用路径：`POST /api/v3/open/hosts/app/{bk_biz_id}/list_hosts`
 
 #### `list_biz_hosts`

@@ -46,6 +46,7 @@ func newListBizHostsAllCmd(deps systemcmd.BuildDeps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "list_biz_hosts_all",
 		Short: "List all hosts in a business by paging through CMDB results",
+		Long:  "List hosts across CMDB pages. Check data.pagination.complete before treating the result as the full list.",
 		Example: strings.Join([]string{
 			"  bk-cli cmdb list_biz_hosts_all --bk_biz_id 2",
 			"  bk-cli cmdb list_biz_hosts_all --bk_biz_id 2 --bk_set_id 10 --page_limit 200",
@@ -123,6 +124,9 @@ func newListBizHostsAllCmd(deps systemcmd.BuildDeps) *cobra.Command {
 			allHosts := make([]any, 0)
 			seenHostIDs := make(map[int64]struct{})
 			lastReportedCount := 0
+			highestReportedCount := 0
+			countChanged := false
+			hasDuplicates := false
 			start := 0
 			var lastEnvelope *output.Envelope
 			completed := false
@@ -160,12 +164,19 @@ func newListBizHostsAllCmd(deps systemcmd.BuildDeps) *cobra.Command {
 					return err
 				}
 
+				// Stop before parsing or aggregating a failed page, even if its body looks valid.
+				if !result.Envelope.OK {
+					return output.WriteCommandEnvelope(cmd, result.Envelope)
+				}
+
 				count, hosts, err := parsePagedInfoResponse("list_biz_hosts_all", result.Envelope.Data)
 				if err != nil {
 					return err
 				}
+				countChanged = countChanged || (lastEnvelope != nil && count != lastReportedCount)
 				lastEnvelope = result.Envelope
 				lastReportedCount = count
+				highestReportedCount = max(highestReportedCount, count)
 
 				if len(hosts) == 0 {
 					completed = true
@@ -193,12 +204,15 @@ func newListBizHostsAllCmd(deps systemcmd.BuildDeps) *cobra.Command {
 						"",
 					)
 				}
-				if len(hosts) < pageLimit {
+				hasDuplicates = hasDuplicates || addedThisPage < len(hosts)
+
+				// The upstream can return fewer rows than the requested limit.
+				// Advance by rows consumed to avoid skipping hosts after a short page.
+				start += len(hosts)
+				if len(hosts) < pageLimit && start >= highestReportedCount {
 					completed = true
 					break
 				}
-
-				start += pageLimit
 			}
 
 			if !completed {
@@ -222,9 +236,27 @@ func newListBizHostsAllCmd(deps systemcmd.BuildDeps) *cobra.Command {
 				)
 			}
 
+			var reason string
+			switch {
+			case countChanged:
+				reason = "count_changed"
+			case hasDuplicates:
+				reason = "duplicate_hosts"
+			case len(allHosts) != lastReportedCount:
+				reason = "total_mismatch"
+			}
+			pagination := map[string]any{
+				"reported_total": lastReportedCount,
+				"returned":       len(allHosts),
+				"complete":       reason == "",
+			}
+			if reason != "" {
+				pagination["reason"] = reason
+			}
 			env := output.APIResponse(lastEnvelope.Status, lastEnvelope.Headers, map[string]any{
-				"count": len(allHosts),
-				"info":  allHosts,
+				"count":      len(allHosts),
+				"info":       allHosts,
+				"pagination": pagination,
 			})
 			return output.WriteCommandEnvelope(cmd, env)
 		},
@@ -314,7 +346,7 @@ func parsePagedInfoResponse(actionName string, data any) (int, []any, error) {
 		)
 	}
 	total, err := strconv.Atoi(count.String())
-	if err != nil {
+	if err != nil || total < 0 {
 		return 0, nil, output.SystemError(
 			"response_error",
 			actionName+" response contains an invalid integer count",
