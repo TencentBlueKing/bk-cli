@@ -55,6 +55,34 @@ var _ = Describe("jq final envelope output", func() {
 			"id": json.Number("18446744073709551617"), "name": "蓝鲸\nCLI", "items": []any{1, 2},
 		})
 	})
+	It("preserves the diagnostic and exit code even with an active projection", func() {
+		Expect(cmd.Flags().Set("jq", "empty")).To(Succeed())
+		diagnostic := Err("denied", "scope denied", "check scope")
+		diagnostic.Data = map[string]any{"id": 12}
+		err := WriteCommandError(cmd, diagnostic, ExitCodeUserError)
+		Expect(err).To(Equal(&CLIError{Code: "denied", Message: "scope denied", ExitCode: ExitCodeUserError}))
+		Expect(stdout.Len()).To(BeZero())
+		var expected bytes.Buffer
+		Expect(diagnostic.WriteJSON(&expected)).To(Succeed())
+		Expect(stderr.String()).To(Equal(expected.String()))
+	})
+
+	It("reports a failed diagnostic write exactly once", func() {
+		w := &jqFailWriter{}
+		cmd.SetErr(w)
+		err := WriteCommandError(cmd, Err("lost", "unknown result", ""), ExitCodeSystemError)
+		Expect(errors.Is(err, io.ErrClosedPipe)).To(BeTrue())
+		var failure *CLIError
+		Expect(errors.As(err, &failure)).To(BeTrue())
+		Expect(failure.ExitCode).To(Equal(ExitCodeSystemError))
+		Expect(w.calls).To(Equal(1))
+	})
+
+	It("refuses a success envelope as a diagnostic", func() {
+		Expect(WriteCommandError(cmd, env, ExitCodeUserError)).To(HaveOccurred())
+		Expect(stderr.Len()).To(BeZero())
+	})
+
 	It("retains the exact default envelope and bypasses projection for known failures", func() {
 		var expected bytes.Buffer
 		Expect(env.WriteJSON(&expected)).To(Succeed())

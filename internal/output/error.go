@@ -19,7 +19,10 @@
 package output
 
 import (
+	"errors"
 	"fmt"
+
+	"github.com/spf13/cobra"
 )
 
 // ExitCodeUserError is the exit code for user/input errors.
@@ -54,4 +57,17 @@ func UserError(code, message, hint string) error {
 // SystemError prints a system error (exit code 2) and returns a CLIError.
 func SystemError(code, message, hint string) error {
 	return PrintError(ExitCodeSystemError, code, message, hint)
+}
+
+// WriteCommandError writes a final diagnostic once, without applying --jq.
+// Keep the CLI error discoverable by main even if stderr fails.
+func WriteCommandError(cmd *cobra.Command, env *Envelope, exitCode int) error {
+	if env == nil || env.Error == nil || env.OK {
+		return errors.New("expected a failure envelope with error details")
+	}
+	failure := &CLIError{ExitCode: exitCode, Code: env.Error.Code, Message: env.Error.Message}
+	if err := env.WriteJSON(cmd.ErrOrStderr()); err != nil {
+		return errors.Join(failure, err)
+	}
+	return failure
 }

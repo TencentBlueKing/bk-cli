@@ -19,18 +19,61 @@
 package monitorapi
 
 import (
+	"bytes"
 	"errors"
+	"io"
 	"net/http"
 	"strings"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	"github.com/spf13/cobra"
 
 	"github.com/TencentBlueKing/bk-cli/internal/output"
 )
 
+type failedDiagnosticWriter struct{ calls int }
+
+func (w *failedDiagnosticWriter) Write([]byte) (int, error) {
+	w.calls++
+	return 0, io.ErrClosedPipe
+}
+
 var _ = Describe("Monitor API decisions", func() {
+	It("writes one decision with its context to stderr only", func() {
+		cmd := &cobra.Command{}
+		var stdout, stderr bytes.Buffer
+		cmd.SetOut(&stdout)
+		cmd.SetErr(&stderr)
+		decision := InputError("invalid_scope", "choose a scope", "retry")
+		decision.RequestID = "req-1"
+		err := PrintFailure(cmd, decision, map[string]any{"operation": "delete"})
+		Expect(
+			err,
+		).To(
+			MatchError(&output.CLIError{Code: decision.Code, Message: decision.Message, ExitCode: 1}),
+		)
+		Expect(stdout.Bytes()).To(BeEmpty())
+		Expect(stderr.String()).To(MatchJSON(`{
+            "ok":false,"error":{"code":"invalid_scope","message":"choose a scope"},
+            "data":{"decision":"invalid_scope","operation":"delete","next":["retry"],"request_id":"req-1"}
+        }`))
+		Expect(PrintFailure(cmd, err)).To(BeIdenticalTo(err))
+	})
+
+	It("preserves the write failure without asking main to print the decision again", func() {
+		cmd := &cobra.Command{}
+		w := &failedDiagnosticWriter{}
+		cmd.SetErr(w)
+		err := PrintFailure(cmd, InputError("invalid_scope", "choose a scope"))
+		Expect(errors.Is(err, io.ErrClosedPipe)).To(BeTrue())
+		var cliErr *output.CLIError
+		Expect(errors.As(err, &cliErr)).To(BeTrue())
+		Expect(cliErr.Code).To(Equal("invalid_scope"))
+		Expect(w.calls).To(Equal(1))
+	})
+
 	It("keeps requires_resource separate from permission denial", func() {
 		decision := StateDecision(map[string]any{"state": "requires_resource"})
 		Expect(decision.Code).To(Equal("needs_resource"))
