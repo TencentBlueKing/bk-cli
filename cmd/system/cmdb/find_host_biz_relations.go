@@ -68,7 +68,7 @@ func newFindHostBizRelationsCmd(deps systemcmd.BuildDeps) *cobra.Command {
 					ResourcePermissionRequired: true,
 				},
 			}, func(env *output.Envelope) error {
-				if env.DryRun {
+				if env.DryRun || !env.OK {
 					return nil
 				}
 				if _, ok := env.Data.([]any); !ok {

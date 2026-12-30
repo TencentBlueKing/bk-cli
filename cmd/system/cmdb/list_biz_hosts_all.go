@@ -160,6 +160,11 @@ func newListBizHostsAllCmd(deps systemcmd.BuildDeps) *cobra.Command {
 					return err
 				}
 
+				// Stop before parsing or aggregating a failed page, even if its body looks valid.
+				if !result.Envelope.OK {
+					return output.WriteCommandEnvelope(cmd, result.Envelope)
+				}
+
 				count, hosts, err := parsePagedInfoResponse("list_biz_hosts_all", result.Envelope.Data)
 				if err != nil {
 					return err

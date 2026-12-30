@@ -141,6 +141,7 @@ func (r *Reply) IsDryRun() bool { return r != nil && r.dryRun != nil }
 
 // Decision is a stable, user-facing translation of a local or server judgment.
 type Decision struct {
+	HTTPStatus  int
 	Code        string
 	Message     string
 	ExitCode    int
@@ -247,12 +248,15 @@ func request(rt *Runtime, endpoint Endpoint, args map[string]any) (*Reply, error
 	rid := responseRequestID(env.Headers)
 	wrapped, _ := env.Data.(map[string]any)
 	if endpoint.configuration {
-		if err := checkChangeResult(env, wrapped, rid); err != nil {
-			return nil, err
+		if decision := checkChangeResult(env, wrapped, rid); decision != nil {
+			decision.HTTPStatus = env.Status
+			return nil, decision
 		}
 	}
 	if !env.OK || wrapped == nil || wrapped["result"] != true {
-		return nil, classify(env.Status, wrapped, rid)
+		decision := classify(env.Status, wrapped, rid)
+		decision.HTTPStatus = env.Status
+		return nil, decision
 	}
 	if Map(wrapped["meta"])["truncated"] == true {
 		return nil, &Decision{
@@ -1084,9 +1088,10 @@ func PrintFailure(cmd *cobra.Command, err error, details ...map[string]any) erro
 		data["steps"] = decision.Steps
 	}
 	_ = (&output.Envelope{
-		OK:    false,
-		Data:  data,
-		Error: &output.ErrorDetail{Code: decision.Code, Message: decision.Message},
+		OK:     false,
+		Status: decision.HTTPStatus,
+		Data:   data,
+		Error:  &output.ErrorDetail{Code: decision.Code, Message: decision.Message},
 	}).WriteJSON(cmd.ErrOrStderr())
 	return &output.CLIError{ExitCode: decision.ExitCode, Code: decision.Code, Message: decision.Message}
 }

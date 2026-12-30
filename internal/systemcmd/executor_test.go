@@ -29,7 +29,8 @@ var _ = Describe("systemcmd executor helpers", func() {
 	It("rejects empty response envelopes", func() {
 		err := EnsureEnvelope("demo_action", nil)
 
-		Expect(err).To(MatchError("demo_action received an empty response envelope"))
+		Expect(err).To(MatchError("empty_response: demo_action received an empty response envelope"))
+		Expect(err.(*output.CLIError).ExitCode).To(Equal(output.ExitCodeSystemError))
 	})
 
 	It("accepts non-empty response envelopes", func() {

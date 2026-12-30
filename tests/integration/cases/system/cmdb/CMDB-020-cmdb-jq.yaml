@@ -34,3 +34,19 @@ steps:
           equals: false
         - path: status
           equals: 400
+  - name: preserve upstream error details before pagination
+    command: [cmdb, list_biz_hosts_all, --bk_biz_id, "2", --header, "X-Mock-Scenario:CMDB-NEG-001", --jq, empty]
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: false}
+        - {path: status, equals: 409}
+        - {path: data.error, equals: transfer_conflict}
+  - name: preserve upstream error details before list normalization
+    command: [cmdb, find_host_biz_relations, --bk_host_ids, "101", --header, "X-Mock-Scenario:CMDB-NEG-001", --jq, empty]
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: false}
+        - {path: status, equals: 409}
+        - {path: data.error, equals: transfer_conflict}

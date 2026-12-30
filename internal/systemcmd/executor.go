@@ -19,8 +19,6 @@
 package systemcmd
 
 import (
-	"fmt"
-
 	"github.com/spf13/cobra"
 
 	"github.com/TencentBlueKing/bk-cli/internal/output"
@@ -53,7 +51,11 @@ func ExecuteRequest(
 // EnsureEnvelope guards Go-implemented actions against unexpected nil envelopes.
 func EnsureEnvelope(actionName string, env *output.Envelope) error {
 	if env == nil {
-		return fmt.Errorf("%s received an empty response envelope", actionName)
+		return output.SystemError(
+			"empty_response",
+			actionName+" received an empty response envelope",
+			"",
+		)
 	}
 	return nil
 }

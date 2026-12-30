@@ -100,7 +100,7 @@ func unknownChange(rid string) *Decision {
 }
 
 // A backend may report partial application or an import failure inside a successful HTTP envelope.
-func checkChangeResult(env *output.Envelope, wrapped map[string]any, rid string) error {
+func checkChangeResult(env *output.Envelope, wrapped map[string]any, rid string) *Decision {
 	if env.Status >= 500 || env.Status == http.StatusRequestTimeout || (env.Status >= 300 && env.Status < 400) {
 		return unknownChange(rid)
 	}
