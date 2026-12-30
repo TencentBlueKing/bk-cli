@@ -22,7 +22,7 @@
 
 ### 配置选择
 
-`--config <path>` 指定独立文件，完全绕过 context，与 `--context` 互斥。否则使用显式 `--context <name>` 或当前激活的 context，读写 `config.ContextDir(name)/mcp.json`。只校验 context 名和目录，不加载 API 配置，不自动选择第一个环境，不改写 `current`，不合并或回退到全局文件。没有可用的 context 时本地报错。通用帮助和增删命令的帮助无需配置。
+`--config <path>` 指定独立文件，完全绕过 context，与 `--context` 互斥。否则依次使用显式 `--context <name>`、进程变量 `BK_CLI_CONTEXT`、当前激活的 context，读写 `config.ContextDir(name)/mcp.json`。只校验 context 名和目录，不加载 API 配置，不自动选择第一个环境，不改写 `current`，不合并或回退到全局文件。没有可用的 context 时本地报错。通用帮助和增删命令的帮助无需配置。
 
 ### 生命周期
 

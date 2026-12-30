@@ -337,6 +337,21 @@ profiles:
 		Expect(config.ContextExists("default")).To(BeFalse())
 	})
 
+	It("requires a valid process context before binding profile requests or checking sources", func() {
+		for _, name := range []string{"", "other"} {
+			GinkgoT().Setenv("BK_CLI_CONTEXT", name)
+			deps := v2Deps(true)
+			cmd := newToolCmd(toolsByName["get_index_set_fields"], deps)
+			setFlags(cmd, "profile", "monitor-prod", "profile_file", file, "component", "backend")
+			_, err := runProfileCommand(cmd)
+			Expect(err).To(HaveOccurred())
+			Expect(err.(*output.CLIError).Code).To(Equal("profile_context_mismatch"))
+			_, row, code := v2SourceRuntime(cmd, deps, profileSource{Context: "default"}, true)
+			Expect(code).To(Equal(output.ExitCodeUserError))
+			Expect(row["decision"]).To(Equal("profile_context_mismatch"))
+		}
+	})
+
 	It("blocks explicit environment/business conflicts and carries component/binding into hints", func() {
 		deps := v2Deps(true)
 		deps.GetContext = func() string { return "cloud" }

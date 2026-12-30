@@ -51,6 +51,27 @@ func CredentialsPath(name string) string {
 	return filepath.Join(ContextDir(name), CredentialsFileName)
 }
 
+// ContextOverride prefers an explicit name, then a process-local selection.
+func ContextOverride(explicit string) (string, error) {
+	if explicit != "" {
+		return explicit, nil
+	}
+	name, set := os.LookupEnv("BK_CLI_CONTEXT")
+	if set && strings.TrimSpace(name) == "" {
+		return "", fmt.Errorf("BK_CLI_CONTEXT must not be empty; unset it or specify --context NAME")
+	}
+	return name, nil
+}
+
+// selectedContextName returns the process override or the persisted active marker.
+func selectedContextName() (string, error) {
+	name, err := ContextOverride("")
+	if err != nil || name != "" {
+		return name, err
+	}
+	return ActiveContextName()
+}
+
 // ActiveContextName reads the active context from ~/.bk-cli/current.
 func ActiveContextName() (string, error) {
 	path := filepath.Join(BaseDirectory(), CurrentFileName)
@@ -121,12 +142,26 @@ func DeleteContext(name string) error {
 	return os.RemoveAll(ContextDir(name))
 }
 
+// fallbackContexts never lets directory ordering select a deployment.
+func fallbackContexts() ([]string, error) {
+	names, err := ListContexts()
+	if err != nil {
+		return nil, err
+	}
+	if len(names) > 1 {
+		return nil, fmt.Errorf(
+			"multiple contexts and no active context; specify --context NAME or run bk-cli context use NAME",
+		)
+	}
+	return names, nil
+}
+
 // ResolveContext resolves the context to use: explicit override or active.
 // The first context must be created explicitly with `bk-cli context init`.
 func ResolveContext(override string) (string, *Config, error) {
 	name := override
 	if name == "" {
-		active, err := ActiveContextName()
+		active, err := selectedContextName()
 		if err != nil {
 			return "", nil, err
 		}
@@ -136,7 +171,7 @@ func ResolveContext(override string) (string, *Config, error) {
 			}
 			name = active
 		} else {
-			contexts, err := ListContexts()
+			contexts, err := fallbackContexts()
 			if err != nil {
 				return "", nil, err
 			}
@@ -181,16 +216,19 @@ func ResolveContext(override string) (string, *Config, error) {
 // Returns ("", nil, nil) if no context exists and no override was specified.
 // Returns an error if an explicit override names a non-existent context.
 func ResolveContextReadOnly(override string) (string, *Config, error) {
-	name := override
-	if name == "" {
-		var err error
+	name, err := ContextOverride(override)
+	if err != nil {
+		return "", nil, err
+	}
+	specified := name != ""
+	if !specified {
 		name, err = ActiveContextName()
 		if err != nil {
 			return "", nil, err
 		}
 		if name == "" {
 			// No active context — check if any exist
-			contexts, err := ListContexts()
+			contexts, err := fallbackContexts()
 			if err != nil {
 				return "", nil, err
 			}
@@ -209,8 +247,8 @@ func ResolveContextReadOnly(override string) (string, *Config, error) {
 		}
 	}
 	if !ContextExists(name) {
-		// Explicit override must exist — return error with available contexts
-		if override != "" {
+		// Explicit and process overrides must exist.
+		if specified {
 			contexts, _ := ListContexts()
 			hintCmd := fmt.Sprintf("bk-cli context create %s --bk_api_url_tmpl=URL", name)
 			if name == DefaultContextName {

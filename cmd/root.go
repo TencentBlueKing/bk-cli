@@ -24,6 +24,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/spf13/cobra"
 	flag "github.com/spf13/pflag"
@@ -109,6 +110,45 @@ func IsInsecure() bool {
 	return rootInsecure
 }
 
+// Validate each assignment. A later flag must not hide a missing value that
+// consumed an option such as --dry-run.
+type targetValue struct {
+	flag.Value
+	name string
+}
+
+// Set validates each deployment selector before pflag stores it.
+func (v targetValue) Set(value string) error {
+	if v.name == "context" {
+		if strings.TrimSpace(value) == "" || strings.HasPrefix(value, "-") {
+			return output.UserError(
+				"invalid_context",
+				"--context requires a name",
+				"Run: bk-cli context list",
+			)
+		}
+	} else if value == "" || value == "." || value == ".." || strings.HasPrefix(value, "-") ||
+		strings.ContainsAny(value, "/\\?#%") || strings.IndexFunc(value, unicode.IsSpace) >= 0 {
+		return output.UserError("invalid_stage", "--stage requires a single non-empty stage name",
+			"Use --stage testing or omit --stage for prod")
+	}
+	return v.Value.Set(value)
+}
+
+// Only wrap the global context flag. Local MCP commands have their own selectors.
+func guardTargetFlags(cmd *cobra.Command) {
+	if !cmd.HasParent() {
+		f := cmd.PersistentFlags().Lookup("context")
+		f.Value = targetValue{f.Value, f.Name}
+	}
+	if f := cmd.Flags().Lookup("stage"); f != nil {
+		f.Value = targetValue{f.Value, f.Name}
+	}
+	for _, child := range cmd.Commands() {
+		guardTargetFlags(child)
+	}
+}
+
 func newRootCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "bk-cli",
@@ -116,6 +156,8 @@ func newRootCmd() *cobra.Command {
 		Long: `bk-cli is a command-line tool for interacting with BlueKing platform APIs.
 Designed for agents and automation with structured JSON output,
 multi-context support, and rich help with examples.
+Select a deployment with --context NAME or BK_CLI_CONTEXT without changing the active context.
+For gateway calls omit --stage for prod, or provide a non-empty stage name.
 
 Examples:
   # First-run setup
@@ -182,6 +224,7 @@ Examples:
 	cmd.InitDefaultHelpCmd()
 	cmd.InitDefaultCompletionCmd()
 	markTopLevelRootCommands(cmd)
+	guardTargetFlags(cmd)
 
 	return cmd
 }

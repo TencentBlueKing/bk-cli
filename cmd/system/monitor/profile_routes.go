@@ -25,6 +25,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/TencentBlueKing/bk-cli/cmd/system/internal/monitorapi"
+	"github.com/TencentBlueKing/bk-cli/internal/config"
 	systemcmd "github.com/TencentBlueKing/bk-cli/internal/systemcmd"
 )
 
@@ -172,11 +173,21 @@ func activateBinding(p *selectedProfile, component, binding, toolName string) er
 	return nil
 }
 
+// Check the caller's selection before a profile replaces it with its bound deployment.
+func profileContextMatches(deps systemcmd.BuildDeps, bound string) bool {
+	var explicit string
+	if deps.GetContext != nil {
+		explicit = deps.GetContext()
+	}
+	name, err := config.ContextOverride(explicit)
+	return err == nil && (name == "" || name == bound)
+}
+
 func bindProfileRuntime(cmd *cobra.Command, deps systemcmd.BuildDeps, p *selectedProfile) (systemcmd.BuildDeps, error) {
-	if deps.GetContext != nil && deps.GetContext() != "" && deps.GetContext() != p.Profile.Context {
+	if !profileContextMatches(deps, p.Profile.Context) {
 		return deps, monitorapi.InputError(
 			"profile_context_mismatch",
-			"--context 与所选绑定的 context 不一致；不会跨环境复用资源 ID。",
+			"请核对 --context 或 BK_CLI_CONTEXT，部署名称必须非空且与 Profile 绑定一致。",
 		)
 	}
 	if flag := cmd.Flags().Lookup("bk_biz_id"); flag != nil {

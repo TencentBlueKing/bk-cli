@@ -1,0 +1,71 @@
+id: CTX-004
+name: explicit deployment selection and stage validation
+tags: [coverage-context, suite-integration]
+steps:
+  - name: create a production context without activating it
+    command: [context, create, alpha, --bk_api_url_tmpl, '${HTTPBIN_BASE_URL}/{gateway_name}']
+    expect: {exit_code: 0}
+  - name: create another deployment
+    command: [context, create, beta, --bk_api_url_tmpl, '${MOCK_API_BASE_URL}/{gateway_name}']
+    expect: {exit_code: 0}
+  - name: refuse to guess a login destination
+    command: [auth, login, --access_token, integration-token]
+    expect:
+      exit_code: 1
+      checks:
+        - {path: error.code, equals: context_error}
+        - {path: error.message, contains: "--context"}
+  - name: refuse an ambiguous preview
+    command: [apigateway, list_gateways, --dry-run]
+    expect:
+      exit_code: 1
+      checks:
+        - {path: error.code, equals: config_error}
+        - {path: error.message, contains: "multiple contexts"}
+  - name: preview did not select a context
+    command: [context, list]
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.active, equals: ""}
+  - name: activate alpha
+    command: [context, use, alpha]
+    expect: {exit_code: 0}
+  - name: scope login to beta
+    env: {BK_CLI_CONTEXT: beta}
+    command: [auth, login, --access_token, integration-token]
+    expect: {exit_code: 0}
+  - name: empty stage does not fall back to prod
+    env: {BK_CLI_CONTEXT: beta}
+    command: [api, bk-demo, POST, /ping, "--stage="]
+    expect:
+      exit_code: 1
+      checks:
+        - {path: error.code, equals: invalid_stage}
+  - name: empty context does not fall back to the process
+    env: {BK_CLI_CONTEXT: beta}
+    command: [context, status, "--context="]
+    expect:
+      exit_code: 1
+      checks:
+        - {path: error.code, equals: invalid_context}
+  - name: omitted stage still uses prod on beta
+    env: {BK_CLI_CONTEXT: beta}
+    command: [api, bk-demo, GET, /ping, --dry-run]
+    expect:
+      exit_code: 0
+      checks:
+        - {path: request.url, equals: "http://mock_api:8080/bk-demo/prod/ping"}
+  - name: explicit flag wins and preserves testing stage
+    env: {BK_CLI_CONTEXT: alpha}
+    command: [api, bk-demo, GET, /ping, --context, beta, --stage, testing, --dry-run]
+    expect:
+      exit_code: 0
+      checks:
+        - {path: request.url, equals: "http://mock_api:8080/bk-demo/testing/ping"}
+  - name: active context remains unchanged
+    command: [context, status]
+    expect:
+      exit_code: 0
+      checks:
+        - {path: data.context, equals: alpha}

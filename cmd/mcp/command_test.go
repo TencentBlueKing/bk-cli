@@ -213,6 +213,21 @@ var _ = Describe("bk-cli mcp", func() {
 	})
 
 	Describe("context file selection", func() {
+		It("uses the process context unless an explicit context or standalone file is selected", func() {
+			Expect(os.MkdirAll(config.ContextDir("test"), 0o700)).To(Succeed())
+			GinkgoT().Setenv("BK_CLI_CONTEXT", "test")
+			result := run(failingReader{}, "add", "demo", "https://test.example/mcp")
+			Expect(result.exit).To(Equal(0), result.stderr)
+			Expect(result.json(result.stdout)["data"]).To(HaveKeyWithValue(
+				"config_file", filepath.Join(config.ContextDir("test"), "mcp.json"),
+			))
+			GinkgoT().Setenv("BK_CLI_CONTEXT", "missing")
+			Expect(run(failingReader{}, "list", "--context=prod").exit).To(Equal(0))
+			file := filepath.Join(config.ContextDir("test"), "mcp.json")
+			Expect(run(failingReader{}, "list", "--config", file).exit).To(Equal(0))
+			Expect(config.ActiveContextName()).To(Equal("prod"))
+		})
+
 		It("isolates the same server name across contexts without changing current", func() {
 			Expect(os.MkdirAll(config.ContextDir("test"), 0o700)).To(Succeed())
 			r := run(failingReader{}, "add", "demo", "https://test.example/mcp", "--context", "test")

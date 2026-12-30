@@ -530,9 +530,14 @@ timeout: 60s
 
 操作已配置的 MCP 服务时，按 [MCP 配置规则](mcp-design.md#本地配置与认证)选择配置文件。包括 `mcp search/get` 在内的网关请求通常按以下优先级选择 context。
 
-1. 显式 `--context`
-2. 当前 active context
-3. 如果没有 active 标记但本地已有 context，则回退到第一个现有 context，并把它写回为 active
+1. 显式 `--context NAME`
+2. 进程变量 `BK_CLI_CONTEXT`
+3. 当前 active context
+4. 没有 active 标记时，只有一个 context 才能自动选择。多个 context 时返回错误，提示显式选择，不修改 `current`。
+
+显式名称和进程变量只影响当次选择，不切换 active context。选中的值为空、仅含空白或指向不存在的环境时不得回退。Monitor Profile 绑定仍需与指定部署一致。
+
+网关请求省略 `--stage` 时保持默认值 `prod`。显式值必须是单个非空阶段名，禁止空白、选项形式、路径分隔符、URL 查询或片段分隔符、百分号及点路径段。无效值在命令执行前返回 `invalid_stage`，退出 1。
 
 如果本地还没有任何 context，命令应报错并提示先执行 `bk-cli context init --bk_api_url_tmpl=...`。对于显式指定但不存在的 context，CLI 也应返回错误，而不是静默降级。
 
