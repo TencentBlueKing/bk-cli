@@ -56,6 +56,7 @@ func newPermissionListCmd(deps systemcmd.BuildDeps) *cobra.Command {
 		Short: "List your permission state for one business, optionally one module",
 		Long: `List your own permission state for one business.
 
+Reads the complete tool catalog for each selected module.
 This is a read-only view. requires_resource means a concrete resource is still
 needed; it is neither denial nor grant. Use permission check for one resource.`,
 		Example: "  bk-cli monitor permission list --bk_biz_id <bk_biz_id>\n" +
@@ -72,20 +73,11 @@ needed; it is neither denial nor grant. Use permission check for one resource.`,
 			rows, summary := []map[string]any{}, map[string]int{}
 			for _, current := range names {
 				item := moduleByName(current)
-				reply, err := monitorapi.Call(rt, "lookup_tool", map[string]any{
-					"category":       item.Category,
-					"bk_biz_id":      biz,
-					"available_only": false, "for_cli": true,
-					"page_size": 100,
-				})
-				if err != nil {
-					return err
+				cards, preview, err := readPermissionCatalog(rt, biz, item.Category)
+				if err != nil || preview != nil {
+					return printReply(cmd, preview, err)
 				}
-				if reply.IsDryRun() {
-					return printReply(cmd, reply, nil)
-				}
-				for _, value := range monitorapi.List(monitorapi.Map(reply.Data)["tools"]) {
-					card := monitorapi.Map(value)
+				for _, card := range cards {
 					name, _ := card["name"].(string)
 					if !permissionCardSupported(name, card) {
 						continue
@@ -162,6 +154,7 @@ func newPermissionApplyCmd(deps systemcmd.BuildDeps) *cobra.Command {
 		Short: "Get IAM apply links for missing permissions",
 		Long: `Get apply links for permissions that bk-monitor explicitly reports as missing.
 
+For --module, read the complete module catalog before checking individual tools.
 Open the reported apply_url links and confirm the requests in IAM. Satisfy all
 items under all_of or any one item under any_of.`,
 		Example: "  bk-cli monitor permission apply --bk_biz_id <bk_biz_id> --tool list_alerts\n" +
@@ -230,15 +223,12 @@ func applyModule(cmd *cobra.Command, rt *monitorapi.Runtime, biz, moduleName str
 		return err
 	}
 	item := moduleByName(moduleName)
-	reply, err := monitorapi.Call(rt, "lookup_tool", map[string]any{
-		"category": item.Category, "bk_biz_id": biz, "available_only": false, "for_cli": true, "page_size": 100,
-	})
-	if err != nil || reply.IsDryRun() {
-		return printReply(cmd, reply, err)
+	cards, preview, err := readPermissionCatalog(rt, biz, item.Category)
+	if err != nil || preview != nil {
+		return printReply(cmd, preview, err)
 	}
 	var missing, unresolved []string
-	for _, value := range monitorapi.List(monitorapi.Map(reply.Data)["tools"]) {
-		card := monitorapi.Map(value)
+	for _, card := range cards {
 		name, _ := card["name"].(string)
 		if !permissionCardSupported(name, card) {
 			continue

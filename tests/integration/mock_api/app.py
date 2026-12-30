@@ -454,6 +454,31 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
                 return response
             return jsonify({"result": True, "data": {"path": request.path}})
 
+        if gateway == "bk-monitor" and tail == "mcp/lookup_tool/" and active_scenario() == "MONITOR-028":
+            payload = request_body() or {}
+            if not payload.get("tool_name"):
+                page = payload.get("page", 1)
+                size = payload.get("page_size")
+                if page not in (1, 2) or size != 100 or payload.get("category") != "alert":
+                    return jsonify({"result": False, "message": "unexpected catalog request"}), 400
+                names = [f"unreviewed_{i}" for i in range(100)] if page == 1 else ["list_alerts"]
+                if page == 2 and payload.get("bk_biz_id") == "100101":
+                    names = []
+                return jsonify({
+                    "result": True,
+                    "data": {
+                        "catalog_version": "integration",
+                        "pagination": {"page": page, "page_size": size, "total": 101},
+                        "tools": [
+                            {
+                                "name": name, "risk": "query", "requires_confirmation": False,
+                                "permission_state": "missing" if name == "list_alerts" else "granted",
+                            }
+                            for name in names
+                        ],
+                    },
+                })
+
         if gateway == "bk-monitor" and tail == "mcp/lookup_tool/":
             payload = request_body() or {}
             return jsonify(
