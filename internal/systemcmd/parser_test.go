@@ -19,18 +19,31 @@
 package systemcmd
 
 import (
+	"encoding/json"
+
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )
 
 var _ = Describe("systemcmd parser helpers", func() {
-	It("parses JSON object flags", func() {
-		value, err := ParseJSONObjectFlag("target_server", `{"host_id_list":[1]}`)
+	It("preserves nested JSON numbers when composing a request from flags", func() {
+		value, err := ParseJSONObjectFlag("target_server", `{"host_id_list":[9007199254740993,1.2300,3e+08]}`)
 
 		Expect(err).NotTo(HaveOccurred())
 		Expect(value).To(Equal(map[string]any{
-			"host_id_list": []any{float64(1)},
+			"host_id_list": []any{
+				json.Number("9007199254740993"),
+				json.Number("1.2300"),
+				json.Number("3e+08"),
+			},
 		}))
+	})
+
+	It("rejects trailing JSON or garbage after an object", func() {
+		for _, raw := range []string{`{} {}`, `{} null`, `{} trailing`} {
+			_, err := ParseJSONObjectFlag("target_server", raw)
+			Expect(err).To(MatchError("invalid_argument: target_server must be a valid JSON object"), raw)
+		}
 	})
 
 	It("rejects non-object JSON flag values", func() {

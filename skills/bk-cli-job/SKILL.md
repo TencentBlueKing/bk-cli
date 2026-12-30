@@ -34,6 +34,8 @@ bk-cli job get_job_instance_ip_log --bk_biz_id 2 --job_instance_id 100 --step_in
 
 ### `fast_execute_script`
 
+`--target_server` 接受单个 JSON 对象。主机 ID 可直接使用 JSON 整数。提交前用 `--dry-run` 核对 `request.body.target_server.host_id_list`，避免在拼装参数时用浮点数处理中间结果。
+
 ```bash
 bk-cli job fast_execute_script --bk_biz_id 2 --script_content "echo hello" --script_language shell --account_alias root --target_server '{"host_id_list":[1]}'
 bk-cli job fast_execute_script --bk_biz_id 2 --script_file ./script.sh --script_language shell --account_alias root --target_server '{"host_id_list":[1]}'
