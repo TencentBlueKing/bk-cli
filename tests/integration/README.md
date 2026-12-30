@@ -4,7 +4,8 @@
 
 ## 覆盖策略
 
-- 每个公开的 `system` action 都至少应有一个已提交的 happy-path 用例
+- 每个公开的 `system` action 都要有[成功调用步骤](AGENTS.md#public-action-coverage)。先写完整命令路径，再写参数，明确预期退出码为 0，并在 `checks` 中用 `{path: ok, equals: true}` 检查原始结果。帮助、预览、`--jq` 投影和间接调用不计入成功覆盖。
+- 用 `go test ./cmd -run TestPublicActionCoverage -count=1` 核对已注册命令的成功覆盖。断言需检查 `data` 或 `headers` 中的结果，无响应体时可改为检查准确状态码，例如 204。CI 还会通过 Compose 执行实际用例。
 - 有风险的变更类 action 还应补充有针对性的负向覆盖
 - 负向用例应保持有选择性且有明确目的，默认不追求穷尽
 
@@ -137,6 +138,21 @@ harness 会将报告写入 `tests/integration/artifacts/latest/`：
    通常是先 `context init`，然后 `auth login`，最后执行目标命令。
 5. 只断言能够证明该行为所需的字段。
 6. 单独运行新用例进行验证。
+
+### 用例和断言
+
+每个文件只能包含一份 YAML 文档。场景 ID 必须唯一，且能直接用作单级目录名。同一场景内，步骤名称转为小写并将空格、下划线和斜杠替换成连字符后不能重名，以免覆盖日志。Runner 会拒绝未知字段。
+
+每一步都要写明 `expect.exit_code`，可填非负整数或 `nonzero`。需要检查输出时，在 `expect.checks` 中为每个 `path` 指定至少一种断言。
+
+- `equals` 精确比较值，包括对象和数组中的数值。`equals: null` 要求字段存在且值为 null。
+- `contains` 检查字符串是否包含指定的非空文本。
+- `kind` 可填 `string`、`number`、`bool`、`list`、`map` 或 `'null'`。
+- `length_at_least` 指定非负整数作为长度下限。
+
+纯文本帮助可用 `expect.stdout_contains` 列出需要同时出现的非空文本，无需解析 JSON。
+
+JSON 断言在成功步骤中只检查 stdout。退出码非零时，默认优先检查 stdout，仅在其为空或仅含空白时改查 stderr，也可以用 `expect.stream` 明确指定 `stdout` 或 `stderr`。所选输出流必须恰好包含一个 JSON 值，解析失败时不会切换到另一个流。
 
 ### 最小结构
 

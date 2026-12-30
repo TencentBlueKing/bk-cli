@@ -41,8 +41,10 @@ The file source/target payload is complex; use --body to pass the full JSON requ
 Required body fields: bk_biz_id, file_source_list, file_target_path, target_server.
 Optional: account_alias, account_id, timeout, task_name, download_speed_limit,
 upload_speed_limit, transfer_mode (1=strict, 2=force).`,
-		Example: "  bk-cli job fast_transfer_file \\\n" +
-			"    --body '<json>'",
+		Example: `  bk-cli job fast_transfer_file --dry-run \
+    --body '{"bk_biz_id":2,
+      "file_source_list":[{"files":["/tmp/demo.txt"],"account_alias":"root","host_id":1}],
+      "file_target_path":"/tmp","target_server":{"host_id_list":[2]}}'`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			runtime, err := systemcmd.ResolveRuntime(deps)
 			if err != nil {

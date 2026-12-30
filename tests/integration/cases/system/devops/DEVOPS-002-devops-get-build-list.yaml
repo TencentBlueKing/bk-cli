@@ -26,6 +26,27 @@ steps:
       checks:
         - path: ok
           equals: true
+  - name: preview with a leading global flag and a separated boolean
+    command:
+      - --dry-run
+      - devops
+      - pipeline
+      - get_build_list
+      - --projectId
+      - demo
+      - --pipelineId
+      - pipe-1
+      - --archiveFlag
+      - "false"
+    expect:
+      exit_code: 0
+      checks:
+        - path: dry_run
+          equals: true
+        - path: request.params.archiveFlag
+          equals: false
+        - path: request.params.pipelineId
+          equals: pipe-1
   - name: get build list
     command:
       - devops

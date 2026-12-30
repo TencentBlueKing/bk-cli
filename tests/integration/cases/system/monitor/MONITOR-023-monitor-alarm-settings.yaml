@@ -1,0 +1,73 @@
+id: MONITOR-023
+name: Inspect alarm rules, notifications, shields and action configurations
+tags: [coverage-system_go, suite-integration]
+steps:
+  - name: initialize isolated context
+    command: [context, init, --bk_api_url_tmpl, '${MOCK_API_BASE_URL}/{gateway_name}']
+    expect: {exit_code: 0}
+  - name: login
+    command: [auth, login, --access_token, integration-token]
+    expect: {exit_code: 0}
+  - name: search_alarm_strategies
+    command: [monitor, alarm, search_alarm_strategies, --bk_biz_id, '100100', --with_user_group, 'true']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: true}
+        - {path: data.method, equals: POST}
+        - {path: data.request_path, equals: /bk-monitor/prod/mcp/search_alarm_strategies/}
+        - {path: data.tool_args.with_user_group, equals: true}
+  - name: search_alarm_assign_groups
+    command: [monitor, alarm, search_alarm_assign_groups, --bk_biz_id, '100100', --group_ids, '12,24']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: true}
+        - {path: data.method, equals: POST}
+        - {path: data.request_path, equals: /bk-monitor/prod/mcp/search_alarm_assign_groups/}
+        - {path: data.tool_args.group_ids.1, equals: '24'}
+  - name: search_alarm_notice_groups
+    command: [monitor, alarm, search_alarm_notice_groups, --bk_biz_id, '100100', --name, oncall, --with_detail, 'true']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: true}
+        - {path: data.method, equals: POST}
+        - {path: data.request_path, equals: /bk-monitor/prod/mcp/search_alarm_notice_groups/}
+        - {path: data.tool_args.with_detail, equals: true}
+  - name: search_alarm_shields
+    command: [monitor, alarm, search_alarm_shields, --bk_biz_id, '100100', --is_active, 'true']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: true}
+        - {path: data.method, equals: POST}
+        - {path: data.request_path, equals: /bk-monitor/prod/mcp/search_alarm_shields/}
+        - {path: data.tool_args.is_active, equals: true}
+  - name: get_alarm_shield
+    command: [monitor, alarm, get_alarm_shield, --bk_biz_id, '100100', --id, '32']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: true}
+        - {path: data.method, equals: GET}
+        - {path: data.request_path, equals: /bk-monitor/prod/mcp/get_alarm_shield/}
+        - {path: data.tool_args.id, equals: 32}
+  - name: search_alarm_action_configs
+    command: [monitor, alarm, search_alarm_action_configs, --bk_biz_id, '100100', --page, '1', --page_size, '5']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: true}
+        - {path: data.method, equals: GET}
+        - {path: data.request_path, equals: /bk-monitor/prod/mcp/search_alarm_action_configs/}
+        - {path: data.tool_args.page_size, equals: 5}
+  - name: get_alarm_action_config
+    command: [monitor, alarm, get_alarm_action_config, --bk_biz_id, '100100', --id, '15']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: true}
+        - {path: data.method, equals: GET}
+        - {path: data.request_path, equals: /bk-monitor/prod/mcp/get_alarm_action_config/}
+        - {path: data.tool_args.id, equals: 15}

@@ -22,21 +22,21 @@ package runner
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"encoding/xml"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"reflect"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 
-	json "github.com/goccy/go-json"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -61,38 +61,20 @@ type ExitCodeExpectation struct {
 
 // UnmarshalYAML accepts either an exact integer exit code or the "nonzero" shorthand.
 func (e *ExitCodeExpectation) UnmarshalYAML(node *yaml.Node) error {
-	switch node.Kind {
-	case yaml.ScalarNode:
-		if node.Tag == "!!int" {
-			value, err := strconv.Atoi(node.Value)
-			if err != nil {
-				return err
-			}
-			e.Mode = ExitCodeExact
-			e.Value = value
-			return nil
-		}
-
-		switch strings.TrimSpace(node.Value) {
-		case "", "0":
-			e.Mode = ExitCodeExact
-			e.Value = 0
-			return nil
-		case "nonzero":
-			e.Mode = ExitCodeNonZero
-			return nil
-		default:
-			value, err := strconv.Atoi(node.Value)
-			if err != nil {
-				return fmt.Errorf("unsupported exit_code value %q", node.Value)
-			}
-			e.Mode = ExitCodeExact
-			e.Value = value
-			return nil
-		}
-	default:
-		return fmt.Errorf("exit_code must be a scalar value")
+	if node.ShortTag() == "!!str" && node.Value == "nonzero" {
+		e.Mode = ExitCodeNonZero
+		return nil
 	}
+	if node.ShortTag() != "!!int" {
+		return fmt.Errorf("exit_code must be an integer or nonzero, got %q", node.Value)
+	}
+	value, err := strconv.Atoi(node.Value)
+	if err != nil || value < 0 {
+		return fmt.Errorf("invalid exit_code %q", node.Value)
+	}
+	e.Mode = ExitCodeExact
+	e.Value = value
+	return nil
 }
 
 // Matches reports whether code satisfies the configured exit-code expectation.
@@ -136,9 +118,11 @@ type Step struct {
 }
 
 type Expectation struct {
-	ExitCode ExitCodeExpectation `yaml:"exit_code"`
-	Category string              `yaml:"category"`
-	Checks   []Check             `yaml:"checks"`
+	StdoutContains []string            `yaml:"stdout_contains,omitempty"`
+	Stream         string              `yaml:"stream,omitempty"`
+	ExitCode       ExitCodeExpectation `yaml:"exit_code"`
+	Category       string              `yaml:"category"`
+	Checks         []Check             `yaml:"checks"`
 }
 
 type Check struct {
@@ -147,6 +131,7 @@ type Check struct {
 	Kind          string `yaml:"kind"`
 	LengthAtLeast *int   `yaml:"length_at_least"`
 	Equals        any    `yaml:"equals"`
+	equalsSet     bool
 }
 
 type ExecutionResult struct {
@@ -268,10 +253,22 @@ func LoadCases(root string) ([]CaseFile, error) {
 		}
 
 		var item CaseFile
-		if err := yaml.Unmarshal(data, &item); err != nil {
+		decoder := yaml.NewDecoder(bytes.NewReader(data))
+		decoder.KnownFields(true)
+		if err := decoder.Decode(&item); err != nil {
 			return fmt.Errorf("parse %s: %w", absolutePath(root, path), err)
 		}
+		if err := decoder.Decode(new(yaml.Node)); !errors.Is(err, io.EOF) {
+			return fmt.Errorf("%s: expected exactly one YAML document", absolutePath(root, path))
+		}
 		item.Path = absolutePath(root, path)
+		var doc yaml.Node
+		if err := yaml.Unmarshal(data, &doc); err != nil {
+			return fmt.Errorf("parse %s: %w", item.Path, err)
+		}
+		if err := validateCaseNodes(&doc, "case"); err != nil {
+			return fmt.Errorf("%s: %w", item.Path, err)
+		}
 		if err := validateCase(item); err != nil {
 			return fmt.Errorf("%s: %w", item.Path, err)
 		}
@@ -286,15 +283,53 @@ func LoadCases(root string) ([]CaseFile, error) {
 		return nil, err
 	}
 
+	if len(cases) == 0 {
+		return nil, fmt.Errorf("no integration cases found under %s", root)
+	}
 	sort.Slice(cases, func(i, j int) bool {
 		return cases[i].ID < cases[j].ID
 	})
 	return cases, nil
 }
 
+// yaml.v3 silently drops null elements from slices of values and turns null
+// strings into "". Inspect the source nodes for those cases. An equals value
+// is JSON data, where nulls (including array elements) are meaningful.
+func validateCaseNodes(node *yaml.Node, field string) error {
+	if node.Kind == yaml.AliasNode {
+		node = node.Alias
+	}
+	switch node.Kind {
+	case yaml.DocumentNode, yaml.SequenceNode:
+		for _, child := range node.Content {
+			if err := validateCaseNodes(child, field); err != nil {
+				return err
+			}
+		}
+	case yaml.MappingNode:
+		for i := 0; i < len(node.Content); i += 2 {
+			key := node.Content[i].Value
+			if key != "equals" && key != "env" {
+				if err := validateCaseNodes(node.Content[i+1], key); err != nil {
+					return err
+				}
+			}
+		}
+	case yaml.ScalarNode:
+		if node.ShortTag() == "!!null" || (field == "stream" && node.Value == "") {
+			return fmt.Errorf("line %d: invalid empty value in %s", node.Line, field)
+		}
+	}
+	return nil
+}
+
 func validateCase(item CaseFile) error {
 	if strings.TrimSpace(item.ID) == "" {
 		return errors.New("missing case id")
+	}
+	// Each case owns one directory under runtime, keyed by its ID.
+	if !filepath.IsLocal(item.ID) || filepath.Base(item.ID) != item.ID || item.ID == "." {
+		return fmt.Errorf("invalid case id %q", item.ID)
 	}
 	if strings.TrimSpace(item.Name) == "" {
 		return errors.New("missing case name")
@@ -302,12 +337,47 @@ func validateCase(item CaseFile) error {
 	if len(item.Steps) == 0 {
 		return errors.New("case must define at least one step")
 	}
+	logNames := make(map[string]string)
 	for index, step := range item.Steps {
 		if strings.TrimSpace(step.Name) == "" {
 			return fmt.Errorf("step %d is missing name", index+1)
 		}
-		if len(step.Command) == 0 {
+		logName := sanitizeName(step.Name)
+		if previous, ok := logNames[logName]; ok {
+			return fmt.Errorf("steps %q and %q share log name %q", previous, step.Name, logName)
+		}
+		logNames[logName] = step.Name
+		if len(step.Command) == 0 || strings.TrimSpace(step.Command[0]) == "" {
 			return fmt.Errorf("step %q is missing command", step.Name)
+		}
+		if step.Expect.ExitCode.Mode == "" {
+			return fmt.Errorf("step %q is missing expect.exit_code", step.Name)
+		}
+		if err := step.Expect.validate(); err != nil {
+			return fmt.Errorf("step %q: %w", step.Name, err)
+		}
+	}
+	return nil
+}
+
+func (e Expectation) validate() error {
+	switch e.Stream {
+	case "", "stdout":
+	case "stderr":
+		if e.ExitCode.Matches(0) && len(e.Checks) > 0 {
+			return errors.New("success checks must use stdout")
+		}
+	default:
+		return fmt.Errorf("invalid stream %q", e.Stream)
+	}
+	for _, fragment := range e.StdoutContains {
+		if strings.TrimSpace(fragment) == "" {
+			return errors.New("stdout_contains requires nonblank fragments")
+		}
+	}
+	for i, check := range e.Checks {
+		if err := check.validate(); err != nil {
+			return fmt.Errorf("check %d: %w", i+1, err)
 		}
 	}
 	return nil
@@ -352,6 +422,9 @@ func resolveCasePath(root, requested string) []string {
 
 // EvaluateExpectations validates one step result against its declarative checks.
 func EvaluateExpectations(result ExecutionResult, expect Expectation) error {
+	if err := expect.validate(); err != nil {
+		return &ExpectationError{Category: CategoryExpectation, Message: err.Error()}
+	}
 	if !expect.ExitCode.Matches(result.ExitCode) {
 		return &ExpectationError{
 			Category: CategoryCLIExecution,
@@ -366,13 +439,24 @@ func EvaluateExpectations(result ExecutionResult, expect Expectation) error {
 
 	var envelope any
 	if len(expect.Checks) > 0 {
-		var ok bool
-		envelope, ok = parseEnvelope(result)
-		if !ok {
+		stream := expect.Stream
+		if stream == "" {
+			stream = "stdout"
+			if result.ExitCode != 0 && strings.TrimSpace(result.Stdout) == "" {
+				stream = "stderr"
+			}
+		}
+		raw := result.Stdout
+		if stream == "stderr" {
+			raw = result.Stderr
+		}
+		decoder := json.NewDecoder(strings.NewReader(raw))
+		decoder.UseNumber()
+		if decoder.Decode(&envelope) != nil || !errors.Is(decoder.Decode(new(any)), io.EOF) {
 			return &ExpectationError{
 				Category: CategoryCLIExecution,
-				Message:  "expected JSON envelope in stdout or stderr",
-				Details:  strings.TrimSpace(firstNonEmpty(result.Stdout, result.Stderr)),
+				Message:  "expected exactly one JSON value in " + stream,
+				Details:  strings.TrimSpace(raw),
 			}
 		}
 	}
@@ -382,12 +466,20 @@ func EvaluateExpectations(result ExecutionResult, expect Expectation) error {
 		category = CategoryExpectation
 	}
 
+	for _, fragment := range expect.StdoutContains {
+		if !strings.Contains(result.Stdout, fragment) {
+			return &ExpectationError{
+				Category: category,
+				Message:  fmt.Sprintf("expected stdout to contain %q", fragment),
+			}
+		}
+	}
 	for _, check := range expect.Checks {
 		actual, err := lookupPath(envelope, check.Path)
 		if err != nil {
 			return &ExpectationError{Category: category, Message: err.Error()}
 		}
-		if check.Equals != nil && !valuesEqual(actual, check.Equals) {
+		if (check.equalsSet || check.Equals != nil) && !valuesEqual(actual, check.Equals) {
 			return &ExpectationError{
 				Category: category,
 				Message: fmt.Sprintf(
@@ -700,19 +792,6 @@ func printSelection(cases []CaseFile) error {
 	return nil
 }
 
-func parseEnvelope(result ExecutionResult) (any, bool) {
-	for _, candidate := range []string{result.Stdout, result.Stderr} {
-		if strings.TrimSpace(candidate) == "" {
-			continue
-		}
-		var value any
-		if err := json.Unmarshal([]byte(candidate), &value); err == nil {
-			return value, true
-		}
-	}
-	return nil, false
-}
-
 func lookupPath(value any, path string) (any, error) {
 	if path == "" {
 		return value, nil
@@ -739,68 +818,6 @@ func lookupPath(value any, path string) (any, error) {
 	return current, nil
 }
 
-func valuesEqual(actual, expected any) bool {
-	if bothNumeric(actual, expected) {
-		return toFloat64(actual) == toFloat64(expected)
-	}
-	return reflect.DeepEqual(normalizeValue(actual), normalizeValue(expected))
-}
-
-func normalizeValue(value any) any {
-	switch typed := value.(type) {
-	case map[string]any:
-		normalized := make(map[string]any, len(typed))
-		for key, item := range typed {
-			normalized[key] = normalizeValue(item)
-		}
-		return normalized
-	case []any:
-		items := make([]any, 0, len(typed))
-		for _, item := range typed {
-			items = append(items, normalizeValue(item))
-		}
-		return items
-	default:
-		return value
-	}
-}
-
-func bothNumeric(left, right any) bool {
-	return isNumeric(left) && isNumeric(right)
-}
-
-func isNumeric(value any) bool {
-	switch value.(type) {
-	case int, int32, int64, uint, uint32, uint64, float32, float64:
-		return true
-	default:
-		return false
-	}
-}
-
-func toFloat64(value any) float64 {
-	switch typed := value.(type) {
-	case int:
-		return float64(typed)
-	case int32:
-		return float64(typed)
-	case int64:
-		return float64(typed)
-	case uint:
-		return float64(typed)
-	case uint32:
-		return float64(typed)
-	case uint64:
-		return float64(typed)
-	case float32:
-		return float64(typed)
-	case float64:
-		return typed
-	default:
-		return 0
-	}
-}
-
 func kindOf(value any) string {
 	switch value.(type) {
 	case []any:
@@ -813,10 +830,9 @@ func kindOf(value any) string {
 		return "bool"
 	case nil:
 		return "null"
+	case json.Number:
+		return "number"
 	default:
-		if isNumeric(value) {
-			return "number"
-		}
 		return "unknown"
 	}
 }

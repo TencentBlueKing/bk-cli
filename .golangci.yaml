@@ -17,6 +17,7 @@ linters:
     - nilnesserr
     - ineffassign
     - unused
+    - forbidigo
     - durationcheck
     - errorlint
     - noctx
@@ -44,6 +45,23 @@ linters:
     # security
     - gosec
   settings:
+    forbidigo:
+      analyze-types: true
+      forbid:
+        - pattern: '^http\.((Client\.)?(Get|Post|PostForm|Head|Do)|NewRequest(WithContext)?|(Transport|RoundTripper)\.RoundTrip)$'
+          pkg: '^net/http$'
+          msg: Use systemcmd.ExecuteRequest or syslib.ExecuteRequest.
+        - pattern: '^api\.(NewClient|Client\.Do|Request\.Build|BuildURL|BuildAuthHeaders)$'
+          pkg: '^github\.com/TencentBlueKing/bk-cli/internal/api$'
+          msg: Let the shared executor build and send the request.
+        - pattern: '^credential\.(LoadFromFile|Save|Delete)$'
+          msg: Use runtime.EnsureCredential and leave credential changes to auth.
+        - pattern: '^((system|requestexec)\.ResolveRuntime(WithOptions)?|requestexec\.Execute(RawAPI)?Request)$'
+          msg: Use systemcmd.ResolveRuntime and systemcmd.ExecuteRequest.
+        - pattern: '^(fmt\.Print(f|ln)?|print(ln)?|os\.Std(out|err)|cobra\.Command\.(Print(Err)?(f|ln)?|OutOrStdout|ErrOrStderr)|output\.Envelope\.(Print(Err)?|WriteJSON))$'
+          msg: Write results with output.WriteCommandEnvelope and diagnostics with output.WriteCommandError.
+        - pattern: '^(os\.Exit|log\.(Logger\.)?Fatal(f|ln)?)$'
+          msg: Return an error to the command entry point.
     staticcheck:
       checks:
         - all
@@ -101,11 +119,18 @@ linters:
       confidence: medium
   exclusions:
     generated: lax
-    # rules:
-      # # MCP docs contain embedded long markdown/code blocks by design.
-      # - path: internal/xxxx/xxxx.go
-        # linters:
-          # - lll
+    rules:
+      - path-except: '^cmd/(system|shortcut)/'
+        linters: [forbidigo]
+      - path: '^cmd/system/testutil/'
+        linters: [forbidigo]
+      # Registration owns the warning writer and the body-schema help renderer.
+      - path: '^cmd/system/register\.go$'
+        text: 'os\.Stderr|OutOrStdout'
+        linters: [forbidigo]
+      - path: '^cmd/system/guidance\.go$'
+        text: 'OutOrStdout'
+        linters: [forbidigo]
 
 issues:
   uniq-by-line: false

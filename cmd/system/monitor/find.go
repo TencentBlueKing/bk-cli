@@ -79,8 +79,8 @@ candidate. Diagnostic options only apply to metrics. Hyphenated forms such as --
 			"  bk-cli monitor find --type space --keyword 蓝鲸\n" +
 			"  bk-cli monitor find --type index_set,log_collector --bk_biz_id 2 --keyword kafka\n" +
 			"  bk-cli monitor find --type log_collector --bk_biz_id 2 --keyword kafka --page 2\n" +
-			"  bk-cli monitor find --type metric --bk_biz_id 2 --alert-id <alert_id>\n" +
-			"  bk-cli monitor find --type metric --bk_biz_id 2 --alert-id <alert_id> --table-id <table_id>",
+			"  bk-cli monitor find --type metric --bk_biz_id 2 --alert-id demo-alert-1\n" +
+			"  bk-cli monitor find --type metric --bk_biz_id 2 --alert-id demo-alert-1 --table-id example.table",
 		Args: cobra.NoArgs,
 		RunE: runMonitor(deps, func(cmd *cobra.Command, rt *monitorapi.Runtime) error {
 			if p := currentProfile(cmd); p != nil && opts.biz == "" {

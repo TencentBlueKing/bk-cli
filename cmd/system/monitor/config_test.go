@@ -152,6 +152,17 @@ var _ = Describe("monitor configuration commands", func() {
 		}
 	})
 
+	It("requires explicit confirmation before any request for every registered change", func() {
+		start(func(http.ResponseWriter, *http.Request) { Fail("unconfirmed change sent") })
+		for _, change := range catalogData.Changes {
+			cmd := newConfigCmd(change, systemtest.BuildDeps(false))
+			setFlags(cmd, "body", `{"bk_biz_id":"2","confirm":true}`)
+			_, err := runProfileCommand(cmd)
+			Expect(err).To(MatchError(ContainSubstring("confirmation_required")), change.Name)
+		}
+		Expect(calls.Load()).To(BeZero())
+	})
+
 	It("refuses implicit authorization, malformed JSON and mismatched targets before sending", func() {
 		start(func(http.ResponseWriter, *http.Request) { Fail("invalid change sent") })
 		for _, bad := range []struct {

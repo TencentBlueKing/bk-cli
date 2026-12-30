@@ -82,8 +82,8 @@ actions:
         description: "Page size (default 20, max 100)"
         required: false
     examples:
-      - "bk-cli devops pipeline get_build_list --projectId myproject --pipelineId p-xxx"
-      - "bk-cli devops pipeline get_build_list --projectId myproject --pipelineId p-xxx --status SUCCEED --page 1 --pageSize 50"
+      - "bk-cli devops pipeline get_build_list --projectId myproject --pipelineId p-abc123def456"
+      - "bk-cli devops pipeline get_build_list --projectId myproject --pipelineId p-abc123def456 --status SUCCEED --page 1 --pageSize 50"
 
   - name: get_build_status
     description: "Get build status details, including stageStatus"
@@ -105,7 +105,7 @@ actions:
         description: "Build ID (string starting with b-)"
         required: true
     examples:
-      - "bk-cli devops pipeline get_build_status --projectId myproject --buildId b-xxx"
+      - "bk-cli devops pipeline get_build_status --projectId myproject --buildId b-abc123def456"
 
   - name: get_build_start_info
     description: "Get manual build startup parameters"
@@ -127,7 +127,7 @@ actions:
         description: "Pipeline ID"
         required: true
     examples:
-      - "bk-cli devops pipeline get_build_start_info --projectId myproject --pipelineId p-xxx"
+      - "bk-cli devops pipeline get_build_start_info --projectId myproject --pipelineId p-abc123def456"
 
   - name: get_artifactory_list
     description: "Get files by metadata"
@@ -163,6 +163,8 @@ actions:
         type: int
         description: "Page size"
         required: true
+    examples:
+      - "bk-cli devops pipeline get_artifactory_list --projectId myproject --pipelineId p-abc123def456 --buildId b-abc123def456 --page 1 --pageSize 20"
 
   - name: get_artifactory_user_download_url
     description: "Get a user download URL"
@@ -188,6 +190,8 @@ actions:
         type: string
         description: "Artifact path"
         required: true
+    examples:
+      - "bk-cli devops pipeline get_artifactory_user_download_url --projectId myproject --artifactoryType PIPELINE --path /demo/pkg.tgz"
 
   - name: get_artifactory_third_party_download_url
     description: "Get a third-party server-side download URL for pipeline artifacts"
@@ -218,6 +222,8 @@ actions:
         type: int
         description: "Expiration time in seconds"
         required: false
+    examples:
+      - "bk-cli devops pipeline get_artifactory_third_party_download_url --projectId myproject --artifactoryType PIPELINE --path /demo/pkg.tgz --ttl 600"
 
   - name: get_view_pipelines
     description: "Get the pipeline orchestration list for a view"
@@ -263,3 +269,5 @@ actions:
         type: string
         description: "Sort type: NAME, CREATE_TIME, UPDATE_TIME, LAST_EXEC_TIME"
         required: false
+    examples:
+      - "bk-cli devops pipeline get_view_pipelines --projectId myproject --viewId allPipeline --page 1 --pageSize 20"

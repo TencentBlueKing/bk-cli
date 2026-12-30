@@ -55,8 +55,8 @@ func permissionLines(item tool) []string {
 		lines = append(lines, line)
 	}
 	lines = append(lines,
-		"Check:  bk-cli monitor permission check --bk_biz_id <bk_biz_id> --tool "+item.Name,
-		"Apply:  bk-cli monitor permission apply --bk_biz_id <bk_biz_id> --tool "+item.Name,
+		"Check:  bk-cli monitor permission check --bk_biz_id 2 --tool "+item.Name,
+		"Apply:  bk-cli monitor permission apply --bk_biz_id 2 --tool "+item.Name,
 	)
 	return lines
 }
@@ -119,7 +119,7 @@ func modulePermissionHelp(moduleName string) string {
 		"Read permissions: MCP is checked first. Native fallback depends on the server configuration.",
 		"Actions used by this module:",
 		"  " + strings.Join(actions, "\n  "),
-		"List:   bk-cli monitor permission list --bk_biz_id <bk_biz_id> --module " + moduleName,
-		"Apply:  bk-cli monitor permission apply --bk_biz_id <bk_biz_id> --module " + moduleName,
+		"List:   bk-cli monitor permission list --bk_biz_id 2 --module " + moduleName,
+		"Apply:  bk-cli monitor permission apply --bk_biz_id 2 --module " + moduleName,
 	}, "\n")
 }

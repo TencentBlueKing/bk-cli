@@ -741,7 +741,7 @@ YAML action 参数不得使用 `in: body`。请求级输入通过命令 flags �
 - `actions`: 动作列表。
 - `authConfig`: 必填，声明该 action 的应用认证、用户认证和资源权限校验要求。
 - `params`: 定义 `path`/`query` flags，以及可选的 `header` 帮助元数据、类型、描述、默认值和 required 语义。
-- `examples`: 直接注入帮助说明。
+- `examples`：公开 action 必须提供至少一条使用完整注册路径、必填参数和具体示例值的命令。Go action 用 Cobra `Example` 保持相同行为。
 - `body_schema`: 可选，仅用于帮助文本；不参与请求执行。默认 help 只展示 schema 查看提示，完整 schema 通过 `-h --body-schema` 展示。适合 body 复杂但 action 本身仍然只是一次 API 调用的 YAML-driven action。
 - `body_required`: 可选，表示该 YAML action 执行时必须显式提供非空 `--body`。省略时 `--body` 仍是可选共享输入。
 

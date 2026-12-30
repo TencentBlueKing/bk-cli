@@ -41,8 +41,10 @@ The file_list entries in --body should contain file_name and content fields,
 where content is the Base64-encoded file content.
 Required body fields: bk_biz_id, file_list, file_target_path, target_server.
 Optional: account_alias, account_id, timeout, task_name.`,
-		Example: "  bk-cli job push_config_file \\\n" +
-			"    --body '<json>'",
+		Example: `  bk-cli job push_config_file --dry-run \
+    --body '{"bk_biz_id":2,
+      "file_list":[{"file_name":"app.conf","content":"aGVsbG8="}],
+      "file_target_path":"/tmp/demo","target_server":{"host_id_list":[2]}}'`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			runtime, err := systemcmd.ResolveRuntime(deps)
 			if err != nil {

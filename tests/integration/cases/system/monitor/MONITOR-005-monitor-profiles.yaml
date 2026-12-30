@@ -7,12 +7,14 @@ steps:
     expect:
       exit_code: 0
       checks:
+        - {path: ok, equals: true}
         - {path: data.profiles.0.name, equals: ns-a}
   - name: offline resolved profile
     command: [monitor, profile, show, --profile, worker, --profile_file, /workspace/tests/integration/fixtures/monitor-profiles.yaml]
     expect:
       exit_code: 0
       checks:
+        - {path: ok, equals: true}
         - {path: data.log.index_set_id, equals: 101003}
   - name: init
     command: [context, init, --bk_api_url_tmpl, '${MOCK_API_BASE_URL}/{gateway_name}']
@@ -44,12 +46,14 @@ steps:
     expect:
       exit_code: 0
       checks:
+        - {path: ok, equals: true}
         - {path: data.tool_args.index_set_id, equals: 111}
   - name: permission check reuses profile scope
     command: [monitor, permission, check, --profile, worker, --profile_file, /workspace/tests/integration/fixtures/monitor-profiles.yaml, --tool, get_index_set_fields]
     expect:
       exit_code: 0
       checks:
+        - {path: ok, equals: true}
         - {path: data.decision, equals: ready}
         - {path: data.steps.2.resource_context.index_set_id, equals: 101003}
   - name: profile preflight reads metadata but no log payload
@@ -64,6 +68,7 @@ steps:
     expect:
       exit_code: 0
       checks:
+        - {path: ok, equals: true}
         - {path: data.ok, equals: true}
         - {path: data.checks.3.name, equals: authenticated_api}
         - {path: data.checks.3.status, equals: pass}

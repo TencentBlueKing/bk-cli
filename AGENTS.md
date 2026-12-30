@@ -20,10 +20,18 @@ If the repo provides `.envrc`, source it before running Go commands.
 ```bash
 if [ -f .envrc ]; then source .envrc; fi
 make fmt
-make lint
-make test
-make test-cover
-make build
+make check
+```
+
+Use `make check` before handing off changes. It runs `make lint` and `make test`,
+reports failures from both and builds only after both pass. It leaves source and
+the local binary unchanged. Use `make build` when you need a binary.
+CI also runs `make test-cover`, the Compose suite and the following local HTTP
+comparison for every YAML action. The comparison is deliberately outside the
+default development loop.
+
+```bash
+go test -tags=yamlcontract ./cmd -run '^TestYAMLActionContracts$' -count=1
 ```
 
 Fallback direct commands:
@@ -38,6 +46,11 @@ For integration coverage, follow the [Verification Workflow](tests/integration/A
 It defines the required checks for both Docker Compose and local execution
 without usable Docker. Use that policy when extending systems or applying
 the checklist in `.agents/skills/create-bk-cli-system/SKILL.md`.
+
+Every public system action needs a [successful integration step](tests/integration/AGENTS.md#public-action-coverage).
+The [coverage test](cmd/action_coverage_test.go) compares the live command tree
+with checked-in cases. Keep [high-risk failure scenarios](cmd/high_risk_test.go)
+for operations that require confirmation or cannot be safely retried.
 
 ## Core mental model
 
@@ -60,6 +73,8 @@ main.go      -> thin entry point
 Rules that should stay true:
 
 - `internal/*` must never import `cmd/*`
+- keep system implementations independent of other systems, root commands and shortcuts
+- production code must not import test helpers
 - avoid circular dependencies
 - keep command logic thin when reusable behavior can live in `internal/*`
 - prefer predictable machine-facing contracts over clever CLI shortcuts
@@ -165,7 +180,7 @@ The flow is:
 3. add the new system spec to `systemCatalog()`
 4. if system-level YAML actions exist, keep them at `cmd/system/<system>/actions.yaml`
 5. if system-level Go actions exist, register them from the system spec
-6. if the system has one-level subsystems, add subsystem specs under `SystemSpec.Subsystems`; each subsystem keeps its own `spec.go`, optional `actions.yaml`, and optional Go actions under `cmd/system/<system>/<subsystem>/`
+6. register one-level subsystem specs under `SystemSpec.Subsystems` using the [subsystem layout](#subsystem-command-groups) below
 
 A system with no subcommands is skipped instead of being added as an empty parent.
 
@@ -212,9 +227,18 @@ A public system may optionally expose one subsystem level:
 bk-cli <system> <subsystem> <action>
 ```
 
-Use this when a large system has clear modules, such as the existing `devops pipeline`, `devops codecc`, and `devops stream` groups. Do not create deeper nesting. A parent system may still have its own YAML or Go actions, and the parent may also have subsystem children. Each subsystem owns its own YAML and Go action registration; subsystem YAML must declare its own `gateway_name` because different subsystems can call different API gateways.
+Use this when a large system has clear modules, such as the existing `devops pipeline`, `devops codecc`, and `devops stream` groups. Do not create deeper nesting. A parent system may still have its own YAML or Go actions, and the parent may also have subsystem children. Each subsystem registers its own actions. Keep its YAML at `cmd/system/<system>/<subsystem>/actions.yaml` with its own `name` and `gateway_name`.
+
+- Use a separate subpackage with `spec.go`, Go actions and tests when each module owns its implementation, as in [DevOps](cmd/system/devops/spec.go).
+- For repeated registration or catalog-driven commands, a factory in the system package can return a spec per subsystem. Keep shared builders and tests there. See [SOPS](cmd/system/sops/spec.go) and [Monitor](cmd/system/monitor/spec.go). No empty subpackage or forwarding `spec.go` is needed.
 
 Direct child names under the same parent must not conflict. A system action named `pipeline` conflicts with a subsystem named `pipeline`, but `devops pipeline list` and `devops codecc list` may coexist.
+
+### System action examples
+
+Every public action needs a complete command in YAML `examples` or Cobra `Example`. Use the exact registered path, including the subsystem when present. Cover retained flat paths separately. Include required flags, concrete synthetic values and valid shell-quoted JSON. Avoid angle-bracket placeholders and abbreviated payloads. Explain required input files and prefer `--dry-run` for writes.
+
+Run `go test ./cmd -run 'TestSystemHelpExamples|TestSkillExamples' -count=1` to check paths, placeholders, registered flags and their types, Cobra-required flags, YAML `body_required` and inline JSON bodies. The check parses literal arguments only. It does not read input files or run commands. Inspect the built command's `-h` and validate changed examples with isolated inputs and `--dry-run` where supported. Use local fixtures when an operation needs a server.
 
 ### YAML-driven action contract
 
@@ -310,6 +334,10 @@ When a Go-implemented action supports both named flags and raw `--body`, treat `
 
 `api`, public system actions, MCP subcommands, and `skills search/download/install` register `output.AddJQFlag(cmd)` locally. Go actions inherit it through `AddCommonRequestFlags` / `AddCommonRequestFlagsWithoutBody`; YAML actions register it in their builder. `skills list/read` keep their existing output and do not support `--jq`. `jq` is reserved for generated flags.
 
+Keep command-specific diagnostics in the caller. For a custom failure envelope,
+use `output.WriteCommandError(cmd, env, exitCode)` to write stderr exactly once.
+Return the resulting error to the entry point.
+
 Write final request results through `output.WriteCommandEnvelope(cmd, env)` (or `WriteCommandEnvelopeWithMetadata` for command-local provenance), after any result checks, redaction, response mutation, or pagination aggregation. Keep intermediate requests in the shared request layer without projecting them. The output helper compiles during flag parsing, buffers JSON Lines with finite execution/output budgets, bypasses failed envelopes, and preserves completed request results on projection failures. Keep unsupported commands explicit instead of adding a root flag that can be silently ignored. Detailed semantics are defined in `docs/design.md`.
 
 ## MCP command boundary
@@ -401,17 +429,19 @@ Update other docs only when the change affects their own scope or makes existing
 - `tests/integration/AGENTS.md`: only when integration-case authoring or layout guidance changes. Adding integration cases alone does not trigger an update.
 - `.agents/skills/create-bk-cli-system/SKILL.md`: only when system-extension workflow or must-check guidance changes; refer to this policy instead of maintaining a separate unconditional documentation checklist.
 
-If `README.md` changes, update `README_EN.md` too.
+When a README change affects both languages, update both versions. A Chinese-only
+edit triggers a CI reminder. Wording fixes can stay in one language.
+Keep process notes out of `docs/proposals/`, `docs/plans/`,
+`docs/superpowers/plans/` and `docs/superpowers/specs/`. Shared runtime,
+checks and public documentation are listed in [CODEOWNERS](.github/CODEOWNERS).
 
 ## Change checklist
 
 When finishing a code or CLI-surface change, verify all relevant items:
 
 - run `make fmt`
-- run `make lint`
-- run `make test`
+- run `make check`
 - run `make test-cover` when coverage-sensitive code or thresholds changed
-- run `make build`
 - update the corresponding system usage skill for command/flag/example changes; apply Documentation sync rules to other user-facing docs
 - update agent guidance when architectural or extension rules or recorded facts changed
 - add or update necessary system integration cases when system behavior changes; update `tests/integration/AGENTS.md` only when authoring or layout guidance changes

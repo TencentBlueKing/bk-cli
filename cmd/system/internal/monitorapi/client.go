@@ -1083,12 +1083,9 @@ func PrintFailure(cmd *cobra.Command, err error, details ...map[string]any) erro
 	if len(decision.Steps) > 0 {
 		data["steps"] = decision.Steps
 	}
-	_ = (&output.Envelope{
-		OK:    false,
-		Data:  data,
-		Error: &output.ErrorDetail{Code: decision.Code, Message: decision.Message},
-	}).WriteJSON(cmd.ErrOrStderr())
-	return &output.CLIError{ExitCode: decision.ExitCode, Code: decision.Code, Message: decision.Message}
+	env := output.Err(decision.Code, decision.Message, "")
+	env.Data = data
+	return output.WriteCommandError(cmd, env, decision.ExitCode)
 }
 
 // Print writes a compact success envelope, or the dry-run request preview.

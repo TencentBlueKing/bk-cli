@@ -1,0 +1,128 @@
+id: MONITOR-026
+name: Inspect log collectors, ETL and log extraction targets
+tags: [coverage-system_go, suite-integration]
+steps:
+  - name: initialize isolated context
+    command: [context, init, --bk_api_url_tmpl, '${MOCK_API_BASE_URL}/{gateway_name}']
+    expect: {exit_code: 0}
+  - name: login
+    command: [auth, login, --access_token, integration-token]
+    expect: {exit_code: 0}
+  - name: list_log_collectors
+    command: [monitor, collect, list_log_collectors, --bk_biz_id, '100100', --keyword, checkout]
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: true}
+        - {path: data.method, equals: GET}
+        - {path: data.request_path, equals: /bk-monitor/prod/mcp/list_log_collectors/}
+        - {path: data.tool_args.keyword, equals: checkout}
+  - name: find_log_collectors
+    command: [monitor, collect, find_log_collectors, --bk_biz_id, '100100', --keyword, checkout]
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: true}
+        - {path: data.method, equals: GET}
+        - {path: data.request_path, equals: /bk-monitor/prod/mcp/find_log_collectors/}
+        - {path: data.tool_args.keyword, equals: checkout}
+  - name: get_log_collector
+    command: [monitor, collect, get_log_collector, --bk_biz_id, '100100', --collector_config_id, '21']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: true}
+        - {path: data.method, equals: GET}
+        - {path: data.request_path, equals: /bk-monitor/prod/mcp/get_log_collector/}
+        - {path: data.tool_args.collector_config_id, equals: 21}
+  - name: get_log_collector_status
+    command: [monitor, collect, get_log_collector_status, --bk_biz_id, '100100', --collector_config_id, '21']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: true}
+        - {path: data.method, equals: POST}
+        - {path: data.request_path, equals: /bk-monitor/prod/mcp/get_log_collector_status/}
+        - {path: data.tool_args.collector_config_id, equals: 21}
+  - name: list_log_index_set_groups
+    command: [monitor, collect, list_log_index_set_groups, --bk_biz_id, '100100']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: true}
+        - {path: data.method, equals: GET}
+        - {path: data.request_path, equals: /bk-monitor/prod/mcp/list_log_index_set_groups/}
+        - {path: data.tool_args.bk_biz_id, equals: '100100'}
+  - name: get_log_index_set
+    command: [monitor, collect, get_log_index_set, --bk_biz_id, '100100', --index_set_id, '101003']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: true}
+        - {path: data.method, equals: GET}
+        - {path: data.request_path, equals: /bk-monitor/prod/mcp/get_log_index_set/}
+        - {path: data.tool_args.index_set_id, equals: 101003}
+  - name: list_third_party_es_clusters
+    command: [monitor, collect, list_third_party_es_clusters, --bk_biz_id, '100100']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: true}
+        - {path: data.method, equals: GET}
+        - {path: data.request_path, equals: /bk-monitor/prod/mcp/list_third_party_es_clusters/}
+        - {path: data.tool_args.bk_biz_id, equals: '100100'}
+  - name: list_result_tables
+    command: [monitor, collect, list_result_tables, --bk_biz_id, '100100', --scenario_id, es]
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: true}
+        - {path: data.method, equals: GET}
+        - {path: data.request_path, equals: /bk-monitor/prod/mcp/list_result_tables/}
+        - {path: data.tool_args.scenario_id, equals: es}
+  - name: preview_log_etl
+    command: [monitor, collect, preview_log_etl, --bk_biz_id, '100100', --etl_config, bk_log_json, --data, '{"level":"info"}']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: true}
+        - {path: data.method, equals: POST}
+        - {path: data.request_path, equals: /bk-monitor/prod/mcp/preview_log_etl/}
+        - {path: data.tool_args.etl_config, equals: bk_log_json}
+        - {path: data.tool_args.data, equals: '{"level":"info"}'}
+  - name: list_log_extract_topology
+    command: [monitor, extract, list_log_extract_topology, --bk_biz_id, '100100']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: true}
+        - {path: data.method, equals: POST}
+        - {path: data.request_path, equals: /bk-monitor/prod/mcp/list_log_extract_topology/}
+        - {path: data.tool_args.bk_biz_id, equals: '100100'}
+  - name: search_log_extract_hosts
+    command: [monitor, extract, search_log_extract_hosts, --bk_biz_id, '100100', --search_content, checkout]
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: true}
+        - {path: data.method, equals: POST}
+        - {path: data.request_path, equals: /bk-monitor/prod/mcp/search_log_extract_hosts/}
+        - {path: data.tool_args.search_content, equals: checkout}
+  - name: list_log_extract_allowed_paths
+    command: [monitor, extract, list_log_extract_allowed_paths, --bk_biz_id, '100100']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: true}
+        - {path: data.method, equals: POST}
+        - {path: data.request_path, equals: /bk-monitor/prod/mcp/list_log_extract_allowed_paths/}
+        - {path: data.tool_args.bk_biz_id, equals: '100100'}
+  - name: get_log_extract_task
+    command: [monitor, extract, get_log_extract_task, --bk_biz_id, '100100', --task_id, '95']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: ok, equals: true}
+        - {path: data.method, equals: GET}
+        - {path: data.request_path, equals: /bk-monitor/prod/mcp/get_log_extract_task/}
+        - {path: data.tool_args.task_id, equals: 95}

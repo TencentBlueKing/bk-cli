@@ -35,6 +35,7 @@ steps:
     expect:
       exit_code: 0
       checks:
+        - {path: ok, equals: true}
         - {path: data.data.0.code, equals: 200}
   - name: a failed relation item must not be hidden by HTTP success
     command: [monitor, relation, find_relations, --bk_biz_id, '900008', --query_list, '[{"timestamp":1,"source_info":{}}]']

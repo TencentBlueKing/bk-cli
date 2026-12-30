@@ -228,6 +228,9 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
             return raw
         return None
 
+    def monitor_request(args: dict[str, Any]) -> dict[str, Any]:
+        return {"method": request.method, "request_path": request.path, "tool_args": args}
+
     def echo_payload(gateway: str, stage: str, tail: str) -> dict[str, Any]:
         return {
             "gateway": gateway,
@@ -460,6 +463,7 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
                 {
                     "result": True,
                     "data": {
+                        **monitor_request(payload),
                         "tools": [
                             {
                                 "name": payload.get("tool_name") or (
@@ -488,6 +492,7 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
                 {
                     "result": True,
                     "data": {
+                        **monitor_request(request_body() or {}),
                         "catalog_version": "integration",
                         "permission": {
                             "mode": "mcp_then_native",
@@ -663,10 +668,9 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
             if tool_name in ("find_relations", "find_relations_range"):
                 code = 400 if args.get("bk_biz_id") == "900008" else 200
                 items = [{"code": code, "target_list": []} for _ in args.get("query_list", [])]
-                return jsonify({"result": True, "data": {"data": items}})
+                return jsonify({"result": True, "data": {**monitor_request(args), "data": items}})
             return jsonify({"result": True, "data": {
-                "path": f"/{gateway}/{stage}/{tail}", "request_path": request.path,
-                "tool_args": args,
+                **monitor_request(args), "path": f"/{gateway}/{stage}/{tail}",
                 **({"alerts": []} if tool_name == "list_alerts" else {}),
                 "headers": {key: request.headers.get(key) for key in ("X-Example", "X-Bk-Tenant-Id")},
             }})

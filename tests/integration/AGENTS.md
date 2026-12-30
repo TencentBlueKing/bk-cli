@@ -40,6 +40,23 @@ Examples:
 If you add a new public system command to `cmd/system/<system>/`, add
 its integration cases under the matching system folder here.
 
+## Public Action Coverage
+
+The [command coverage test](../../cmd/action_coverage_test.go) compares registered system actions and shortcuts with the YAML steps in
+`cases/system/<system>/`. Include at least one step per registered path, including older paths
+that still work. Related actions can share a scenario.
+
+- Start `command` with the exact system, optional subsystem and action names, then add flags.
+  Write control flags literally. The coverage check reads YAML without expanding environment variables.
+- Set `expect.exit_code: 0` and include `{path: ok, equals: true}` in `checks`. HTTP errors can exit
+  zero and previews can return `ok: true`. Also check a field under `data` or `headers`, the full
+  `data` or `headers` value. Only a response with no body can use an exact status such as 204 instead.
+- Keep this step free of `--jq`, which can replace the original envelope. Test projections separately.
+  Help, schema help, dry runs, indirect calls and expected failures do not count.
+
+Run `go test ./cmd -run TestPublicActionCoverage -count=1` to check declarations. CI also executes the cases in Compose. The runner still supports
+selecting a single scenario or file for local verification.
+
 ## One Scenario Per File
 
 Each YAML file is one scenario and must contain:
@@ -110,8 +127,17 @@ Each step should be minimal and explicit:
 
 - `command` is the exact CLI arg vector after `bk-cli`
 - use `${...}` placeholders only for environment values already exposed by the harness
-- assert on `exit_code`
-- add only the checks needed to prove the behavior
+- use one YAML document per file and unique case IDs valid as single directory names.
+  Step names within a case must remain unique after lowercasing and replacing
+  spaces, underscores and slashes with hyphens
+- set `expect.exit_code` to a nonnegative integer or `nonzero` on every step
+- add only the checks needed to prove the behavior. Each check needs a `path`
+  and at least one of `equals`, `contains`, `kind` or
+  `length_at_least`. A missing field never matches `equals: null`
+- for plain-text help, list nonblank substrings in `expect.stdout_contains`
+- checks read one JSON value from stdout. For failed commands with blank stdout,
+  they read stderr. For nonzero exits, set `expect.stream` to `stdout` or `stderr`
+  to require that stream. Success checks always use stdout
 - `bk-cli auth status` is a query command:
   with credentials it returns `exit_code: 0`, `ok: true`, and
   `data.has_credentials: true`; without credentials it still returns

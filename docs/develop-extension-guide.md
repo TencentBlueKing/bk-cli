@@ -12,7 +12,7 @@
 | 新增系统 | `bk-cli <system> <action>` | 系统名、`-h` 中的系统描述、实际调用的网关名。建议先接一个操作 |
 | 新增子系统 | `bk-cli <system> <subsystem> <action>` | 子系统名、说明和独立的 `gateway_name` |
 
-API 天然分组时，先让 Agent 比较扁平命令与一层子系统，确认后实现。模块使用不同网关时优先考虑子系统。只支持一层，例如 `bk-cli devops pipeline get_build_list`。
+API 天然分组时，先让 Agent 比较扁平命令与一层子系统，确认后实现。模块使用不同网关时优先考虑子系统。只支持一层，例如 `bk-cli devops pipeline get_build_list`。按[子系统布局](../AGENTS.md#subsystem-command-groups)选择独立子包或父包工厂。每个公开路径都要提供[可复制的帮助示例](../AGENTS.md#system-action-examples)。
 
 从自动化导入文件或网关导出的 YAML 中提取方法、路径、资源名、描述、参数、请求体和 `authConfig`。可以省略无关的 `responses`。涉及多次调用时，补充调用顺序、依赖和失败处理。
 
@@ -82,7 +82,7 @@ API 天然分组时，先让 Agent 比较扁平命令与一层子系统，确认
 ## 开发完成后的检查
 
 1. 核对实现、`_test.go`、集成用例、命令帮助和 `skills/` 下对应的系统指引。
-2. 运行 `make fmt`、`make lint`、`make test` 和 `make build`。集成验证按[验证流程](../tests/integration/AGENTS.md#verification-workflow)选择 Compose 或本地方式。写操作仅在获准的测试环境验证。
+2. 运行 `make fmt` 和 `make check`。后者统一执行 lint、单测和构建验证。需要本地二进制时再运行 `make build`。集成验证按[验证流程](../tests/integration/AGENTS.md#verification-workflow)选择 Compose 或本地方式。写操作仅在获准的测试环境验证。
 3. 建议用另一模型复核，再进行人工审查并[提交 PR](CONTRIBUTING.md#pull-request)。
 
 ## 涉及公共契约的变更
