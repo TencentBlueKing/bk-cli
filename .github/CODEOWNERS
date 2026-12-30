@@ -1,0 +1,33 @@
+# Shared runtime, public command wiring and dependencies.
+/internal/                         @wklken
+/main.go                           @wklken
+/cmd/root.go                       @wklken
+/cmd/system/register.go            @wklken
+/go.mod                            @wklken
+/go.sum                            @wklken
+
+# Check definitions and their exceptions. Business cases remain system-owned.
+/.github/CODEOWNERS                @wklken
+/.github/workflows/                @wklken
+/.golangci.yaml                    @wklken
+/Makefile                          @wklken
+/architecture_test.go              @wklken
+/cmd/action_coverage_test.go       @wklken
+/cmd/examples_test.go              @wklken
+/cmd/global_flags_contract_test.go @wklken
+/cmd/high_risk_test.go             @wklken
+/cmd/yaml_action_contract_test.go  @wklken
+/cmd/system/action_yaml_contract_test.go @wklken
+/cmd/system/catalog_contract_test.go     @wklken
+/tests/integration/runner/         @wklken
+/tests/integration/AGENTS.md       @wklken
+
+# Project-wide guidance.
+/AGENTS.md                         @wklken
+/CLAUDE.md                         @wklken
+/.agents/skills/                   @wklken
+/README.md                         @wklken
+/README_EN.md                      @wklken
+/docs/design.md                    @wklken
+/docs/user-guide.md                @wklken
+/docs/develop-extension-guide.md   @wklken

@@ -1,4 +1,4 @@
-.PHONY: init build install test test-cover lint fmt clean changelog release-build npm-publish release test-integration test-integration-down
+.PHONY: check init build install test test-cover lint fmt clean changelog release-build npm-publish release test-integration test-integration-down
 
 VERSION ?= dev
 COMMIT_ID ?= $(shell git rev-parse HEAD 2>/dev/null || echo unknown)
@@ -74,8 +74,13 @@ install: build
 	install -m755 $(BINARY) $(PREFIX)/bin/$(BINARY)
 	@echo "OK: $(PREFIX)/bin/$(BINARY)"
 
+# Report lint and test failures together. Build only if both passed.
+check:
+	$(MAKE) -k lint test
+	$(MAKE) build BINARY=/dev/null
+
 test:
-	$(LOCALBIN)/ginkgo ./...
+	$(LOCALBIN)/ginkgo --keep-going ./...
 
 test-verbose:
 	$(LOCALBIN)/ginkgo -v ./...

@@ -1,0 +1,63 @@
+name: Go Quality
+
+on:
+  push:
+    branches:
+      - master
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  go-quality:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          # A pull_request checkout is a merge commit with the base as a parent.
+          fetch-depth: 2
+
+      - name: Check pull request documentation scope
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git diff --name-only "$BASE_SHA" HEAD -- README.md README_EN.md > "$RUNNER_TEMP/readmes"
+          if grep -Fxq README.md "$RUNNER_TEMP/readmes" && ! grep -Fxq README_EN.md "$RUNNER_TEMP/readmes"; then
+            echo "::warning file=README.md::Check whether README_EN.md needs the same update."
+          fi
+          # Count moves into these directories as additions, including ignored files added with git add -f.
+          added=$(git diff --name-only --no-renames --diff-filter=A "$BASE_SHA" HEAD -- \
+            docs/proposals/ docs/plans/ docs/superpowers/plans/ docs/superpowers/specs/)
+          if [ -n "$added" ]; then
+            echo "::error::Keep implementation plans and design drafts out of these directories."
+            printf '%s\n' "$added"
+            exit 1
+          fi
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Install test runner
+        run: GOBIN="$PWD/bin" go install github.com/onsi/ginkgo/v2/ginkgo
+
+      - name: Install golangci-lint
+        shell: bash
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/golangci/golangci-lint/v2.11.2/install.sh \
+            | sh -s -- -b ./bin v2.11.2
+
+      - name: Check source, tests and build
+        run: make check
+
+      - name: Compare YAML previews with actual local requests
+        run: go test -tags=yamlcontract ./cmd -run '^TestYAMLActionContracts$' -count=1
+
+      - name: Check internal package coverage
+        run: make test-cover
