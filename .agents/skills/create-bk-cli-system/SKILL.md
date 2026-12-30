@@ -36,7 +36,7 @@ description: 当需要为 bk-cli 扩展 system 能力时使用：无论是新增
    - `cmd/system/<system>/actions.yaml`
    - `cmd/system/<system>/<subsystem>/spec.go`
    - `cmd/system/<system>/<subsystem>/actions.yaml`
-4. 搜索 `new<System>SystemSpec()` 或 `NewSystemSpec()`，确认该 system 是否已接入 catalog
+4. 搜索 `new<System>SystemSpec()` 或 `NewSystemSpec()`，沿 `SystemSpec.Subsystems` 检查父包中的工厂和目录注册。缺少子目录的 `spec.go` 不能证明命令尚未注册。
 
 判断结果：
 
@@ -65,6 +65,12 @@ description: 当需要为 bk-cli 扩展 system 能力时使用：无论是新增
 一个 action 的实现方式只看它自己的复杂度，不看别的 action 已经用什么。
 
 同一 parent 下的直接子命令名必须唯一。父 system 的 action 名不能和 subsystem 名冲突。
+
+### 维护可复制的帮助示例
+
+每个公开 action 都要在 YAML `examples` 或 Cobra `Example` 中给出至少一条使用完整路径的命令。以 `bk-cli devops codecc get_task_detail --taskId 123456789` 为例，保留子系统名称和 flag 大小写。兼容旧路径时分别检查旧路径和新路径。
+
+使用合成 ID，补齐必填参数和有效 JSON。禁止用 `<id>`、`<json>` 或省略号替代输入。需要文件时说明如何取得或准备文件，写操作优先展示 `--dry-run`。修改路径、参数或生成器后，按 [AGENTS.md](../../../AGENTS.md#system-action-examples) 核对注册树和实际帮助。
 
 ### action 选型规则
 
@@ -265,9 +271,7 @@ func TestSuite(t *testing.T) {
 
 ### YAML action 工作流
 
-YAML 文件位置固定为：
-
-`cmd/system/<system>/actions.yaml`
+系统 action 使用 `cmd/system/<system>/actions.yaml`，子系统 action 使用 `cmd/system/<system>/<subsystem>/actions.yaml`。
 
 如果 `SystemSpec.YAMLFile` 已配置，只需要在 `actions` 列表中追加 action，不需要额外 Go wiring。
 
@@ -292,7 +296,7 @@ actions:
 | `timeout` | 否 | 覆盖 context timeout，例如 `30s` |
 | `authConfig` | 是 | 认证配置 |
 | `params` | 否 | 参数列表 |
-| `examples` | 否 | 命令示例 |
+| `examples` | 公开命令必填 | 见[帮助示例](#维护可复制的帮助示例) |
 | `body_schema` | 否 | 复杂 request body 的 schema 或字段结构说明；通过 `-h --body-schema` 帮助 Agent 构造 `--body` |
 | `body_required` | 否 | 执行时是否要求非空 `--body`；OpenAPI requestBody.required=true 时应设置为 true |
 
@@ -355,6 +359,7 @@ func newSomeActionCmd(deps systemcmd.BuildDeps) *cobra.Command {
     cmd := &cobra.Command{
         Use:   "some_action",
         Short: "Short description",
+        Example: "  bk-cli demo some_action --bk_biz_id 2 --dry-run",
         RunE: func(cmd *cobra.Command, args []string) error {
             runtime, err := systemcmd.ResolveRuntime(deps)
             if err != nil {
@@ -464,7 +469,9 @@ for _, build := range builders {
 
 ## 分支 C：system 已存在，新增一层 subsystem
 
-### 必须新增或更新的文件
+先按[子系统布局](../../../AGENTS.md#subsystem-command-groups)选择实现。独立模块参考 [DevOps](../../../cmd/system/devops/spec.go) 和下方模板。重复注册可复用 [SOPS](../../../cmd/system/sops/spec.go) 的父包工厂，目录驱动的命令参考 [Monitor](../../../cmd/system/monitor/spec.go)。工厂返回每个子系统的 `SystemSpec`，共用的构造函数和测试留在父包，无需为转发新建子包。两种方式都只注册一层，使用相同的 YAML 路径和独立网关声明。
+
+### 独立子包的文件
 
 | 文件 | 用途 |
 |------|------|

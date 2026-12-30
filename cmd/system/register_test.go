@@ -25,6 +25,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"regexp"
+	"slices"
 	"strings"
 	"testing/fstest"
 
@@ -32,6 +34,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 
 	systemtest "github.com/TencentBlueKing/bk-cli/cmd/system/testutil"
 	"github.com/TencentBlueKing/bk-cli/internal/output"
@@ -1619,6 +1622,35 @@ actions:
 		)
 	})
 
+	It("rejects broken system examples before execution", func() {
+		root := &cobra.Command{Use: "bk-cli"}
+		Expect(registerSystemSpecs(root, systemCatalog(), testBuildDeps(nil), actionsFS)).To(Succeed())
+		create, _, err := root.Find([]string{"paas", "create_module"})
+		Expect(err).NotTo(HaveOccurred())
+		create.Example = `bk-cli paas create_module --app_code demo --context demo --dry-run \
+  --body '{
+    "name": "demo --not-a-flag"
+  }'
+bk-cli paas create_module --app_code demo`
+		task, _, err := root.Find([]string{"devops", "codecc", "get_task_detail"})
+		Expect(err).NotTo(HaveOccurred())
+		task.Example = "bk-cli devops codecc get_task_detail --taskId 123 --renamed 2\n" +
+			"bk-cli devops codecc get_task_detail --taskId invalid"
+		Expect(systemExampleProblems(root)).To(ConsistOf(
+			ContainSubstring("missing required flag --body"),
+			ContainSubstring("unknown flag: --renamed"),
+			ContainSubstring("invalid argument"),
+		))
+	})
+
+	It("provides concrete help examples for every public system action", func() {
+		root := &cobra.Command{Use: "bk-cli"}
+		Expect(registerSystemSpecs(root, systemCatalog(), testBuildDeps(nil), actionsFS)).To(Succeed())
+
+		problems := systemExampleProblems(root)
+		Expect(problems).To(BeEmpty(), "%s", strings.Join(problems, "\n"))
+	})
+
 	It("validates the embedded system catalog without warnings", func() {
 		root := &cobra.Command{Use: "bk-cli"}
 		warnBuf := &bytes.Buffer{}
@@ -1648,3 +1680,82 @@ actions:
 		Expect(cmdbGoCmd.Name()).To(Equal("search_set"))
 	})
 })
+
+func systemExampleProblems(root *cobra.Command) []string {
+	placeholder := regexp.MustCompile(`<[^<>\s]+>|\[\.\.\.\]|\{\.\.\.\}`)
+	// Recognize the literal words, quoted values and continuations used in help.
+	// Never evaluate shell expressions, read @files or execute a command.
+	word := regexp.MustCompile(`(?:'[^']*'|"[^"]*"|[^'"\s]+)+|\n`)
+	quoted := regexp.MustCompile(`'([^']*)'|"([^"]*)"`)
+	var problems []string
+	var check func(*cobra.Command)
+	check = func(cmd *cobra.Command) {
+		if cmd.HasSubCommands() {
+			for _, child := range cmd.Commands() {
+				if child.IsAvailableCommand() {
+					check(child)
+				}
+			}
+			return
+		}
+
+		path := cmd.CommandPath()
+		prefix := strings.Fields(path)
+		found := false
+		var args []string
+		lines := strings.ReplaceAll(cmd.Example, "\\\n", " ")
+		for _, token := range word.FindAllString(lines+"\n", -1) {
+			if token != "\n" {
+				args = append(args, quoted.ReplaceAllString(token, "$1$2"))
+				continue
+			}
+			if len(args) >= len(prefix) && slices.Equal(args[:len(prefix)], prefix) {
+				found = true
+				if problem := exampleFlagProblem(cmd, args[len(prefix):]); problem != "" {
+					problems = append(problems, path+": "+problem)
+				}
+			}
+			args = nil
+		}
+		if !found {
+			problems = append(problems, path+": missing example with the full command path")
+		}
+		if token := placeholder.FindString(cmd.Example); token != "" {
+			problems = append(problems, path+": replace "+token+" with an example value")
+		}
+	}
+	check(root)
+	return problems
+}
+
+func exampleFlagProblem(cmd *cobra.Command, args []string) string {
+	// This test registers only the systems. Include the persistent flags from cmd/root.go.
+	flags := pflag.NewFlagSet(cmd.Name(), pflag.ContinueOnError)
+	flags.String("context", "", "")
+	flags.Bool("dry-run", false, "")
+	flags.BoolP("verbose", "v", false, "")
+	flags.Bool("insecure", false, "")
+	cmd.Flags().VisitAll(func(f *pflag.Flag) {
+		local := *f // Keep Changed local to each example, including repeated invocations.
+		flags.AddFlag(&local)
+	})
+	if err := flags.Parse(args); err != nil {
+		return err.Error()
+	}
+
+	var problem string
+	flags.VisitAll(func(f *pflag.Flag) {
+		required := len(f.Annotations[cobra.BashCompOneRequiredFlag]) > 0 ||
+			(f.Name == "body" && strings.HasPrefix(f.Usage, "[Required]"))
+		if required && !f.Changed {
+			problem = "missing required flag --" + f.Name
+		}
+	})
+	if flags.Changed("body") {
+		body, _ := flags.GetString("body")
+		if body != "-" && !strings.HasPrefix(body, "@") && !json.Valid([]byte(body)) {
+			return "invalid JSON in --body"
+		}
+	}
+	return problem
+}

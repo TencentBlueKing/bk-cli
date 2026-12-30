@@ -18,15 +18,15 @@ description: 用 bk-cli devops 操作蓝盾流水线构建和制品，查 CodeCC
 ## Pipeline
 
 ```bash
-bk-cli devops pipeline get_build_list --projectId myproject --pipelineId p-xxx
-bk-cli devops pipeline get_build_status --projectId myproject --buildId b-xxx
-bk-cli devops pipeline get_build_start_info --projectId myproject --pipelineId p-xxx
-bk-cli devops pipeline get_artifactory_list --projectId myproject --pipelineId p-xxx --buildId b-xxx --page 1 --pageSize 20
+bk-cli devops pipeline get_build_list --projectId myproject --pipelineId p-abc123def456
+bk-cli devops pipeline get_build_status --projectId myproject --buildId b-abc123def456
+bk-cli devops pipeline get_build_start_info --projectId myproject --pipelineId p-abc123def456
+bk-cli devops pipeline get_artifactory_list --projectId myproject --pipelineId p-abc123def456 --buildId b-abc123def456 --page 1 --pageSize 20
 bk-cli devops pipeline get_artifactory_user_download_url --projectId myproject --artifactoryType PIPELINE --path /demo/pkg.tgz
 bk-cli devops pipeline get_artifactory_third_party_download_url --projectId myproject --artifactoryType PIPELINE --path /demo/pkg.tgz --ttl 600
 bk-cli devops pipeline get_view_pipelines --projectId myproject --viewId allPipeline --page 1 --pageSize 20
-bk-cli devops pipeline start_build --projectId myproject --pipelineId p-xxx
-bk-cli devops pipeline stop_build --projectId myproject --pipelineId p-xxx --buildId b-xxx
+bk-cli devops pipeline start_build --dry-run --projectId myproject --pipelineId p-abc123def456
+bk-cli devops pipeline stop_build --dry-run --projectId myproject --pipelineId p-abc123def456 --buildId b-abc123def456
 ```
 
 - `get_build_list` 常和 `status`、`trigger`、`page`、`pageSize` 一起用。
@@ -39,9 +39,9 @@ bk-cli devops pipeline stop_build --projectId myproject --pipelineId p-xxx --bui
 bk-cli devops codecc get_task_detail --taskId 123456789
 bk-cli devops codecc get_defect_detail_by_task_id --taskId 123456789 --pageNum 1 --pageSize 20
 bk-cli devops codecc get_gf_defect_detail_by_task_id --taskId 123456789 --dimension SECURITY
-bk-cli devops codecc get_pipeline_defect_detail --pipelineId p-xxx --dimension STANDARD
+bk-cli devops codecc get_pipeline_defect_detail --pipelineId p-abc123def456 --dimension STANDARD
 bk-cli devops codecc get_gf_defect_detail --gongfengId 12345 --toolName COVERITY
-bk-cli devops codecc get_pipeline_defect_statistic --pipelineId p-xxx --dimension SECURITY
+bk-cli devops codecc get_pipeline_defect_statistic --pipelineId p-abc123def456 --dimension SECURITY
 bk-cli devops codecc get_gf_defect_statistic --gongfengId 12345
 bk-cli devops codecc get_gf_defect_statistic_by_task_id --taskId 123456789
 bk-cli devops codecc get_defect_statistic_by_task_id --taskId 123456789
@@ -56,8 +56,8 @@ bk-cli devops codecc get_defect_statistic_by_task_id --taskId 123456789
 ```bash
 bk-cli devops stream get_pipelines_list_info --gitProjectId 12345
 bk-cli devops stream get_name2pipeline_info --projectId git_12345 --yamlPath .ci/demo.yml
-bk-cli devops stream get_pipelines_manual_trigger_info --projectId git_12345 --pipelineId p-xxx --branchName main
-bk-cli devops stream trigger --projectId git_12345 --pipelineId p-xxx --body '{"path":".ci/demo.yml","branch":"main","projectId":"git_12345","customCommitMsg":"manual trigger"}'
+bk-cli devops stream get_pipelines_manual_trigger_info --projectId git_12345 --pipelineId p-abc123def456 --branchName main
+bk-cli devops stream trigger --dry-run --projectId git_12345 --pipelineId p-abc123def456 --body '{"path":".ci/demo.yml","branch":"main","projectId":"git_12345","customCommitMsg":"manual trigger"}'
 ```
 
 - `gitProjectId` 和 `projectId=git_<id>` 很容易混淆，先按 action 分清参数名再生成命令。

@@ -58,8 +58,8 @@ func newPermissionListCmd(deps systemcmd.BuildDeps) *cobra.Command {
 
 This is a read-only view. requires_resource means a concrete resource is still
 needed; it is neither denial nor grant. Use permission check for one resource.`,
-		Example: "  bk-cli monitor permission list --bk_biz_id <bk_biz_id>\n" +
-			"  bk-cli monitor permission list --bk_biz_id <bk_biz_id> --module log --missing_only",
+		Example: "  bk-cli monitor permission list --bk_biz_id 2\n" +
+			"  bk-cli monitor permission list --bk_biz_id 2 --module log --missing_only",
 		Args: cobra.NoArgs,
 		RunE: runMonitor(deps, func(cmd *cobra.Command, rt *monitorapi.Runtime) error {
 			if err := monitorapi.RequireBiz(biz); err != nil {
@@ -134,8 +134,8 @@ func newPermissionCheckCmd(deps systemcmd.BuildDeps) *cobra.Command {
 
 Only resource fields declared by the tool permission contract are sent. A ready
 result is not a cached grant; the real command is authorized again by bk-monitor.`,
-		Example: "  bk-cli monitor permission check --bk_biz_id <bk_biz_id> --tool get_index_set_fields\n" +
-			"  bk-cli monitor permission check --bk_biz_id <bk_biz_id> --tool get_index_set_fields" +
+		Example: "  bk-cli monitor permission check --bk_biz_id 2 --tool get_index_set_fields\n" +
+			"  bk-cli monitor permission check --bk_biz_id 2 --tool get_index_set_fields" +
 			" --body '{\"index_set_id\":123}'",
 		Args: cobra.NoArgs,
 		RunE: runMonitor(deps, func(cmd *cobra.Command, rt *monitorapi.Runtime) error {
@@ -164,8 +164,8 @@ func newPermissionApplyCmd(deps systemcmd.BuildDeps) *cobra.Command {
 
 Open the reported apply_url links and confirm the requests in IAM. Satisfy all
 items under all_of or any one item under any_of.`,
-		Example: "  bk-cli monitor permission apply --bk_biz_id <bk_biz_id> --tool list_alerts\n" +
-			"  bk-cli monitor permission apply --bk_biz_id <bk_biz_id> --module alert",
+		Example: "  bk-cli monitor permission apply --bk_biz_id 2 --tool list_alerts\n" +
+			"  bk-cli monitor permission apply --bk_biz_id 2 --module alert",
 		Args: cobra.NoArgs,
 		RunE: runMonitor(deps, func(cmd *cobra.Command, rt *monitorapi.Runtime) error {
 			if (name == "") == (moduleName == "") {

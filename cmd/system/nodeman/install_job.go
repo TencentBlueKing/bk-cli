@@ -41,8 +41,9 @@ The hosts payload is complex; use --body to pass the full JSON request body dire
 Supported job_type values: INSTALL_AGENT, INSTALL_PROXY, REINSTALL_AGENT, REINSTALL_PROXY,
 REPLACE_PROXY, UNINSTALL_AGENT, UNINSTALL_PROXY, UPGRADE_AGENT, UPGRADE_PROXY,
 RELOAD_AGENT, RELOAD_PROXY.`,
-		Example: "  bk-cli nodeman install_job \\\n" +
-			"    --body '<json>'",
+		Example: `  bk-cli nodeman install_job --dry-run \
+    --body '{"job_type":"UPGRADE_AGENT",
+      "hosts":[{"bk_biz_id":2,"bk_cloud_id":0,"inner_ip":"192.0.2.10","os_type":"LINUX"}]}'`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			runtime, err := systemcmd.ResolveRuntime(deps)
 			if err != nil {

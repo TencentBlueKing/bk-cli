@@ -16,6 +16,8 @@ actions:
         type: string
         description: "Gongfeng project ID (numeric)"
         required: true
+    examples:
+      - "bk-cli devops stream get_pipelines_list_info --gitProjectId 12345"
 
   - name: get_name2pipeline_info
     description: "Get pipeline information by YAML file path"
@@ -36,6 +38,8 @@ actions:
         type: string
         description: "Repository path of the pipeline YAML file (.ci/xxx.yml or .ci/xxx.yaml)"
         required: true
+    examples:
+      - "bk-cli devops stream get_name2pipeline_info --projectId git_12345 --yamlPath .ci/demo.yml"
 
   - name: get_pipelines_manual_trigger_info
     description: "Get manual trigger startup information"
@@ -61,3 +65,5 @@ actions:
         type: string
         description: "Branch name of the pipeline"
         required: true
+    examples:
+      - "bk-cli devops stream get_pipelines_manual_trigger_info --projectId git_12345 --pipelineId p-abc123def456 --branchName main"

@@ -46,7 +46,8 @@ func newConfigCmd(item tool, deps systemcmd.BuildDeps) *cobra.Command {
 		"需要业务权限 " + item.ConfigAction + " 和网关资源 " + item.Name + "（POST " + item.Endpoint.Path + "）。",
 		"使用完整 --body 时，配置参数以 JSON 为准。不能从 Profile 或请求体取得命令行确认。",
 		"查询参数结构：bk-cli monitor tools schema --tool " + item.Name,
-		"检查管理权限：bk-cli monitor permission check --bk_biz_id <id> --tool " + item.Name,
+		"根据上述结构准备 change.json，内容为包含 bk_biz_id 和必填配置字段的 JSON 对象。",
+		"检查管理权限：bk-cli monitor permission check --bk_biz_id 2 --tool " + item.Name,
 	}
 	var prerequisites []string
 	for _, name := range item.Prerequisites {
