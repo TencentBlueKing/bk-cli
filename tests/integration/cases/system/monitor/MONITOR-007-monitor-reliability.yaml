@@ -39,4 +39,5 @@ steps:
     expect:
       exit_code: 0
       checks:
+        - {path: ok, equals: true}
         - {path: data.next.0, equals: 'bk-cli monitor permission apply --bk_biz_id 100100 --tool list_alerts --context default'}

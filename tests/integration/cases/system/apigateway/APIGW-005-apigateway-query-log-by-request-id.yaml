@@ -39,3 +39,5 @@ steps:
           equals: true
         - path: status
           equals: 200
+        - path: data.query.request_id
+          equals: test-request-123

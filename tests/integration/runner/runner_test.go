@@ -146,6 +146,18 @@ steps:
 	})
 
 	Describe("EvaluateExpectations", func() {
+		It("checks every help fragment on stdout without requiring JSON", func() {
+			expect := runner.Expectation{StdoutContains: []string{"Usage:", "Guidance:"}}
+			result := runner.ExecutionResult{Stdout: "Usage: demo", Stderr: "Guidance:"}
+			Expect(
+				runner.EvaluateExpectations(result, expect),
+			).To(
+				MatchError(ContainSubstring("Guidance:")),
+			)
+			result.Stdout += "\nGuidance: choose a gateway"
+			Expect(runner.EvaluateExpectations(result, expect)).To(Succeed())
+		})
+
 		It("supports stderr JSON fallback and structured checks", func() {
 			result := runner.ExecutionResult{
 				Command:  []string{"bk-cli", "auth", "check"},
@@ -245,6 +257,7 @@ steps:
 		Entry("duplicate key", "{exit_code: 0, exit_code: 1}", "exit_code"),
 		Entry("unknown expectation field", "{exit_code: 0, check: []}", "check"),
 		Entry("missing exit code", "{}", "exit_code"),
+		Entry("blank help fragment", "{exit_code: 0, stdout_contains: ['  ']}", "stdout_contains"),
 		Entry("empty exit code", "{exit_code: ''}", "exit_code"),
 		Entry("null exit code", "{exit_code: null}", "exit_code"),
 		Entry(

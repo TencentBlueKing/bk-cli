@@ -118,10 +118,11 @@ type Step struct {
 }
 
 type Expectation struct {
-	Stream   string              `yaml:"stream,omitempty"`
-	ExitCode ExitCodeExpectation `yaml:"exit_code"`
-	Category string              `yaml:"category"`
-	Checks   []Check             `yaml:"checks"`
+	StdoutContains []string            `yaml:"stdout_contains,omitempty"`
+	Stream         string              `yaml:"stream,omitempty"`
+	ExitCode       ExitCodeExpectation `yaml:"exit_code"`
+	Category       string              `yaml:"category"`
+	Checks         []Check             `yaml:"checks"`
 }
 
 type Check struct {
@@ -369,6 +370,11 @@ func (e Expectation) validate() error {
 	default:
 		return fmt.Errorf("invalid stream %q", e.Stream)
 	}
+	for _, fragment := range e.StdoutContains {
+		if strings.TrimSpace(fragment) == "" {
+			return errors.New("stdout_contains requires nonblank fragments")
+		}
+	}
 	for i, check := range e.Checks {
 		if err := check.validate(); err != nil {
 			return fmt.Errorf("check %d: %w", i+1, err)
@@ -460,6 +466,14 @@ func EvaluateExpectations(result ExecutionResult, expect Expectation) error {
 		category = CategoryExpectation
 	}
 
+	for _, fragment := range expect.StdoutContains {
+		if !strings.Contains(result.Stdout, fragment) {
+			return &ExpectationError{
+				Category: category,
+				Message:  fmt.Sprintf("expected stdout to contain %q", fragment),
+			}
+		}
+	}
 	for _, check := range expect.Checks {
 		actual, err := lookupPath(envelope, check.Path)
 		if err != nil {
