@@ -332,7 +332,12 @@ func example(item tool, hasWindow bool) string {
 		if !p.Required || (hasWindow && (p.Name == "start_time" || p.Name == "end_time")) {
 			continue
 		}
-		parts = append(parts, "--"+p.Name, placeholder(p))
+		value := exampleValue(p)
+		if value == "" {
+			// Missing examples must fail the registered-tree check before release.
+			return ""
+		}
+		parts = append(parts, "--"+p.Name, value)
 	}
 	if hasWindow {
 		parts = append(parts, "--since", "15m")
@@ -340,24 +345,35 @@ func example(item tool, hasWindow bool) string {
 	return "  " + strings.Join(parts, " ")
 }
 
-func placeholder(p param) string {
-	switch {
-	case p.Name == "bk_biz_id":
-		return "<bk_biz_id>"
-	case p.Type == "array" && isScalar(p.Items):
-		if len(p.Enum) > 0 {
-			return p.Enum[0]
-		}
-		return "<value>"
-	case p.Type == "array":
-		return "'[...]'"
-	case p.Type == "object":
-		return "'{...}'"
-	case len(p.Enum) > 0:
+// These sample values are for help only. They are never applied as flag defaults.
+var exampleValues = map[string]string{
+	"start_time": "1791871200s", "bk_biz_id": "2", "id": "101", "alert_id": "demo-alert-1", "instance_id": "101",
+	"app_name": "demo", "service_name": "checkout", "span_id": "1234567890abcdef",
+	"trace_id": "0123456789abcdef0123456789abcdef", "group_id": "0123456789abcdef0123456789abcdef",
+	"table_id": "example.table", "table": "example.events", "sql": "'SELECT 1'",
+	"metric_cal_type": "avg", "metric_group_name": "http", "fields": "severity",
+	"data_source_label": "custom", "data_type_label": "event", "data": "'INFO ready'",
+	"dimension_key": "ip", "scene": "host", "scheduled_at": "1791871200000",
+	"dashboard_uid": "demo-dashboard", "plugin_id": "node_exporter", "keyword": "kafka",
+	"conditions": `'[{"key":"strategy_id","value":["301001"]}]'`,
+	"params":     `'{"table_id":"example.table","field":"host"}'`,
+	"config":     `'{"name":"demo","rules":[{"record":"job:up:sum","expr":"sum(up)"}]}'`,
+}
+
+func exampleValue(p param) string {
+	if len(p.Enum) > 0 {
 		return p.Enum[0]
-	default:
-		return "<" + p.Name + ">"
 	}
+	if value, ok := exampleValues[p.Name]; ok {
+		return value
+	}
+	if p.Type == "integer" || p.Type == "number" || (p.Type == "array" && p.Items == "integer") {
+		return "101"
+	}
+	if p.Type == "boolean" {
+		return "false"
+	}
+	return ""
 }
 
 func hasParam(item tool, name string) bool {

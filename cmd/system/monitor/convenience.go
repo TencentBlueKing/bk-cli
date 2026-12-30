@@ -32,40 +32,48 @@ const (
 )
 
 var examples = map[string][]string{
+	"find_relations": {
+		`bk-cli monitor relation find_relations --bk_biz_id 2 ` +
+			`--query_list '[{"timestamp":1791871200,"source_info":{}}]'`,
+	},
+	"find_relations_range": {
+		`bk-cli monitor relation find_relations_range --bk_biz_id 2 ` +
+			`--query_list '[{"start_time":1791871200,"end_time":1791874800,"source_info":{}}]'`,
+	},
 	"search_spaces":   {"bk-cli monitor space search_spaces --space_name 蓝鲸"},
-	"list_log_scenes": {"bk-cli monitor log list_log_scenes --bk_biz_id <bk_biz_id>"},
+	"list_log_scenes": {"bk-cli monitor log list_log_scenes --bk_biz_id 2"},
 	"get_scene_log_fields": {
-		"bk-cli monitor log get_scene_log_fields --bk_biz_id <bk_biz_id> --scene host",
-		"bk-cli monitor log get_scene_log_fields --bk_biz_id <bk_biz_id> --scene k8s --where cluster_id=<cluster_id>",
+		"bk-cli monitor log get_scene_log_fields --bk_biz_id 2 --scene host",
+		"bk-cli monitor log get_scene_log_fields --bk_biz_id 2 --scene k8s --where cluster_id=BCS-K8S-10001",
 	},
 	"search_logs": {
-		"bk-cli monitor log search_logs --bk_biz_id <bk_biz_id> --scene host --query_string ERROR --since 15m",
-		"bk-cli monitor log search_logs --bk_biz_id <bk_biz_id> --index_set_id <index_set_id>" +
+		"bk-cli monitor log search_logs --bk_biz_id 2 --scene host --query_string ERROR --since 15m",
+		"bk-cli monitor log search_logs --bk_biz_id 2 --index_set_id 101" +
 			" --query_string ERROR --since 1h",
 	},
 	"search_index_set_context": {
-		"bk-cli monitor log search_logs --bk_biz_id <bk_biz_id> --index_set_id <id> --limit 1 --since 1h > hit.json",
-		"bk-cli monitor log search_index_set_context --bk_biz_id <bk_biz_id> --from hit.json --size 5",
+		"bk-cli monitor log search_logs --bk_biz_id 2 --index_set_id 101 --limit 1 --since 1h > hit.json",
+		"bk-cli monitor log search_index_set_context --bk_biz_id 2 --from hit.json --size 5",
 	},
 	"analyze_field": {
-		"bk-cli monitor log analyze_field --bk_biz_id <bk_biz_id> --index_set_id <index_set_id>" +
+		"bk-cli monitor log analyze_field --bk_biz_id 2 --index_set_id 101" +
 			" --field_name level --since 15m",
-		"bk-cli monitor log analyze_field --bk_biz_id <bk_biz_id> --scene host --field_name level --since 15m",
+		"bk-cli monitor log analyze_field --bk_biz_id 2 --scene host --field_name level --since 15m",
 	},
-	"list_alerts":    {"bk-cli monitor alert list_alerts --bk_biz_id <bk_biz_id> --status ABNORMAL --since 1h"},
-	"get_alert_info": {"bk-cli monitor alert get_alert_info --bk_biz_id <bk_biz_id> --id <alert_id>"},
+	"list_alerts":    {"bk-cli monitor alert list_alerts --bk_biz_id 2 --status ABNORMAL --since 1h"},
+	"get_alert_info": {"bk-cli monitor alert get_alert_info --bk_biz_id 2 --id demo-alert-1"},
 	"execute_range_query": {
-		"bk-cli monitor metric execute_range_query --bk_biz_id <bk_biz_id>" +
-			" --promql 'sum(custom:<table:id>:<metric>)' --since 1h",
+		"bk-cli monitor metric execute_range_query --bk_biz_id 2" +
+			" --promql 'sum(up)' --since 1h",
 	},
 }
 
 func curatedExample(name string) string {
 	lines := examples[name]
-	for i := range lines {
-		lines[i] = "  " + lines[i]
+	if len(lines) == 0 {
+		return ""
 	}
-	return strings.Join(lines, "\n")
+	return "  " + strings.Join(lines, "\n  ")
 }
 
 func addConvenienceFlags(cmd *cobra.Command, item tool) {

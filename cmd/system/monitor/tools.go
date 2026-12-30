@@ -51,8 +51,8 @@ func newSearchToolsCmd(deps systemcmd.BuildDeps) *cobra.Command {
 
 permission_state=requires_resource means a concrete resource is still needed.
 It is neither denial nor grant. Use monitor permission check after choosing the resource.`,
-		Example: "  bk-cli monitor tools search --bk_biz_id <bk_biz_id> --category log\n" +
-			"  bk-cli monitor tools search --bk_biz_id <bk_biz_id> --capability query",
+		Example: "  bk-cli monitor tools search --bk_biz_id 2 --category log\n" +
+			"  bk-cli monitor tools search --bk_biz_id 2 --capability query",
 		Args: cobra.NoArgs,
 		RunE: runMonitor(deps, func(cmd *cobra.Command, rt *monitorapi.Runtime) error {
 			if err := monitorapi.RequireBiz(biz); err != nil {

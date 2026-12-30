@@ -48,9 +48,10 @@ func newStartBuildCmd(deps systemcmd.BuildDeps) *cobra.Command {
 When --body is not provided, an empty JSON object is sent as the build parameters.
 Use --body to pass custom startup parameters as a JSON key-value object.`,
 		Example: strings.Join([]string{
-			"  bk-cli devops pipeline start_build --projectId myproject --pipelineId p-xxx",
-			`  bk-cli devops pipeline start_build --projectId myproject --pipelineId p-xxx --body '{"param1":"value1"}'`,
-			"  bk-cli devops pipeline start_build --projectId myproject --pipelineId p-xxx --buildNo 5",
+			"  bk-cli devops pipeline start_build --dry-run --projectId myproject --pipelineId p-abc123def456",
+			`  bk-cli devops pipeline start_build --dry-run --projectId myproject --pipelineId p-abc123def456` +
+				` --body '{"param1":"value1"}'`,
+			"  bk-cli devops pipeline start_build --dry-run --projectId myproject --pipelineId p-abc123def456 --buildNo 5",
 		}, "\n"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			runtime, err := systemcmd.ResolveRuntime(deps)

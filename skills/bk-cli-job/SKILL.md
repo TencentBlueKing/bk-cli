@@ -49,10 +49,10 @@ bk-cli job fast_execute_script --body '{"bk_biz_id":2,"target_server":{"host_id_
 
 ### `fast_transfer_file`
 
-两种分发命令都用完整 JSON 文件，包含 `bk_biz_id`、`file_target_path` 与 `target_server`。业务范围示例为 `bk_scope_type=biz`、`bk_scope_id="2"`、`bk_biz_id=2`。文件分发另填 `file_source_list`，配置分发另填 `file_list`。
+两种分发命令都通过 `--body` 传完整 JSON，可直接输入或用 `@文件路径` 读取。请求体包含 `bk_biz_id`、`file_target_path` 与 `target_server`。业务范围示例为 `bk_scope_type=biz`、`bk_scope_id="2"`、`bk_biz_id=2`。文件分发另填 `file_source_list`，配置分发另填 `file_list`。
 
 ```bash
-bk-cli job fast_transfer_file --body @transfer.json --dry-run
+bk-cli job fast_transfer_file --dry-run --body '{"bk_biz_id":2,"file_source_list":[{"files":["/tmp/demo.txt"],"account_alias":"root","host_id":1}],"file_target_path":"/tmp","target_server":{"host_id_list":[2]}}'
 ```
 
 - 快速分发文件，payload 较复杂，必须通过 `--body` 提供完整 JSON
@@ -61,7 +61,7 @@ bk-cli job fast_transfer_file --body @transfer.json --dry-run
 ### `push_config_file`
 
 ```bash
-bk-cli job push_config_file --body @config.json --dry-run
+bk-cli job push_config_file --dry-run --body '{"bk_biz_id":2,"file_list":[{"file_name":"app.conf","content":"aGVsbG8="}],"file_target_path":"/tmp/demo","target_server":{"host_id_list":[2]}}'
 ```
 
 - 分发本地配置文件，`file_list` 每项包含 `file_name` 和 Base64 编码的 `content`

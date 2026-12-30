@@ -42,7 +42,8 @@ func newStopBuildCmd(deps systemcmd.BuildDeps) *cobra.Command {
 		Use:   "stop_build",
 		Short: "Stop a build",
 		Example: strings.Join([]string{
-			"  bk-cli devops pipeline stop_build --projectId myproject --pipelineId p-xxx --buildId b-xxx",
+			"  bk-cli devops pipeline stop_build --dry-run --projectId myproject" +
+				" --pipelineId p-abc123def456 --buildId b-abc123def456",
 		}, "\n"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			runtime, err := systemcmd.ResolveRuntime(deps)

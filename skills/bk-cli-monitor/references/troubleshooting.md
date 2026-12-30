@@ -12,14 +12,14 @@ bk-cli monitor permission list --bk_biz_id '<业务ID>' --module log --missing_o
 
 # 检查具体工具与索引集的权限，不读取日志正文
 bk-cli monitor permission check --bk_biz_id '<业务ID>' \
-  --tool get_index_set_fields --body '{"index_set_id":<索引集ID>}'
+  --tool get_index_set_fields --body '{"index_set_id":101}'
 
 # 获取申请入口，不会自动提交申请
 bk-cli monitor permission apply --bk_biz_id '<业务ID>' --tool search_logs \
-  --body '{"target_type":"index_set","index_set_id":<索引集ID>}'
+  --body '{"target_type":"index_set","index_set_id":101}'
 ```
 
-这里 JSON 中的索引集 ID 应替换为整数，不带引号。上述单工具 `permission check/apply` 需要服务端判定，不支持 `--dry-run`。
+这里的 `101` 是合成索引集 ID，请替换为实际整数，不带引号。上述单工具 `permission check/apply` 需要服务端判定，不支持 `--dry-run`。
 
 CLI 会根据服务端结果说明缺少哪类权限，并返回可用的申请链接。用户自行打开链接申请。`all_of` 下的权限需要全部满足，`any_of` 下满足任一项即可。具体工具的权限路径见帮助和服务端契约。
 

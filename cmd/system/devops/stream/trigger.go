@@ -45,9 +45,9 @@ func newTriggerCmd(deps systemcmd.BuildDeps) *cobra.Command {
 
 This command requires an explicit JSON request body that matches the upstream trigger contract.`,
 		Example: strings.Join([]string{
-			"  bk-cli devops stream trigger \\",
+			"  bk-cli devops stream trigger --dry-run \\",
 			"    --projectId git_12345 \\",
-			"    --pipelineId p-xxx \\",
+			"    --pipelineId p-abc123def456 \\",
 			`    --body '{"path":".ci/demo.yml","branch":"main","projectId":"git_12345","customCommitMsg":"manual trigger"}'`,
 		}, "\n"),
 		RunE: func(cmd *cobra.Command, args []string) error {
