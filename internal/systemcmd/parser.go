@@ -19,9 +19,10 @@
 package systemcmd
 
 import (
+	"encoding/json"
 	"fmt"
-
-	json "github.com/goccy/go-json"
+	"io"
+	"strings"
 
 	"github.com/TencentBlueKing/bk-cli/internal/output"
 )
@@ -32,8 +33,10 @@ func ParseJSONObjectFlag(flagName, raw string) (map[string]any, error) {
 		return nil, err
 	}
 
+	decoder := json.NewDecoder(strings.NewReader(raw))
+	decoder.UseNumber()
 	var decoded any
-	if err := json.Unmarshal([]byte(raw), &decoded); err != nil {
+	if err := decoder.Decode(&decoded); err != nil || decoder.Decode(&struct{}{}) != io.EOF {
 		return nil, output.UserError(
 			"invalid_argument",
 			flagName+" must be a valid JSON object",
