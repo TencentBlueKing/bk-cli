@@ -31,17 +31,16 @@ import (
 	apicmd "github.com/TencentBlueKing/bk-cli/cmd/api"
 	authcmd "github.com/TencentBlueKing/bk-cli/cmd/auth"
 	ctxcmd "github.com/TencentBlueKing/bk-cli/cmd/context"
+	"github.com/TencentBlueKing/bk-cli/cmd/shortcut"
 	syscmd "github.com/TencentBlueKing/bk-cli/cmd/system"
 	updatecmd "github.com/TencentBlueKing/bk-cli/cmd/update"
 	internalapi "github.com/TencentBlueKing/bk-cli/internal/api"
 	"github.com/TencentBlueKing/bk-cli/internal/output"
+	syslib "github.com/TencentBlueKing/bk-cli/internal/system"
 	systemcmd "github.com/TencentBlueKing/bk-cli/internal/systemcmd"
 )
 
-const (
-	rootCommandPrefix   = "[root] "
-	systemCommandPrefix = "[system] "
-)
+const rootCommandPrefix = "[root] "
 
 var (
 	buildInfo    = BuildInfo{Version: "dev", CommitID: "unknown", BuildTime: "unknown"}
@@ -165,16 +164,22 @@ Examples:
 	cmd.AddCommand(markRootCommand(authcmd.NewAuthCmd()))
 	cmd.AddCommand(markRootCommand(apicmd.NewAPICmd(GetContext, IsDryRun, IsVerbose, IsInsecure)))
 	cmd.AddCommand(markRootCommand(ctxcmd.NewContextCmd()))
-	marketDeps := systemcmd.BuildDeps{
-		GetContext: GetContext, IsDryRun: IsDryRun, IsVerbose: IsVerbose, IsInsecure: IsInsecure,
+	deps := systemcmd.BuildDeps{
+		GetContext: GetContext,
+		IsDryRun:   IsDryRun,
+		IsVerbose:  IsVerbose,
+		IsInsecure: IsInsecure,
+		WarnWriter: os.Stderr,
 	}
-	cmd.AddCommand(markRootCommand(newMCPCmd(marketDeps)))
-	cmd.AddCommand(markRootCommand(newSkillsCmd(marketDeps)))
+	cmd.AddCommand(markRootCommand(newMCPCmd(deps)))
+	cmd.AddCommand(markRootCommand(newSkillsCmd(deps)))
 	cmd.AddCommand(markRootCommand(updatecmd.NewUpdateCmd(GetVersion, IsDryRun)))
 
-	// Register YAML-driven system subcommands
-	if err := syscmd.RegisterAll(cmd, GetContext, IsDryRun, IsVerbose, IsInsecure); err != nil {
+	actions := syslib.NewActionCatalog()
+	if err := syscmd.RegisterAll(cmd, deps, actions); err != nil {
 		fmt.Fprintf(os.Stderr, "warning: failed to load system commands: %v\n", err)
+	} else if err := shortcut.RegisterAll(cmd, deps, actions); err != nil {
+		fmt.Fprintf(os.Stderr, "warning: failed to register shortcuts: %v\n", err)
 	}
 
 	// Initialize Cobra's built-in top-level commands so help rendering is stable
@@ -201,7 +206,7 @@ func markRootCommand(cmd *cobra.Command) *cobra.Command {
 
 func markTopLevelRootCommands(parent *cobra.Command) {
 	for _, child := range parent.Commands() {
-		if strings.HasPrefix(child.Short, systemCommandPrefix) {
+		if strings.HasPrefix(child.Short, syscmd.SystemCommandPrefix) {
 			continue
 		}
 		markRootCommand(child)
@@ -354,7 +359,7 @@ func validateSystemCommandArgs(root *cobra.Command, args []string) error {
 
 func isSystemCommandPath(cmd *cobra.Command) bool {
 	for current := cmd; current != nil; current = current.Parent() {
-		if strings.HasPrefix(current.Short, systemCommandPrefix) {
+		if strings.HasPrefix(current.Short, syscmd.SystemCommandPrefix) {
 			return true
 		}
 	}

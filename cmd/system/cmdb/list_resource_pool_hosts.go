@@ -115,7 +115,7 @@ func buildListResourcePoolHostsBody(
 		payload["fields"] = fields
 	}
 	if strings.TrimSpace(hostIPsRaw) != "" {
-		hostIPs, err := parseHostIPs(hostIPsRaw)
+		hostIPs, err := parseHostIPs(hostIPsRaw, "host_ips")
 		if err != nil {
 			return "", err
 		}

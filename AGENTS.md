@@ -10,6 +10,7 @@ Developers and coding agents start here for package ownership, registration, rep
 | Follow a user workflow or troubleshoot common problems | [User guide](docs/user-guide.md) and [FAQ](docs/faq.md) |
 | Use a specific command as an agent | [Shared usage Skill](skills/bk-cli-shared/SKILL.md), then the relevant `skills/bk-cli-*/SKILL.md` |
 | Locate an implementation or change a shared contract | [Design](docs/design.md), then the relevant [MCP](docs/mcp-design.md) or [Skill installation](docs/skills-design.md) module design |
+| Compose multiple actions into a shortcut | [Shortcut design](docs/shortcuts_design.md) and [development workflow](.agents/skills/create-bk-cli-shortcut/SKILL.md) |
 | Extend a system or plan an extension | [System extension workflow](.agents/skills/create-bk-cli-system/SKILL.md) and [extension guide](docs/develop-extension-guide.md) |
 | Run interactive CLI checks or prepare a release PR | [CLI checks](.agents/skills/test-bk-cli/SKILL.md) or [release PR workflow](.agents/skills/prepare-bk-cli-release/SKILL.md) |
 
@@ -116,6 +117,7 @@ Rules that should stay true:
 | `cmd/market.go` | Shared API Gateway marketplace requests and search flags for MCP and Skills |
 | `cmd/skills*.go` | Root `skills list/read/search/download/install`; embedded guidance, marketplace requests, and installation orchestration |
 | `cmd/system` | Public system commands plus YAML/Go action registration |
+| `cmd/shortcut` | Independently registered workflows using exported Go functions and the per-root YAML action catalog |
 | `cmd/system/testutil` | Shared helpers for system command tests |
 
 ## Current public command surface
@@ -170,6 +172,10 @@ The flow is:
 A system with no subcommands is skipped instead of being added as an empty parent.
 
 `mcp` and `skills` are registered directly under the root, outside `systemCatalog()` and `actions.yaml`. Their marketplace requests reuse the shared runtime and request executor. Source acquisition and package installation live in `internal/skillsource` and `internal/skillpkg`; see [Skill installation design](docs/skills-design.md).
+
+### Shortcuts
+
+After system registration, `cmd/shortcut/register.go` mounts `+name` commands on existing system or subsystem groups. Keep orchestration in the shortcut package. Reuse validated YAML actions through `ActionCatalog.Call` or export a Go function in its existing system package on first reuse. Keep dependencies one-way from shortcuts to systems. Do not invoke other Cobra commands, call another shortcut, or introduce imports between unrelated systems. Follow the [shortcut workflow](.agents/skills/create-bk-cli-shortcut/SKILL.md).
 
 ### Embedded YAML loading
 
@@ -308,7 +314,7 @@ When a Go-implemented action supports both named flags and raw `--body`, treat `
 
 ## Final result projection
 
-`api`, public system actions, MCP subcommands, and `skills search/download/install` register `output.AddJQFlag(cmd)` locally. Go actions inherit it through `AddCommonRequestFlags` / `AddCommonRequestFlagsWithoutBody`; YAML actions register it in their builder. `skills list/read` keep their existing output and do not support `--jq`. `jq` is reserved for generated flags.
+`api`, public system actions and shortcuts, MCP subcommands, and `skills search/download/install` register `output.AddJQFlag(cmd)` locally. Go actions inherit it through `AddCommonRequestFlags` / `AddCommonRequestFlagsWithoutBody`; YAML actions register it in their builder. `skills list/read` keep their existing output and do not support `--jq`. `jq` is reserved for generated flags.
 
 Write final request results through `output.WriteCommandEnvelope(cmd, env)` (or `WriteCommandEnvelopeWithMetadata` for command-local provenance), after any result checks, redaction, response mutation, or pagination aggregation. Keep intermediate requests in the shared request layer without projecting them. The output helper compiles during flag parsing, buffers JSON Lines with finite execution/output budgets, bypasses failed envelopes, and preserves completed request results on projection failures. Keep unsupported commands explicit instead of adding a root flag that can be silently ignored. Detailed semantics are defined in `docs/design.md`.
 

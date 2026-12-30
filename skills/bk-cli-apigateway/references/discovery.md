@@ -1,6 +1,8 @@
 # 查网关、读 Schema 和定位请求
 
-## list_gateways
+## 基本用法
+
+### list_gateways
 
 列出所有 API Gateway，可按条件筛选。
 
@@ -21,7 +23,7 @@ bk-cli apigateway list_gateways --name iam --fuzzy
 bk-cli apigateway list_gateways --keyword "identity"
 ```
 
-## list_gateway_apis
+### list_gateway_apis
 
 列出某个网关下的 API（资源）。
 
@@ -44,7 +46,7 @@ bk-cli apigateway list_gateway_apis --gateway_name bk-iam --fields id,name,metho
 bk-cli apigateway list_gateway_apis --gateway_name bk-iam --header 'X-Request-Id:req-001'
 ```
 
-## retrieve_gateway_api_details
+### retrieve_gateway_api_details
 
 获取某个资源的完整 API Schema，包括 OpenAPI 规范、请求/响应格式和认证要求。
 
@@ -61,7 +63,7 @@ bk-cli apigateway retrieve_gateway_api_details --gateway_name <name> --api_name 
 bk-cli apigateway retrieve_gateway_api_details --gateway_name bk-iam --api_name create_system
 ```
 
-## query_log_by_request_id
+### query_log_by_request_id
 
 根据 request_id 查询 API Gateway 日志。
 
@@ -77,7 +79,7 @@ bk-cli apigateway query_log_by_request_id --request_id <id>
 bk-cli apigateway query_log_by_request_id --request_id=9f6563e4-cc2d-402d-b8d0-11ad26d7f6a9
 ```
 
-## 环境与请求输入
+### 环境与请求输入
 
 ```bash
 # 使用 testing stage，而不是 prod
@@ -97,7 +99,7 @@ bk-cli apigateway list_gateway_apis --gateway_name bk-iam \
 说明：
 - `list_gateway_apis`、`retrieve_gateway_api_details` 和 `apply_gateway_permission` 的 `--gateway_name` 会在本地校验 `^[a-z][a-z0-9-]{2,29}$`，不合法时直接返回 `invalid_gateway_name`；`list_current_app_permissions` 的同名参数是精确匹配的查询过滤条件。
 
-## 原始 API 调用
+### 原始 API 调用
 
 如果某个 apigateway 接口还没有映射成子命令，直接使用 `bk-cli api`。完整说明见 `bk-cli-api` skill。
 
@@ -124,7 +126,7 @@ bk-cli api bk-iam POST /api/v2/systems/ --body '{"id":"demo","name":"Demo"}' --d
 
 上面第 4 步里的 `POST`、路径和 body 只是“根据第 3 步详情去落命令”的示例形态。真正执行时，应以 `retrieve_gateway_api_details` 返回的协议信息为准，不要跳过确认直接套用。
 
-## 脚本提取结果
+### 脚本提取结果
 
 可直接使用内置 `--jq` 提取完整 envelope 中的字段，无需安装外部 jq：
 
@@ -147,3 +149,24 @@ bk-cli apigateway list_gateway_apis --gateway_name bk-iam | jq '.data.items | le
 # 列出 API 名称
 bk-cli apigateway list_gateway_apis --gateway_name bk-iam | jq -r '.data.items[].name'
 ```
+
+## Shortcuts 用法
+
+### +find-api
+
+按 API 名称、描述或标签搜索公开 API。搜索完整且只有一个候选时，读取其已发布详情。
+
+```bash
+bk-cli apigateway +find-api --gateway bk-iam --keyword system --emit-call
+bk-cli apigateway +find-api --keyword system --dry-run
+bk-cli apigateway +find-api --gateway bk-iam --keyword system --stage_name testing --jq '.data'
+```
+
+- `--keyword` 必填。未指定 `--gateway` 时按网关名称排序，最多查 20 个可见网关。一次返回最多 100 个候选。
+- `data.complete` 为 `false` 表示达到搜索上限。用 `--gateway` 或更具体的关键词缩小范围。
+- `data.candidates` 给出候选网关及 API 名称。多个候选时，确认目标后用 `retrieve_gateway_api_details` 显式查询。
+- `--stage` 指定发现接口所在的 bk-apigateway 环境，`--stage_name` 指定目标 API 的已发布环境。两者默认 `prod`。
+- 当前公开资源与发布快照可能不同。当 `data.detail_unavailable=not_found_in_stage` 时，保留候选，请核对 `--stage_name` 和发布状态。
+- `--emit-call` 在唯一候选有可用详情时生成 `data.call`。模板以 `--dry-run` 结尾，包含选定的 context 和目标环境。运行预览前请替换路径变量，按 `data.detail.schema` 和 `data.detail.auth_config` 检查查询参数、请求体及认证要求。
+- `--header` 用于查找和详情请求。模板仅携带环境、方法、路径和路径变量占位。
+- 对快捷命令本身使用 `--dry-run` 时，输出首跳请求和后续步骤计划。

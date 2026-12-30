@@ -21,7 +21,6 @@ package cmdb
 
 import (
 	"fmt"
-	"maps"
 	"sort"
 	"strconv"
 	"strings"
@@ -36,7 +35,8 @@ import (
 
 const gatewayName = "bk-cmdb"
 
-type hostIP struct {
+// HostIP identifies an IPv4 address within a CMDB cloud area.
+type HostIP struct {
 	IP      string
 	CloudID int
 }
@@ -106,8 +106,8 @@ func buildHostQueryBody(
 	bodyOverride string,
 	fields []string,
 	start, limit int,
-	hostIPsRaw string,
-	extra map[string]any,
+	hostIPs []HostIP,
+	sortBy string,
 ) (string, error) {
 	if bodyOverride != "" {
 		return bodyOverride, nil
@@ -119,19 +119,12 @@ func buildHostQueryBody(
 		return "", err
 	}
 
-	payload := map[string]any{
-		"fields": fields,
-		"page": map[string]int{
-			"start": start,
-			"limit": limit,
-		},
+	page := map[string]any{"start": start, "limit": limit}
+	if sortBy != "" {
+		page["sort"] = sortBy
 	}
-	maps.Copy(payload, extra)
-	if strings.TrimSpace(hostIPsRaw) != "" {
-		hostIPs, err := parseHostIPs(hostIPsRaw)
-		if err != nil {
-			return "", err
-		}
+	payload := map[string]any{"fields": fields, "page": page}
+	if len(hostIPs) > 0 {
 		payload["host_property_filter"] = buildHostPropertyFilter(hostIPs)
 	}
 
@@ -181,31 +174,20 @@ func newHostListCommand(spec hostListCommandSpec, deps systemcmd.BuildDeps) *cob
 				return err
 			}
 
-			bodyJSON, err := buildHostQueryBody(
-				body,
-				spec.Fields,
-				0,
-				spec.Limit,
-				hostIPsRaw,
-				nil,
-			)
+			var hostIPs []HostIP
+			if body == "" && strings.TrimSpace(hostIPsRaw) != "" {
+				hostIPs, err = parseHostIPs(hostIPsRaw, "host_ips")
+				if err != nil {
+					return err
+				}
+			}
+			req, err := buildHostListRequest(spec, hostListInput{
+				bizID: bizID, hostIPs: hostIPs, stage: stage, body: body, headers: headers,
+			})
 			if err != nil {
 				return err
 			}
-
-			return systemcmd.ExecuteRequest(cmd, runtime, spec.Name, syslib.RequestSpec{
-				GatewayName: gatewayName,
-				Method:      "POST",
-				Path:        spec.PathBuilder(bizID),
-				BodyJSON:    bodyJSON,
-				Headers:     headers,
-				Stage:       stage,
-				AuthConfig: &syslib.AuthConfig{
-					AppVerifiedRequired:        true,
-					UserVerifiedRequired:       true,
-					ResourcePermissionRequired: true,
-				},
-			}, nil)
+			return systemcmd.ExecuteRequest(cmd, runtime, spec.Name, req, nil)
 		},
 	}
 
@@ -221,6 +203,36 @@ func newHostListCommand(spec hostListCommandSpec, deps systemcmd.BuildDeps) *cob
 	systemcmd.AddCommonRequestFlags(cmd, &stage, &body, &headers)
 
 	return cmd
+}
+
+type hostListInput struct {
+	bizID   int
+	hostIPs []HostIP
+	start   int
+	sortBy  string
+	stage   string
+	body    string
+	headers []string
+}
+
+func buildHostListRequest(spec hostListCommandSpec, input hostListInput) (syslib.RequestSpec, error) {
+	body, err := buildHostQueryBody(input.body, spec.Fields, input.start, spec.Limit, input.hostIPs, input.sortBy)
+	if err != nil {
+		return syslib.RequestSpec{}, err
+	}
+	return syslib.RequestSpec{
+		GatewayName: gatewayName,
+		Method:      "POST",
+		Path:        spec.PathBuilder(input.bizID),
+		BodyJSON:    body,
+		Headers:     input.headers,
+		Stage:       input.stage,
+		AuthConfig: &syslib.AuthConfig{
+			AppVerifiedRequired:        true,
+			UserVerifiedRequired:       true,
+			ResourcePermissionRequired: true,
+		},
+	}, nil
 }
 
 func newTransferHostsToSingleTargetCmd(
@@ -273,27 +285,32 @@ func newTransferHostsToSingleTargetCmd(
 	return cmd
 }
 
-func parseHostIPs(raw string) ([]hostIP, error) {
+// ParseHostIPs validates and deduplicates the host selectors used by business host lookup.
+func ParseHostIPs(raw string) ([]HostIP, error) {
+	return parseHostIPs(raw, "hosts")
+}
+
+func parseHostIPs(raw, flag string) ([]HostIP, error) {
 	tokens := strings.FieldsFunc(raw, func(r rune) bool {
 		return r == ',' || r == '\n' || r == '\r' || r == '\t' || r == ' '
 	})
 	if len(tokens) == 0 {
 		return nil, output.UserError(
 			"invalid_argument",
-			"host_ips must include at least one host entry",
-			"Use --host_ips 10.0.0.1,27:10.0.0.2",
+			flag+" must include at least one host entry",
+			"Use --"+flag+" 10.0.0.1,27:10.0.0.2",
 		)
 	}
 
-	hostIPs := make([]hostIP, 0, len(tokens))
+	hostIPs := make([]HostIP, 0, len(tokens))
 	seen := make(map[string]struct{}, len(tokens))
 	for _, token := range tokens {
 		hostIP, err := parseHostIPToken(token)
 		if err != nil {
 			return nil, output.UserError(
 				"invalid_argument",
-				fmt.Sprintf("host_ips contains an invalid host entry %q", token),
-				"Use --host_ips 10.0.0.1,27:10.0.0.2",
+				fmt.Sprintf("%s contains an invalid host entry %q", flag, token),
+				"Use --"+flag+" 10.0.0.1,27:10.0.0.2",
 			)
 		}
 		key := fmt.Sprintf("%d:%s", hostIP.CloudID, hostIP.IP)
@@ -307,29 +324,29 @@ func parseHostIPs(raw string) ([]hostIP, error) {
 	return hostIPs, nil
 }
 
-func parseHostIPToken(token string) (hostIP, error) {
+func parseHostIPToken(token string) (HostIP, error) {
 	if strings.Count(token, ":") == 0 {
 		if !utils.IsIPv4(token) {
-			return hostIP{}, fmt.Errorf("invalid IP")
+			return HostIP{}, fmt.Errorf("invalid IP")
 		}
-		return hostIP{IP: token, CloudID: 0}, nil
+		return HostIP{IP: token, CloudID: 0}, nil
 	}
 	if strings.Count(token, ":") != 1 {
-		return hostIP{}, fmt.Errorf("invalid cloud:ip format")
+		return HostIP{}, fmt.Errorf("invalid cloud:ip format")
 	}
 
 	parts := strings.SplitN(token, ":", 2)
 	cloudID, err := strconv.Atoi(parts[0])
 	if err != nil || cloudID < 0 {
-		return hostIP{}, fmt.Errorf("invalid cloud ID")
+		return HostIP{}, fmt.Errorf("invalid cloud ID")
 	}
 	if !utils.IsIPv4(parts[1]) {
-		return hostIP{}, fmt.Errorf("invalid IP")
+		return HostIP{}, fmt.Errorf("invalid IP")
 	}
-	return hostIP{IP: parts[1], CloudID: cloudID}, nil
+	return HostIP{IP: parts[1], CloudID: cloudID}, nil
 }
 
-func buildHostPropertyFilter(hostIPs []hostIP) map[string]any {
+func buildHostPropertyFilter(hostIPs []HostIP) map[string]any {
 	groups := make(map[int][]string, len(hostIPs))
 	for _, hostIP := range hostIPs {
 		groups[hostIP.CloudID] = append(groups[hostIP.CloudID], hostIP.IP)

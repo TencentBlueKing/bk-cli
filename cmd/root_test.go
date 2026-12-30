@@ -311,3 +311,21 @@ var _ = Describe("version command", func() {
 		))
 	})
 })
+
+var _ = Describe("shortcut registration", func() {
+	DescribeTable("mounts a shortcut alongside the existing action",
+		func(systemName, shortcut, action string) {
+			root := newRootCmd()
+			for _, name := range []string{shortcut, action} {
+				leaf, rest, err := root.Find([]string{systemName, name})
+				Expect(err).NotTo(HaveOccurred())
+				Expect(rest).To(BeEmpty())
+				Expect(leaf.CommandPath()).To(Equal("bk-cli " + systemName + " " + name))
+				Expect(leaf.Runnable()).To(BeTrue())
+				Expect(leaf.Flags().Lookup("jq")).NotTo(BeNil())
+			}
+		},
+		Entry("job", "job", "+run-script", "fast_execute_script"),
+		Entry("apigateway", "apigateway", "+find-api", "list_gateway_apis"),
+	)
+})

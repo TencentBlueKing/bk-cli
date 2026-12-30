@@ -23,18 +23,12 @@ import (
 	"fmt"
 	"strings"
 
-	json "github.com/goccy/go-json"
 	"github.com/spf13/cobra"
 
-	"github.com/TencentBlueKing/bk-cli/internal/api"
-
 	"github.com/TencentBlueKing/bk-cli/internal/output"
-	"github.com/TencentBlueKing/bk-cli/internal/validate"
 )
 
-// RunAction executes a YAML-defined action.
-// It resolves generated path/query flags plus standard --body/--header inputs,
-// builds the API request, and returns the response envelope.
+// RunAction adapts Cobra flags to action inputs and writes the final envelope.
 func RunAction(
 	action *Action,
 	inputSpec *ActionInputSpec,
@@ -43,72 +37,31 @@ func RunAction(
 	runtime *Runtime,
 	stage string,
 ) error {
-	path := action.Path
-	pathValues := make(map[string]string)
-	queryMap := make(map[string]any)
-	bodyJSON, _ := cmd.Flags().GetString(ActionBodyFlagName)
-	headerFlags, _ := cmd.Flags().GetStringArray(ActionHeaderFlagName)
-
-	if err := ValidateRequiredBody(action, cmd); err != nil {
-		return err
-	}
-
+	body, _ := cmd.Flags().GetString(ActionBodyFlagName)
+	headers, _ := cmd.Flags().GetStringArray(ActionHeaderFlagName)
+	params := make(map[string]any)
 	for _, flag := range inputSpec.GeneratedFlags {
-		val, changed, err := readFlagValue(cmd, flag)
+		if !cmd.Flags().Changed(flag.FlagName) {
+			continue
+		}
+		value, err := readFlagValue(cmd, flag)
 		if err != nil {
 			return err
 		}
-
-		switch flag.Param.In {
-		case "path":
-			pathValues[flag.Param.Name] = fmt.Sprintf("%v", val)
-		case "query":
-			if shouldIncludeQueryParam(flag.Param, val, changed) {
-				queryMap[flag.Param.Name] = val
-			}
-		}
+		params[flag.Param.Name] = value
 	}
 
-	path, err := api.SubstitutePathValues(path, pathValues, map[string]api.PathValueValidator{
-		"gateway_name": validate.ValidateGatewayName,
+	result, err := executeAction(runtime, gatewayName, action, inputSpec, ActionInput{
+		Params:  params,
+		Body:    body,
+		Stage:   stage,
+		Headers: headers,
 	})
 	if err != nil {
-		var fieldErr *validate.FieldError
-		if errors.As(err, &fieldErr) && fieldErr.Field == "gateway_name" {
-			return output.UserError(
-				"invalid_gateway_name",
-				err.Error(),
-				"Use a gateway name matching ^[a-z][a-z0-9-]{2,29}$",
-			)
+		var inputErr *actionRequestError
+		if errors.As(err, &inputErr) {
+			return printActionRequestError(cmd, inputErr)
 		}
-		return output.UserError(
-			"path_error",
-			err.Error(),
-			"Check that all path params are defined and provided",
-		)
-	}
-
-	var paramsJSON string
-	if len(queryMap) > 0 {
-		data, err := json.Marshal(queryMap)
-		if err != nil {
-			return output.SystemError("param_error", fmt.Sprintf("failed to marshal params: %s", err), "")
-		}
-		paramsJSON = string(data)
-	}
-
-	result, err := ExecuteRequest(runtime, RequestSpec{
-		GatewayName: gatewayName,
-		Method:      strings.ToUpper(action.Method),
-		Path:        path,
-		ParamsJSON:  paramsJSON,
-		BodyJSON:    bodyJSON,
-		Headers:     headerFlags,
-		Stage:       stage,
-		Timeout:     action.Timeout,
-		AuthConfig:  action.AuthConfig,
-	})
-	if err != nil {
 		return err
 	}
 
@@ -118,49 +71,30 @@ func RunAction(
 // ValidateRequiredBody returns a local input error before runtime resolution
 // when a YAML action requires an explicit JSON body.
 func ValidateRequiredBody(action *Action, cmd *cobra.Command) error {
-	bodyJSON, _ := cmd.Flags().GetString(ActionBodyFlagName)
-	if !action.BodyRequired || strings.TrimSpace(bodyJSON) != "" {
-		return nil
+	body, _ := cmd.Flags().GetString(ActionBodyFlagName)
+	if err := validateActionBody(action, body); err != nil {
+		return printActionRequestError(cmd, err)
 	}
-
-	return output.UserError(
-		"missing_param",
-		fmt.Sprintf("required parameter --%s is missing", ActionBodyFlagName),
-		requiredParamUsage(cmd, ActionBodyFlagName),
-	)
+	return nil
 }
 
-// readFlagValue reads a param's value from cobra flags. Returns the value,
-// whether the flag was explicitly changed, and any validation error.
-func readFlagValue(cmd *cobra.Command, flag ActionFlag) (any, bool, error) {
-	p := flag.Param
-	flagName := flag.FlagName
-	changed := cmd.Flags().Changed(flagName)
-	switch p.Type {
+func readFlagValue(cmd *cobra.Command, flag ActionFlag) (any, error) {
+	switch flag.Param.Type {
 	case "bool":
-		val, _ := cmd.Flags().GetBool(flagName)
-		return val, changed, nil
+		return cmd.Flags().GetBool(flag.FlagName)
 	case "int":
-		val, _ := cmd.Flags().GetInt(flagName)
-		if val == 0 && p.Required && !changed {
-			return nil, false, output.UserError(
-				"missing_param",
-				fmt.Sprintf("required parameter --%s is missing", flagName),
-				requiredParamUsage(cmd, flagName),
-			)
-		}
-		return val, changed, nil
+		return cmd.Flags().GetInt(flag.FlagName)
 	default:
-		val, _ := cmd.Flags().GetString(flagName)
-		if val == "" && p.Required {
-			return nil, false, output.UserError(
-				"missing_param",
-				fmt.Sprintf("required parameter --%s is missing", flagName),
-				requiredParamUsage(cmd, flagName),
-			)
-		}
-		return val, changed, nil
+		return cmd.Flags().GetString(flag.FlagName)
 	}
+}
+
+func printActionRequestError(cmd *cobra.Command, err *actionRequestError) error {
+	hint := err.hint
+	if err.missingFlag != "" {
+		hint = requiredParamUsage(cmd, err.missingFlag)
+	}
+	return output.UserError(err.code, err.message, hint)
 }
 
 func requiredParamUsage(cmd *cobra.Command, flagName string) string {
@@ -172,19 +106,4 @@ func requiredParamUsage(cmd *cobra.Command, flagName string) string {
 		commandPath = "bk-cli " + commandPath
 	}
 	return fmt.Sprintf("Usage: %s --%s=VALUE", commandPath, flagName)
-}
-
-// shouldIncludeQueryParam determines whether a query parameter should be
-// included based on its type, value, and whether the flag was changed.
-func shouldIncludeQueryParam(p Param, val any, changed bool) bool {
-	switch p.Type {
-	case "bool":
-		b, _ := val.(bool)
-		return b || changed
-	case "int":
-		return changed || p.Required
-	default:
-		s, _ := val.(string)
-		return s != ""
-	}
 }

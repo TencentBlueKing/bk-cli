@@ -35,10 +35,19 @@ bk-cli apigateway list_gateways
 
 ## 继续使用
 
+### 基本用法
+
 - 配置多个环境、用个人 token 登录、预览请求或用 `--jq` 筛选结果。[用户指南](docs/user-guide.md) · [常见问题](docs/faq.md)
 - 浏览公开 MCP 目录，连接 Streamable HTTP 服务并调用工具。[MCP 使用指引](skills/bk-cli-mcp/SKILL.md)
 - 用 `bk-cli skills list` 查找内置指引，用 `bk-cli skills read <name>` 阅读。需要在 Agent 中安装独立 Skill 时，可从 SkillHub、GitHub、本地目录或 zip 安装。[Skill 使用指引](skills/bk-cli-skills/SKILL.md)
 - 从源码搭建和扩展 bk-cli。[开发环境](docs/develop-environment-guide.md) · [扩展开发指南](docs/develop-extension-guide.md) · [设计文档](docs/design.md)
+
+### Shortcuts 用法
+
+以 `+` 开头的命令可以组合多个操作，完成一项任务。
+
+- [`apigateway +find-api`](skills/bk-cli-apigateway/SKILL.md#shortcuts-用法) 按关键词搜索 API，查看发布详情和调用模板。
+- [`job +run-script`](skills/bk-cli-job/SKILL.md#shortcuts-用法) 在 CMDB 中按 IP 查找主机，确认后向 JOB 提交脚本。
 
 ## 支持
 

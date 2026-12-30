@@ -79,6 +79,10 @@ API 天然分组时，先让 Agent 比较扁平命令与一层子系统，确认
 补齐帮助、测试和对应的使用指引，按 AGENTS.md 的 Change checklist 检查并报告验证命令和结果。
 ```
 
+## 开发 Shortcuts
+
+组合已有命令完成任务时，参见[快捷层设计](shortcuts_design.md)和 [create-bk-cli-shortcut](../.agents/skills/create-bk-cli-shortcut/SKILL.md)。给出最终目标、依赖的 action、步骤间的数据传递以及失败时是否允许继续。
+
 ## 开发完成后的检查
 
 1. 核对实现、`_test.go`、集成用例、命令帮助和 `skills/` 下对应的系统指引。

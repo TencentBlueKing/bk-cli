@@ -23,7 +23,6 @@ import (
 	"embed"
 	"fmt"
 	"io/fs"
-	"os"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -34,26 +33,17 @@ import (
 )
 
 const (
-	systemCommandPrefix = "[system] "
+	// SystemCommandPrefix marks system groups in command listings.
+	SystemCommandPrefix = "[system] "
 	maxSubsystemDepth   = 1
 )
 
 //go:embed */actions.yaml */*/actions.yaml
 var actionsFS embed.FS
 
-// RegisterAll registers all known systems on the root command.
-func RegisterAll(
-	parent *cobra.Command,
-	getContext func() string,
-	isDryRun, isVerbose, isInsecure func() bool,
-) error {
-	return registerSystemSpecs(parent, systemCatalog(), systemcmd.BuildDeps{
-		GetContext: getContext,
-		IsDryRun:   isDryRun,
-		IsVerbose:  isVerbose,
-		IsInsecure: isInsecure,
-		WarnWriter: os.Stderr,
-	}, actionsFS)
+// RegisterAll registers all known systems and adds their YAML actions to catalog.
+func RegisterAll(parent *cobra.Command, deps systemcmd.BuildDeps, catalog *syslib.ActionCatalog) error {
+	return registerSystemSpecs(parent, systemCatalog(), deps, actionsFS, catalog)
 }
 
 func systemCatalog() []systemcmd.SystemSpec {
@@ -77,8 +67,9 @@ func registerSystemSpecs(
 	specs []systemcmd.SystemSpec,
 	deps systemcmd.BuildDeps,
 	yamlFS fs.FS,
+	catalog *syslib.ActionCatalog,
 ) error {
-	return registerCommandGroups(parent, specs, deps, yamlFS, 0, nil)
+	return registerCommandGroups(parent, specs, deps, yamlFS, catalog, 0, nil)
 }
 
 func registerCommandGroups(
@@ -86,6 +77,7 @@ func registerCommandGroups(
 	specs []systemcmd.SystemSpec,
 	deps systemcmd.BuildDeps,
 	yamlFS fs.FS,
+	catalog *syslib.ActionCatalog,
 	depth int,
 	parentPath []string,
 ) error {
@@ -134,7 +126,7 @@ func registerCommandGroups(
 		}
 
 		if spec.YAMLFile != "" {
-			if err := attachYAMLActions(groupCmd, spec, deps, yamlFS, groupName); err != nil {
+			if err := attachYAMLActions(groupCmd, spec, deps, yamlFS, groupName, catalog); err != nil {
 				return err
 			}
 		}
@@ -151,6 +143,7 @@ func registerCommandGroups(
 				spec.Subsystems,
 				deps,
 				yamlFS,
+				catalog,
 				depth+1,
 				groupPath,
 			); err != nil {
@@ -184,10 +177,10 @@ func commandGroupName(path []string) string {
 }
 
 func withSystemCommandPrefix(short string) string {
-	if short == "" || strings.HasPrefix(short, systemCommandPrefix) {
+	if short == "" || strings.HasPrefix(short, SystemCommandPrefix) {
 		return short
 	}
-	return systemCommandPrefix + short
+	return SystemCommandPrefix + short
 }
 
 func attachYAMLActions(
@@ -196,6 +189,7 @@ func attachYAMLActions(
 	deps systemcmd.BuildDeps,
 	yamlFS fs.FS,
 	commandGroup string,
+	catalog *syslib.ActionCatalog,
 ) error {
 	sys, err := syslib.LoadSystemFromFS(yamlFS, spec.YAMLFile)
 	if err != nil {
@@ -235,6 +229,12 @@ func attachYAMLActions(
 			commandGroup,
 		); err != nil {
 			return err
+		}
+		if catalog != nil {
+			name := commandGroup + "." + action.Name
+			if err := catalog.Add(name, sys.GatewayName, action, inputSpec); err != nil {
+				return err
+			}
 		}
 	}
 

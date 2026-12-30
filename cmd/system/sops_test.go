@@ -51,7 +51,7 @@ var _ = Describe("SOPS grouped and flat commands", func() {
 	build := func(dryRun bool) *cobra.Command {
 		root := &cobra.Command{Use: "bk-cli", SilenceUsage: true, SilenceErrors: true}
 		specs := []systemcmd.SystemSpec{newSOPSSystemSpec()}
-		Expect(registerSystemSpecs(root, specs, systemtest.BuildDeps(dryRun), actionsFS)).To(Succeed())
+		Expect(registerSystemSpecs(root, specs, systemtest.BuildDeps(dryRun), actionsFS, nil)).To(Succeed())
 		return root
 	}
 	run := func(dryRun bool, args ...string) (string, error) {

@@ -10,6 +10,7 @@
 | 变更输出、错误、预览或结果投影 | §6–7，核对 stdout、stderr、退出码及 envelope |
 | 变更配置、认证、URL 或 headers | §8–9，核对优先级、凭据选择与脱敏 |
 | 新增命令或 action | §10–12，[system 扩展流程](../.agents/skills/create-bk-cli-system/SKILL.md)提供模板及检查项 |
+| 组合多个系统能力 | [快捷层设计](shortcuts_design.md)及[开发流程](../.agents/skills/create-bk-cli-shortcut/SKILL.md) |
 | 修改 MCP 或 Skill 安装实现 | [MCP 设计](mcp-design.md)或 [Skill 安装设计](skills-design.md) |
 
 README、AGENTS.md 与本文档表述不一致时，以本文档作为设计基线。实现与文档有差异时，先用当前代码和测试确认对外行为，再判断修正文档还是实现。
@@ -18,7 +19,7 @@ README、AGENTS.md 与本文档表述不一致时，以本文档作为设计基�
 
 ```text
   ┌────────────────────────────────────────────┐
-  │ 快捷指令（未来）                           │  // L3:   bk-cli demo +create
+  │ 快捷指令                                   │  // L3:   bk-cli job +run-script
   ├────────────────────────────────────────────┤
   │ 系统子命令                                 │  // L2:   bk-cli {system} [{subsystem}] action [--args]
   │ （YAML 定义或 Go 编码）                    │  // L1.5: bk-cli apigateway list_gateways
@@ -112,7 +113,7 @@ flowchart TD
 - 基础层负责"所有命令共享的稳定能力"。
 - 原始 API 层只关心把一次 HTTP 请求可靠地构造、发送并封装输出。
 - 系统命令层把高层语义映射到原始 API 调用，避免每个业务命令重复处理参数拼装。
-- 快捷层是未来更高层的任务化入口，目前仅保留设计位置，不作为当前实现边界的一部分。
+- [快捷层](shortcuts_design.md)在 `cmd/shortcut/` 组合一个或多个系统的能力。Go action 按需导出函数，YAML action 通过每棵命令树独立的 `ActionCatalog` 调用。
 
 这套分层的核心价值在于：新增命令时，开发者首先需要判断自己是在扩展共享能力、扩展原始 API、扩展 system action，还是新增更高层语义。判断正确，代码自然会落在正确目录里。
 
@@ -640,6 +641,7 @@ YAML action 必须显式配置 `authConfig`，用于声明当前资源需要哪�
 
 - 如果是 `auth`、`context`、`doctor`、`update`、`version`、`api` 这类 CLI 核心能力，落在 `cmd/`，底层逻辑进入 `internal/`。
 - 如果是某个系统的一项动作，优先考虑做成 `cmd/system` 驱动的 action，而不是手写新的顶层命令。
+- 如果要组合已有 action 完成独立任务，按[快捷层设计](shortcuts_design.md)在 `cmd/shortcut/` 注册 `+name`。
 
 ### 10.2 新增 Cobra 子命令的基本步骤
 
@@ -837,7 +839,6 @@ runner 必须按类型读取 flag 值，避免把数字错误地序列化为字�
 根据现有设计与规格，以下能力仍处于未完成或保留状态：
 
 - OAuth2 Device Code flow 仍是 stub 或未完全实现
-- 快捷层仍是未来设计位
 - `--quiet` / `-q` 尚未完成
 
 这些状态应在设计说明里清晰标注，避免读者误以为已经具备完整能力。

@@ -47,7 +47,7 @@ var _ = Describe("apigateway list_current_app_permissions", func() {
 	buildCommand := func(dryRun bool) *cobra.Command {
 		root := &cobra.Command{Use: "bk-cli"}
 		Expect(registerSystemSpecs(root, []systemcmd.SystemSpec{newApigatewaySystemSpec()},
-			systemtest.BuildDeps(dryRun), actionsFS)).To(Succeed())
+			systemtest.BuildDeps(dryRun), actionsFS, nil)).To(Succeed())
 		cmd, _, err := root.Find([]string{"apigateway", "list_current_app_permissions"})
 		Expect(err).NotTo(HaveOccurred())
 		Expect(cmd.Name()).To(Equal("list_current_app_permissions"))

@@ -98,7 +98,7 @@ actions:
 				Description: "Demo service",
 				YAMLFile:    "demo/actions.yaml",
 			},
-		}, testBuildDeps(nil), yamlFS)
+		}, testBuildDeps(nil), yamlFS, nil)
 		Expect(err).NotTo(HaveOccurred())
 
 		actionCmd, _, err := root.Find([]string{"demo", "list_items"})
@@ -152,7 +152,7 @@ actions:
 				Description: "Demo service",
 				YAMLFile:    "demo/actions.yaml",
 			},
-		}, testBuildDeps(nil), yamlFS)
+		}, testBuildDeps(nil), yamlFS, nil)
 		Expect(err).NotTo(HaveOccurred())
 
 		actionCmd, _, err := root.Find([]string{"demo", "update_item"})
@@ -218,7 +218,7 @@ actions:
 				Description: "Demo service",
 				YAMLFile:    "demo/actions.yaml",
 			},
-		}, testBuildDeps(nil), yamlFS)
+		}, testBuildDeps(nil), yamlFS, nil)
 		Expect(err).NotTo(HaveOccurred())
 
 		var help bytes.Buffer
@@ -270,7 +270,7 @@ actions:
 				Description: "Demo service",
 				YAMLFile:    "demo/actions.yaml",
 			},
-		}, testBuildDeps(nil), yamlFS)
+		}, testBuildDeps(nil), yamlFS, nil)
 		Expect(err).NotTo(HaveOccurred())
 
 		root.SetArgs([]string{"demo", "update_item", "--id", "42", "--body-schema"})
@@ -321,7 +321,7 @@ actions:
 				Description: "Demo service",
 				YAMLFile:    "demo/actions.yaml",
 			},
-		}, testBuildDeps(nil), yamlFS)
+		}, testBuildDeps(nil), yamlFS, nil)
 		Expect(err).NotTo(HaveOccurred())
 
 		root.SetArgs([]string{"demo", "create_item"})
@@ -369,7 +369,7 @@ actions:
 				Description: "Demo service",
 				YAMLFile:    "demo/actions.yaml",
 			},
-		}, testBuildDeps(nil), yamlFS)
+		}, testBuildDeps(nil), yamlFS, nil)
 		Expect(err).NotTo(HaveOccurred())
 
 		actionCmd, _, err := root.Find([]string{"demo", "traceable_action"})
@@ -399,7 +399,7 @@ actions:
 					return nil
 				},
 			},
-		}, testBuildDeps(nil), fstest.MapFS{})
+		}, testBuildDeps(nil), fstest.MapFS{}, nil)
 		Expect(err).NotTo(HaveOccurred())
 
 		actionCmd, _, err := root.Find([]string{"logic", "orchestrate"})
@@ -441,7 +441,7 @@ actions:
 					return nil
 				},
 			},
-		}, testBuildDeps(nil), yamlFS)
+		}, testBuildDeps(nil), yamlFS, nil)
 		Expect(err).NotTo(HaveOccurred())
 
 		systemCmd, _, err := root.Find([]string{"apigateway"})
@@ -499,6 +499,7 @@ actions:
 			},
 		}
 
+		catalog := syslib.NewActionCatalog()
 		err := registerSystemSpecs(root, []systemcmd.SystemSpec{
 			{
 				Name:        "devops",
@@ -526,8 +527,12 @@ actions:
 					},
 				},
 			},
-		}, testBuildDeps(nil), yamlFS)
+		}, testBuildDeps(nil), yamlFS, catalog)
 		Expect(err).NotTo(HaveOccurred())
+		Expect(catalog.Has("devops.status")).To(BeTrue())
+		Expect(catalog.Has("devops.pipeline.get_build_list")).To(BeTrue())
+		Expect(catalog.Has("devops.get_build_list")).To(BeFalse())
+		Expect(catalog.Has("devops.pipeline.start_build")).To(BeFalse())
 
 		parentYAML, _, err := root.Find([]string{"devops", "status"})
 		Expect(err).NotTo(HaveOccurred())
@@ -578,7 +583,7 @@ actions:
 				Description: "Demo service",
 				YAMLFile:    "demo/actions.yaml",
 			},
-		}, testBuildDeps(nil), yamlFS)
+		}, testBuildDeps(nil), yamlFS, nil)
 		Expect(err).NotTo(HaveOccurred())
 
 		systemCmd, _, err := root.Find([]string{"demo"})
@@ -625,7 +630,7 @@ actions:
 					},
 				},
 			},
-		}, testBuildDeps(nil), yamlFS)
+		}, testBuildDeps(nil), yamlFS, nil)
 		Expect(err).NotTo(HaveOccurred())
 
 		subsystemCmd, _, err := root.Find([]string{"devops", "pipeline"})
@@ -671,7 +676,7 @@ actions:
 				Description: "Demo service",
 				YAMLFile:    "demo/actions.yaml",
 			},
-		}, testBuildDeps(nil), yamlFS)
+		}, testBuildDeps(nil), yamlFS, nil)
 		Expect(err).NotTo(HaveOccurred())
 
 		root.SetArgs([]string{"demo", "list_items", "extra"})
@@ -701,7 +706,7 @@ actions:
 					return nil
 				},
 			},
-		}, testBuildDeps(nil), fstest.MapFS{})
+		}, testBuildDeps(nil), fstest.MapFS{}, nil)
 		Expect(err).NotTo(HaveOccurred())
 
 		root.SetArgs([]string{"logic", "orchestrate", "extra"})
@@ -753,7 +758,7 @@ actions:
 					{Name: "pipeline", YAMLFile: "devops/pipeline/actions.yaml"},
 				},
 			},
-		}, testBuildDeps(nil), yamlFS)
+		}, testBuildDeps(nil), yamlFS, nil)
 		Expect(err).To(MatchError(ContainSubstring(`system "devops" has duplicate child command "pipeline"`)))
 	})
 
@@ -788,7 +793,7 @@ actions:
 					{Name: "pipeline", YAMLFile: "devops/pipeline/actions.yaml"},
 				},
 			},
-		}, testBuildDeps(nil), yamlFS)
+		}, testBuildDeps(nil), yamlFS, nil)
 		Expect(err).To(MatchError(ContainSubstring(`system "devops" has duplicate child command "pipeline"`)))
 	})
 
@@ -815,7 +820,7 @@ actions:
 					},
 				},
 			},
-		}, testBuildDeps(nil), fstest.MapFS{})
+		}, testBuildDeps(nil), fstest.MapFS{}, nil)
 		Expect(err).To(MatchError(ContainSubstring(`system "devops" has duplicate subsystem "pipeline"`)))
 	})
 
@@ -834,7 +839,7 @@ actions:
 					},
 				},
 			},
-		}, testBuildDeps(nil), fstest.MapFS{})
+		}, testBuildDeps(nil), fstest.MapFS{}, nil)
 		Expect(
 			err,
 		).To(
@@ -849,7 +854,7 @@ actions:
 	It("registers representative shipped actions for each built-in system", func() {
 		root := &cobra.Command{Use: "bk-cli"}
 
-		err := registerSystemSpecs(root, systemCatalog(), testBuildDeps(nil), actionsFS)
+		err := registerSystemSpecs(root, systemCatalog(), testBuildDeps(nil), actionsFS, nil)
 		Expect(err).NotTo(HaveOccurred())
 
 		for _, path := range [][]string{
@@ -925,7 +930,7 @@ actions:
 	It("registers BCS cluster_manager YAML actions with generated request flags", func() {
 		root := &cobra.Command{Use: "bk-cli"}
 
-		err := registerSystemSpecs(root, systemCatalog(), testBuildDeps(nil), actionsFS)
+		err := registerSystemSpecs(root, systemCatalog(), testBuildDeps(nil), actionsFS, nil)
 		Expect(err).NotTo(HaveOccurred())
 
 		updateAutoScalingOption, _, err := root.Find([]string{
@@ -974,7 +979,7 @@ actions:
 	It("registers PaaS YAML actions with generated flags", func() {
 		root := &cobra.Command{Use: "bk-cli"}
 
-		err := registerSystemSpecs(root, systemCatalog(), testBuildDeps(nil), actionsFS)
+		err := registerSystemSpecs(root, systemCatalog(), testBuildDeps(nil), actionsFS, nil)
 		Expect(err).NotTo(HaveOccurred())
 
 		getDeploymentResult, _, err := root.Find([]string{
@@ -1197,7 +1202,7 @@ actions:
 	It("registers AIDev YAML actions with generated flags and body schema help", func() {
 		root := &cobra.Command{Use: "bk-cli"}
 
-		err := registerSystemSpecs(root, systemCatalog(), testBuildDeps(nil), actionsFS)
+		err := registerSystemSpecs(root, systemCatalog(), testBuildDeps(nil), actionsFS, nil)
 		Expect(err).NotTo(HaveOccurred())
 
 		upload, _, err := root.Find([]string{"aidev", "upload_file"})
@@ -1338,7 +1343,7 @@ actions:
 	DescribeTable("requires an AIDev DELETE body before resolving credentials", func(name, flag string) {
 		GinkgoT().Setenv("BK_CLI_CONFIG_DIR", GinkgoT().TempDir())
 		root := &cobra.Command{Use: "bk-cli", SilenceUsage: true, SilenceErrors: true}
-		Expect(registerSystemSpecs(root, systemCatalog(), testBuildDeps(nil), actionsFS)).To(Succeed())
+		Expect(registerSystemSpecs(root, systemCatalog(), testBuildDeps(nil), actionsFS, nil)).To(Succeed())
 		root.SetArgs([]string{"aidev", name, "--" + flag, "1"})
 		err := root.Execute()
 		Expect(err).To(HaveOccurred())
@@ -1369,7 +1374,7 @@ actions:
 		DeferCleanup(server.Close)
 		Expect(systemtest.SetupTestContext(server.URL)).To(Succeed())
 		root := &cobra.Command{Use: "bk-cli"}
-		Expect(registerSystemSpecs(root, systemCatalog(), testBuildDeps(nil), actionsFS)).To(Succeed())
+		Expect(registerSystemSpecs(root, systemCatalog(), testBuildDeps(nil), actionsFS, nil)).To(Succeed())
 		root.SetArgs([]string{"aidev", name, "--" + flag, "1", "--body", `{"space_id":"demo-space"}`})
 		_, err := systemtest.CaptureCommandStdout(root.Execute)
 		Expect(err).NotTo(HaveOccurred())
@@ -1400,7 +1405,7 @@ actions:
 
 	It("shows the updated AIDev knowledge request schema", func() {
 		root := &cobra.Command{Use: "bk-cli"}
-		Expect(registerSystemSpecs(root, systemCatalog(), testBuildDeps(nil), actionsFS)).To(Succeed())
+		Expect(registerSystemSpecs(root, systemCatalog(), testBuildDeps(nil), actionsFS, nil)).To(Succeed())
 
 		var out bytes.Buffer
 		root.SetOut(&out)
@@ -1440,7 +1445,7 @@ actions:
 				Name:        "empty",
 				Description: "No actions yet",
 			},
-		}, testBuildDeps(nil), fstest.MapFS{})
+		}, testBuildDeps(nil), fstest.MapFS{}, nil)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(root.Commands()).To(BeEmpty())
 	})
@@ -1463,7 +1468,7 @@ actions:
 					return nil
 				},
 			},
-		}, testBuildDeps(nil), fstest.MapFS{})
+		}, testBuildDeps(nil), fstest.MapFS{}, nil)
 		Expect(err).To(MatchError(ContainSubstring(`system "demo" is already registered`)))
 	})
 
@@ -1508,14 +1513,17 @@ actions:
 			},
 		}
 
+		catalog := syslib.NewActionCatalog()
 		err := registerSystemSpecs(root, []systemcmd.SystemSpec{
 			{
 				Name:        "demo",
 				Description: "Demo service",
 				YAMLFile:    "demo/actions.yaml",
 			},
-		}, testBuildDeps(warnBuf), yamlFS)
+		}, testBuildDeps(warnBuf), yamlFS, catalog)
 		Expect(err).NotTo(HaveOccurred())
+		Expect(catalog.Has("demo.valid_action")).To(BeTrue())
+		Expect(catalog.Has("demo.broken_action")).To(BeFalse())
 
 		systemCmd, _, err := root.Find([]string{"demo"})
 		Expect(err).NotTo(HaveOccurred())
@@ -1564,7 +1572,7 @@ actions:
 				Description: "Demo service",
 				YAMLFile:    "demo/actions.yaml",
 			},
-		}, testBuildDeps(warnBuf), yamlFS)
+		}, testBuildDeps(warnBuf), yamlFS, nil)
 		Expect(err).NotTo(HaveOccurred())
 
 		systemCmd, _, err := root.Find([]string{"demo"})
@@ -1609,7 +1617,7 @@ actions:
 					return nil
 				},
 			},
-		}, testBuildDeps(nil), yamlFS)
+		}, testBuildDeps(nil), yamlFS, nil)
 		Expect(
 			err,
 		).To(
@@ -1623,7 +1631,7 @@ actions:
 		root := &cobra.Command{Use: "bk-cli"}
 		warnBuf := &bytes.Buffer{}
 
-		err := registerSystemSpecs(root, systemCatalog(), testBuildDeps(warnBuf), actionsFS)
+		err := registerSystemSpecs(root, systemCatalog(), testBuildDeps(warnBuf), actionsFS, nil)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(warnBuf.String()).To(BeEmpty())
 

@@ -35,10 +35,19 @@ Use `bk-cli --help` to find commands. Add `--dry-run` to preview requests on sup
 
 ## Next Steps
 
+### Basic Usage
+
 - Configure multiple deployments, sign in with a personal token, preview requests, or filter output with `--jq`. [User Guide](docs/user-guide.md) · [FAQ](docs/faq.md)
 - Browse the public MCP catalog, connect to Streamable HTTP servers, and call tools. [MCP Guide](skills/bk-cli-mcp/SKILL.md)
 - Run `bk-cli skills list` to find bundled guides and `bk-cli skills read <name>` to read them. Install a standalone Skill from SkillHub, GitHub, a local directory, or a zip archive. [Skill Guide](skills/bk-cli-skills/SKILL.md)
 - Build and extend bk-cli from source. [Development Setup](docs/develop-environment-guide.md) · [Extension Guide](docs/develop-extension-guide.md) · [Design](docs/design.md)
+
+### Shortcuts
+
+Commands starting with `+` combine several steps into one task.
+
+- [`apigateway +find-api`](skills/bk-cli-apigateway/SKILL.md#shortcuts-用法) searches for APIs by keyword and can return published details and a call template.
+- [`job +run-script`](skills/bk-cli-job/SKILL.md#shortcuts-用法) looks up hosts by IP in CMDB and submits a script to JOB after confirmation.
 
 ## Support
 

@@ -15,6 +15,10 @@ description: 当需要为 bk-cli 扩展 system 能力时使用：无论是新增
 | system 或 subsystem 已存在 | [分支 B](#分支-bsystem-已存在新增-action) |
 | system 已存在，需要增加一层分组 | [分支 C](#分支-csystem-已存在新增一层-subsystem) |
 
+### 开发 Shortcuts
+
+组合已有 action 实现 `+name` 工作流时，按[快捷命令开发流程](../create-bk-cli-shortcut/SKILL.md)独立注册。首次复用 Go action 时，在原系统包中提取接收 runtime 和业务参数、返回结构化结果的导出函数，保留原 CLI 的行为和测试。
+
 ## 第零步：先判断是否需要 subsystem
 
 如果用户的需求、OpenAPI 列表、资源 tags 或业务描述天然分成多个模块，先暂停实现，请用户选择扁平 action 或一层 subsystem。

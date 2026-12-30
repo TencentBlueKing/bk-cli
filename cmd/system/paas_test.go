@@ -61,7 +61,11 @@ var _ = Describe("PaaS plans and build configuration", func() {
 			DeferCleanup(server.Close)
 			Expect(systemtest.SetupTestContext(server.URL)).To(Succeed())
 			root := &cobra.Command{Use: "bk-cli"}
-			Expect(registerSystemSpecs(root, systemCatalog(), testBuildDeps(nil), actionsFS)).To(Succeed())
+			Expect(
+				registerSystemSpecs(root, systemCatalog(), testBuildDeps(nil), actionsFS, nil),
+			).To(
+				Succeed(),
+			)
 			args := []string{
 				"paas",
 				name,
@@ -139,7 +143,7 @@ var _ = Describe("PaaS plans and build configuration", func() {
 		DeferCleanup(server.Close)
 		Expect(systemtest.SetupTestContext(server.URL)).To(Succeed())
 		root := &cobra.Command{Use: "bk-cli"}
-		Expect(registerSystemSpecs(root, systemCatalog(), testBuildDeps(nil), actionsFS)).To(Succeed())
+		Expect(registerSystemSpecs(root, systemCatalog(), testBuildDeps(nil), actionsFS, nil)).To(Succeed())
 		root.SetArgs(
 			[]string{"paas", "update_module_build_config", "--app_code", "bk-demo", "--body", "@" + file},
 		)
@@ -156,7 +160,11 @@ var _ = Describe("PaaS plans and build configuration", func() {
 		"rejects missing inputs before loading credentials",
 		func(args []string, message string) {
 			root := &cobra.Command{Use: "bk-cli", SilenceUsage: true, SilenceErrors: true}
-			Expect(registerSystemSpecs(root, systemCatalog(), testBuildDeps(nil), actionsFS)).To(Succeed())
+			Expect(
+				registerSystemSpecs(root, systemCatalog(), testBuildDeps(nil), actionsFS, nil),
+			).To(
+				Succeed(),
+			)
 			root.SetArgs(append([]string{"paas"}, args...))
 			err := root.Execute()
 			Expect(err).To(HaveOccurred())
@@ -181,7 +189,11 @@ var _ = Describe("PaaS plans and build configuration", func() {
 			root := &cobra.Command{Use: "bk-cli"}
 			var out bytes.Buffer
 			root.SetOut(&out)
-			Expect(registerSystemSpecs(root, systemCatalog(), testBuildDeps(nil), actionsFS)).To(Succeed())
+			Expect(
+				registerSystemSpecs(root, systemCatalog(), testBuildDeps(nil), actionsFS, nil),
+			).To(
+				Succeed(),
+			)
 			args := []string{"paas", name, "-h"}
 			if schema {
 				args = append(args, "--body-schema")

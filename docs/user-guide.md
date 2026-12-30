@@ -267,6 +267,15 @@ bk-cli mcp call demo search --help
 
 按 [MCP 使用指引](../skills/bk-cli-mcp/SKILL.md)准备参数和调用工具。若结果包含 `execution_state: "unknown"` 或报 `mcp_output_error`，先核实业务结果，避免重复执行。
 
+## Shortcuts 用法
+
+前面的[常见操作](#常见操作)介绍了单条命令的基本用法。系统下以 `+` 开头的命令可以组合多个步骤。
+
+- [`apigateway +find-api`](../skills/bk-cli-apigateway/SKILL.md#shortcuts-用法) 按关键词搜索公开 API。搜索完整且只有一个候选时，命令会查询目标环境的发布详情。`--emit-call` 可以生成带 `--dry-run` 的调用模板。
+- [`job +run-script`](../skills/bk-cli-job/SKILL.md#shortcuts-用法) 按 IP 在 CMDB 查找主机，再向 JOB 提交脚本。只有显式确认且每个目标都能唯一匹配时才会提交。返回实例 ID 后仍需查询执行状态。
+
+快捷命令加 `--dry-run` 只展示请求计划，不会联网查找 API 或解析主机。
+
 ## 请求参数
 
 以下以 `bk-cli api` 为例。系统命令和其他子命令支持的参数以各自的 `--help` 为准。

@@ -266,6 +266,10 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
 
     @app.get("/bk-apigateway/prod/api/v2/open/gateways/")
     def list_gateways():
+        if active_scenario() == "APIGW-012":
+            if request.args:
+                return jsonify({"error": "unexpected gateway filter"}), 400
+            return jsonify({"code": 0, "data": [{"name": "bk-iam"}]})
         name = request.args.get("name", "")
         keyword = request.args.get("keyword", "")
         payload = {
@@ -286,6 +290,10 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
 
     @app.get("/bk-apigateway/prod/api/v2/open/gateways/<gateway_name>/resources/")
     def list_gateway_apis(gateway_name: str):
+        if active_scenario() == "APIGW-012":
+            if gateway_name != "bk-iam" or request.args.get("keyword") != "system":
+                return jsonify({"error": "unexpected API search"}), 400
+            return jsonify({"code": 0, "data": [{"id": 123, "name": "list_systems"}]})
         payload = {
             "count": 1,
             "items": [
@@ -304,6 +312,15 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
 
     @app.get("/bk-apigateway/prod/api/v2/open/gateways/<gateway_name>/resources/<api_name>/")
     def retrieve_gateway_api_details(gateway_name: str, api_name: str):
+        if active_scenario() == "APIGW-012":
+            if request.args.get("stage_name") == "unreleased":
+                return jsonify({"error": "no published API in this stage"}), 404
+            if (gateway_name, api_name, request.args.get("stage_name")) != ("bk-iam", "list_systems", "test"):
+                return jsonify({"error": "unexpected API resource or stage"}), 400
+            return jsonify({"code": 0, "data": {
+                "name": api_name, "method": "GET", "path": "/api/systems/",
+                "schema": {"parameters": []}, "auth_config": {"app_verified_required": True},
+            }})
         return jsonify(
             {
                 "gateway_name": gateway_name,
@@ -670,6 +687,27 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
                 **({"alerts": []} if tool_name == "list_alerts" else {}),
                 "headers": {key: request.headers.get(key) for key in ("X-Example", "X-Bk-Tenant-Id")},
             }})
+
+        # Use the context tenant to select both legs. User headers are JOB-only.
+        if request.headers.get("X-Bk-Tenant-Id") == "shortcut-job":
+            if request.method != "POST" or not request.headers.get("X-Bkapi-Authorization"):
+                return jsonify({"error": "unexpected method or auth"}), 400
+            body = request_body() or {}
+            if gateway == "bk-cmdb" and tail == "api/v3/open/hosts/app/2/list_hosts":
+                if active_scenario() or not body.get("host_property_filter"):
+                    return jsonify({"error": "unexpected headers or missing filter"}), 400
+                hosts = [
+                    {"bk_host_id": 101, "bk_host_innerip": "10.0.0.1", "bk_cloud_id": 0},
+                    {"bk_host_id": 102, "bk_host_innerip": "10.0.0.2", "bk_cloud_id": 27},
+                ]
+                return jsonify({"result": True, "code": 0, "data": {"count": 2, "info": hosts}})
+            if (gateway == "bk-job" and tail == "api/v3/fast_execute_script"
+                    and active_scenario() == "JOB-007" and body.get("bk_biz_id") == 2
+                    and body.get("account_alias") == "ops" and request.headers.get("Accept") == "application/json"
+                    and body.get("target_server") == {"host_id_list": [101, 102]}
+                    and body.get("script_content") == "ZWNobyBoZWxsbw=="):
+                return jsonify({"result": True, "code": 0, "data": {"job_instance_id": 42}})
+            return jsonify({"error": "unexpected job dispatch"}), 400
 
         if gateway == "bk-cmdb" and tail == "api/v3/open/hosts/modules/read":
             return jsonify(
