@@ -2,8 +2,6 @@
 
 扩展一个系统或命令时，先准备一个可验证的调用示例和对应的 OpenAPI 声明。只想提出需求，可直接[提交 Issue](https://github.com/TencentBlueKing/bk-cli/issues)，写明系统、命令、参数和预期结果。项目使用 Agent 跟进需求、开发测试并提交 PR，合并后可能需要你协助灰度验证。
 
-组合已有命令完成任务时，参见[快捷层设计](shortcuts_design.md)和 [create-bk-cli-shortcut](../.agents/skills/create-bk-cli-shortcut/SKILL.md)。给出最终目标、依赖的 action、步骤间的数据传递以及失败时是否允许继续。
-
 ## 前置准备
 
 按[开发环境指南](develop-environment-guide.md)克隆仓库。在项目根目录启动 Codex、Claude Code 或 Cursor，加载项目的 [create-bk-cli-system](../.agents/skills/create-bk-cli-system/SKILL.md)。项目采用 Agent 辅助开发，仓库约定见 [AGENTS.md](../AGENTS.md) 和 [CLAUDE.md](../CLAUDE.md)，共享契约见[设计文档](design.md)。
@@ -80,6 +78,10 @@ API 天然分组时，先让 Agent 比较扁平命令与一层子系统，确认
 若必须修改公共契约，停止实现并给出 proposal issue 建议。
 补齐帮助、测试和对应的使用指引，按 AGENTS.md 的 Change checklist 检查并报告验证命令和结果。
 ```
+
+## 开发 Shortcuts
+
+组合已有命令完成任务时，参见[快捷层设计](shortcuts_design.md)和 [create-bk-cli-shortcut](../.agents/skills/create-bk-cli-shortcut/SKILL.md)。给出最终目标、依赖的 action、步骤间的数据传递以及失败时是否允许继续。
 
 ## 开发完成后的检查
 

@@ -7,8 +7,6 @@ description: 当需要为 bk-cli 扩展 system 能力时使用：无论是新增
 
 ## 选择扩展路径
 
-组合已有 action 实现 `+name` 工作流时，按[快捷命令开发流程](../create-bk-cli-shortcut/SKILL.md)独立注册。首次复用 Go action 时，在原系统包中提取接收 runtime 和业务参数、返回结构化结果的导出函数，保留原 CLI 的行为和测试。
-
 先读 [AGENTS.md](../../../AGENTS.md) 的注册与验证规则，再按任务查 [设计契约](../../../docs/design.md)。确认命令形态和已有注册后，只读取对应模板。
 
 | 当前结构 | 实施入口 |
@@ -16,6 +14,10 @@ description: 当需要为 bk-cli 扩展 system 能力时使用：无论是新增
 | 目标 system 尚未注册 | [分支 A](#分支-asystem-不存在先创建-system) |
 | system 或 subsystem 已存在 | [分支 B](#分支-bsystem-已存在新增-action) |
 | system 已存在，需要增加一层分组 | [分支 C](#分支-csystem-已存在新增一层-subsystem) |
+
+### 开发 Shortcuts
+
+组合已有 action 实现 `+name` 工作流时，按[快捷命令开发流程](../create-bk-cli-shortcut/SKILL.md)独立注册。首次复用 Go action 时，在原系统包中提取接收 runtime 和业务参数、返回结构化结果的导出函数，保留原 CLI 的行为和测试。
 
 ## 第零步：先判断是否需要 subsystem
 
