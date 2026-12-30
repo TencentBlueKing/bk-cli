@@ -12,7 +12,7 @@
 | 新增系统 | `bk-cli <system> <action>` | 系统名、`-h` 中的系统描述、实际调用的网关名。建议先接一个操作 |
 | 新增子系统 | `bk-cli <system> <subsystem> <action>` | 子系统名、说明和独立的 `gateway_name` |
 
-API 天然分组时，先让 Agent 比较扁平命令与一层子系统，确认后实现。模块使用不同网关时优先考虑子系统。只支持一层，例如 `bk-cli devops pipeline get_build_list`。
+API 天然分组时，先让 Agent 比较扁平命令与一层子系统，确认后实现。模块使用不同网关时优先考虑子系统。只支持一层，例如 `bk-cli devops pipeline get_build_list`。按[子系统布局](../AGENTS.md#subsystem-command-groups)选择独立子包或父包工厂。每个公开路径都要提供[可复制的帮助示例](../AGENTS.md#system-action-examples)。
 
 从自动化导入文件或网关导出的 YAML 中提取方法、路径、资源名、描述、参数、请求体和 `authConfig`。可以省略无关的 `responses`。涉及多次调用时，补充调用顺序、依赖和失败处理。
 

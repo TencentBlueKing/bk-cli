@@ -9,9 +9,10 @@ description: 用 bk-cli nodeman 安装、管理 Agent 或 Proxy，查询节点�
 
 ## 提交 install_job
 
-先核对业务、主机、操作类型和授权。以下示例仅用占位密码预览，实际提交用受保护的完整 JSON 文件 `--body @job.json` 或标准输入。不要在命令、预览或日志中展示真实密码。
+先核对业务、主机、操作类型和授权。以下示例使用合成主机信息预览。安装示例中的密码为占位值，实际提交用受保护的完整 JSON 文件 `--body @job.json` 或标准输入。不要在命令、预览或日志中展示真实密码。
 
 ```bash
+bk-cli nodeman install_job --dry-run --body '{"job_type":"UPGRADE_AGENT","hosts":[{"bk_biz_id":2,"bk_cloud_id":0,"inner_ip":"192.0.2.10","os_type":"LINUX"}]}'
 bk-cli nodeman install_job --dry-run --body '{"job_type":"INSTALL_AGENT","hosts":[{"bk_biz_id":2,"bk_cloud_id":0,"os_type":"LINUX","inner_ip":"10.0.0.1","auth_type":"PASSWORD","account":"root","password":"xxx","port":22}]}'
 ```
 

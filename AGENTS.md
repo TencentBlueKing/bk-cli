@@ -165,7 +165,7 @@ The flow is:
 3. add the new system spec to `systemCatalog()`
 4. if system-level YAML actions exist, keep them at `cmd/system/<system>/actions.yaml`
 5. if system-level Go actions exist, register them from the system spec
-6. if the system has one-level subsystems, add subsystem specs under `SystemSpec.Subsystems`; each subsystem keeps its own `spec.go`, optional `actions.yaml`, and optional Go actions under `cmd/system/<system>/<subsystem>/`
+6. register one-level subsystem specs under `SystemSpec.Subsystems` using the [subsystem layout](#subsystem-command-groups) below
 
 A system with no subcommands is skipped instead of being added as an empty parent.
 
@@ -212,9 +212,18 @@ A public system may optionally expose one subsystem level:
 bk-cli <system> <subsystem> <action>
 ```
 
-Use this when a large system has clear modules, such as the existing `devops pipeline`, `devops codecc`, and `devops stream` groups. Do not create deeper nesting. A parent system may still have its own YAML or Go actions, and the parent may also have subsystem children. Each subsystem owns its own YAML and Go action registration; subsystem YAML must declare its own `gateway_name` because different subsystems can call different API gateways.
+Use this when a large system has clear modules, such as the existing `devops pipeline`, `devops codecc`, and `devops stream` groups. Do not create deeper nesting. A parent system may still have its own YAML or Go actions, and the parent may also have subsystem children. Each subsystem registers its own actions. Keep its YAML at `cmd/system/<system>/<subsystem>/actions.yaml` with its own `name` and `gateway_name`.
+
+- Use a separate subpackage with `spec.go`, Go actions and tests when each module owns its implementation, as in [DevOps](cmd/system/devops/spec.go).
+- For repeated registration or catalog-driven commands, a factory in the system package can return a spec per subsystem. Keep shared builders and tests there. See [SOPS](cmd/system/sops/spec.go) and [Monitor](cmd/system/monitor/spec.go). No empty subpackage or forwarding `spec.go` is needed.
 
 Direct child names under the same parent must not conflict. A system action named `pipeline` conflicts with a subsystem named `pipeline`, but `devops pipeline list` and `devops codecc list` may coexist.
+
+### System action examples
+
+Every public action needs a complete command in YAML `examples` or Cobra `Example`. Use the exact registered path, including the subsystem when present. Cover retained flat paths separately. Include required flags, concrete synthetic values and valid shell-quoted JSON. Avoid angle-bracket placeholders and abbreviated payloads. Explain required input files and prefer `--dry-run` for writes.
+
+Run `go test ./cmd/system -count=1` to check paths, placeholders, registered flags and their types, Cobra-required flags, YAML `body_required` and inline JSON bodies. The check parses literal arguments only. It does not read input files or run commands. Inspect the built command's `-h` and validate changed examples with isolated inputs and `--dry-run` where supported. Use local fixtures when an operation needs a server.
 
 ### YAML-driven action contract
 

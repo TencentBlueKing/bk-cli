@@ -85,7 +85,7 @@ var _ = Describe("monitor command tree", func() {
 				help,
 			).To(
 				ContainSubstring(
-					"bk-cli monitor permission apply --bk_biz_id <bk_biz_id> --tool "+item.Name,
+					"bk-cli monitor permission apply --bk_biz_id 2 --tool "+item.Name,
 				),
 				item.Name,
 			)

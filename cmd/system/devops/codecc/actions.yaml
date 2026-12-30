@@ -16,6 +16,8 @@ actions:
         type: int
         description: "Unique task ID. Type: number. Example: 123456789"
         required: true
+    examples:
+      - "bk-cli devops codecc get_task_detail --taskId 123456789"
 
   - name: get_gf_defect_detail_by_task_id
     description: "Get CodeCC open source governance defect details by task ID"
@@ -56,6 +58,8 @@ actions:
         type: int
         description: "Page size. Optional. Default: 10. Keep this value reasonable to avoid slow responses. Type: number. Example: 10"
         required: false
+    examples:
+      - "bk-cli devops codecc get_gf_defect_detail_by_task_id --taskId 123456789 --dimension SECURITY"
 
   - name: get_defect_detail_by_task_id
     description: "Get CodeCC defect details by task ID for a regular task"
@@ -96,6 +100,8 @@ actions:
         type: int
         description: "Page size. Optional. Default: 10. Keep this value reasonable to avoid slow responses. Type: number. Example: 10"
         required: false
+    examples:
+      - "bk-cli devops codecc get_defect_detail_by_task_id --taskId 123456789 --pageNum 1 --pageSize 20"
 
   - name: get_pipeline_defect_detail
     description: "Get CodeCC defect details by pipeline ID for a regular task"
@@ -136,6 +142,8 @@ actions:
         type: int
         description: "Page size. Optional. Default: 10. Keep this value reasonable to avoid slow responses. Type: number. Example: 10"
         required: false
+    examples:
+      - "bk-cli devops codecc get_pipeline_defect_detail --pipelineId p-abc123def456 --dimension STANDARD"
 
   - name: get_gf_defect_detail
     description: "Get CodeCC open source governance defect details by Gongfeng ID"
@@ -171,6 +179,8 @@ actions:
         type: int
         description: "Page size. Optional. Default: 10. Keep this value reasonable to avoid slow responses. Type: number. Example: 10"
         required: false
+    examples:
+      - "bk-cli devops codecc get_gf_defect_detail --gongfengId 12345 --toolName COVERITY"
 
   - name: get_pipeline_defect_statistic
     description: "Get CodeCC defect statistics by pipeline ID for a regular task"
@@ -196,6 +206,8 @@ actions:
         type: string
         description: "Dimension. Optional. STANDARD, SECURITY, DEFECT, CCN, DUPC. When omitted, statistics for all five dimensions are returned. Type: string. Example: \"STANDARD\""
         required: false
+    examples:
+      - "bk-cli devops codecc get_pipeline_defect_statistic --pipelineId p-abc123def456 --dimension SECURITY"
 
   - name: get_gf_defect_statistic
     description: "Get CodeCC open source governance defect statistics by Gongfeng ID"
@@ -216,6 +228,8 @@ actions:
         type: string
         description: "Dimension. Optional. STANDARD, SECURITY, DEFECT, CCN, DUPC. When omitted, statistics for all five dimensions are returned. Type: string. Example: \"STANDARD\""
         required: false
+    examples:
+      - "bk-cli devops codecc get_gf_defect_statistic --gongfengId 12345"
 
   - name: get_gf_defect_statistic_by_task_id
     description: "Get CodeCC open source governance defect statistics by task ID"
@@ -241,6 +255,8 @@ actions:
         type: string
         description: "Dimension. Optional. STANDARD, SECURITY, DEFECT, CCN, DUPC. When omitted, statistics for all five dimensions are returned. Type: string. Example: \"STANDARD\""
         required: false
+    examples:
+      - "bk-cli devops codecc get_gf_defect_statistic_by_task_id --taskId 123456789"
 
   - name: get_defect_statistic_by_task_id
     description: "Get CodeCC defect statistics by task ID for a regular task"
@@ -266,3 +282,5 @@ actions:
         type: string
         description: "Dimension. Optional. STANDARD, SECURITY, DEFECT, CCN, DUPC. When omitted, statistics for all five dimensions are returned. Type: string. Example: \"STANDARD\""
         required: false
+    examples:
+      - "bk-cli devops codecc get_defect_statistic_by_task_id --taskId 123456789"
