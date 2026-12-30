@@ -79,7 +79,7 @@ bk-cli cmdb create_module --bk_biz_id <id> --bk_set_id <id> --bk_module_name <na
 bk-cli cmdb list_biz_hosts_all --bk_biz_id <id> [--bk_set_id <id>] [--bk_module_id <id>] [--page_limit 500]
 ```
 
-- 命令会自动循环拉取所有分页结果并聚合返回
+- 命令会自动循环拉取所有分页结果并聚合返回。任一页 HTTP 失败立即停止，返回失败页的 `ok:false`、`status` 和原响应体。退出 0 仍需检查 `ok`。
 - 不暴露 `--body`
 - dry-run 只预览第一页请求，并在 `data.pagination` 里补充分页元数据
 - 调用路径：`POST /api/v3/open/hosts/app/{bk_biz_id}/list_hosts`

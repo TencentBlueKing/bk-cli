@@ -86,6 +86,9 @@ it performs local logic, keeps local-only flags, and then calls shared lower-lay
 					ResourcePermissionRequired: false,
 				},
 			}, func(env *output.Envelope) error {
+				if !env.OK {
+					return nil
+				}
 				if env.DryRun {
 					env.Data = map[string]any{
 						"received": received,

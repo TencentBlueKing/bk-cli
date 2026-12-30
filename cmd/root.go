@@ -20,7 +20,9 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"strconv"
 	"strings"
@@ -239,7 +241,16 @@ func executeRoot(root *cobra.Command, args []string) error {
 	}
 
 	root.SetArgs(args)
-	return root.Execute()
+	err := root.Execute()
+	// A failed output write can follow a completed operation. Do not suggest
+	// correcting command usage or replaying the request.
+	var pathErr *os.PathError
+	if errors.Is(err, io.ErrShortWrite) || errors.Is(err, io.ErrClosedPipe) ||
+		(errors.As(err, &pathErr) && pathErr.Op == "write") {
+		return output.SystemError("output_error", err.Error(),
+			"Check the output destination and verify the operation before retrying")
+	}
+	return err
 }
 
 func normalizeSystemCommandBoolArgs(root *cobra.Command, args []string) []string {

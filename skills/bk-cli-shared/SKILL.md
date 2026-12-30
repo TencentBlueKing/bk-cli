@@ -26,6 +26,8 @@ description: bk-cli 共享请求规则与排障。处理登录、context、tenan
 
 ## 内置 `--jq` 结果投影
 
+先检查退出码，再检查 `ok` 和业务状态。普通网关命令收到 HTTP 失败时可以退出 0，stdout 仍包含 `ok:false`、`status` 和原响应体。Monitor 的分类错误写入 stderr，退出 1 或 2。若输出失败，先回查操作结果，避免重复提交。
+
 请求默认在 stdout 输出 JSON envelope，CLI 错误写到 stderr。`api`、MCP 子命令、系统 action 和 `skills search/download/install` 支持内置 `--jq`，对最终结果投影并输出 JSON Lines。`ok:false` 原样输出。**投影失败时请求可能已执行，先核对原结果和任务 ID，禁止自动重发。** [示例、预算和退出码](references/jq.md)
 
 ## 排障顺序
