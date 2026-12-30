@@ -21,6 +21,8 @@ package monitor
 import (
 	"bytes"
 	"errors"
+	"regexp"
+	"strings"
 
 	json "github.com/goccy/go-json"
 
@@ -42,4 +44,27 @@ func jsonObject(raw []byte, target *map[string]any) error {
 		return monitorapi.InputError("invalid_body", "--body 必须是 JSON 对象。")
 	}
 	return nil
+}
+
+// Accept decimal flags and YAML spellings such as +01, .5 and 1_000.
+const digits = `[0-9]+(?:_[0-9]+)*`
+
+var decimalParts = regexp.MustCompile(`^([+-]?)(` + digits + `)?(\.(?:` + digits + `)?)?([eE][+-]?` + digits + `)?$`)
+
+func parseNumber(raw string) (json.Number, bool) {
+	parts := decimalParts.FindStringSubmatch(raw)
+	if parts == nil || (parts[2] == "" && len(parts[3]) <= 1) {
+		return "", false
+	}
+	sign, whole, fraction, exponent := parts[1], parts[2], parts[3], parts[4]
+	whole = strings.TrimLeft(whole, "0_")
+	if whole == "" {
+		whole = "0"
+	}
+	if fraction == "." {
+		fraction = ".0"
+	}
+	token := strings.ReplaceAll(strings.TrimPrefix(sign, "+")+whole+fraction+exponent, "_", "")
+	// Match the shared request validator's range, but send the exact token.
+	return json.Number(token), json.Valid([]byte(token))
 }

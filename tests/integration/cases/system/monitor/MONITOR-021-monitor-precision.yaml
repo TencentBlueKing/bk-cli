@@ -1,0 +1,37 @@
+id: MONITOR-021
+name: Monitor preserves numeric parameters and rejects silent time truncation
+tags: [coverage-system_go, suite-integration]
+steps:
+  - name: init
+    command: [context, init, --bk_api_url_tmpl, '${MOCK_API_BASE_URL}/{gateway_name}']
+    expect: {exit_code: 0}
+  - name: login
+    command: [auth, login, --access_token, integration-token]
+    expect: {exit_code: 0}
+  - name: preserve the numeric SQL limit in the preview
+    command: [monitor, metric, execute_sql_query, --bk_biz_id, '100100', --table_id, example.table, --sql, 'SELECT 1', --since, 5m, --limit, '9007199254740993', --dry-run, --jq, '.request.body.limit | {kind:type,limit:tostring}']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: kind, equals: number}
+        - {path: limit, equals: '9007199254740993'}
+  - name: preserve adjacent integers in the profile filters sent to the mock
+    command: [monitor, log, search_logs, --profile, logs, --profile_file, /workspace/tests/integration/fixtures/monitor-precision.yaml, --since, 5m, --jq, '.data.tool_args | {index:(.index_set_id | tostring), ids:(.conditions.ids | map(numbers | tostring))}']
+    expect:
+      exit_code: 0
+      checks:
+        - {path: index, equals: '9007199254740993'}
+        - {path: ids.0, equals: '18446744073709551616'}
+        - {path: ids.1, equals: '18446744073709551617'}
+  - name: reject an unrepresentable relative window
+    command: [monitor, metric, execute_range_query, --bk_biz_id, '100100', --promql, up, --since, 1.0000000001s, --dry-run]
+    expect:
+      exit_code: 1
+      checks:
+        - {path: error.code, equals: invalid_since}
+  - name: reject an unrepresentable absolute time
+    command: [monitor, metric, execute_sql_query, --bk_biz_id, '100100', --table_id, example.table, --sql, 'SELECT 1', --start_time, '2026-10-13T14:00:00.1230000001+08:00', --end_time, '2026-10-13T15:00:00+08:00', --dry-run]
+    expect:
+      exit_code: 1
+      checks:
+        - {path: error.code, equals: invalid_time_precision}

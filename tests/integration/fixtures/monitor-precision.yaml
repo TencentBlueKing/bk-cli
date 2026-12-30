@@ -1,0 +1,9 @@
+version: 1
+profiles:
+  logs:
+    context: default
+    bk_biz_id: "100100"
+    log:
+      index_set_id: 9007199254740993
+      conditions:
+        ids: [18446744073709551616, 18446744073709551617]

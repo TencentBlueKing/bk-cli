@@ -266,8 +266,8 @@ func scalar(name, kind, raw string) (any, error) {
 		}
 		return value, nil
 	case "number":
-		value, err := strconv.ParseFloat(raw, 64)
-		if err != nil {
+		value, ok := parseNumber(raw)
+		if !ok {
 			return nil, monitorapi.InputError("invalid_number", "--"+name+" 必须是数字。")
 		}
 		return value, nil

@@ -19,6 +19,7 @@
 package monitor
 
 import (
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -41,6 +42,8 @@ var wallTimeLayouts = []string{
 	"2006-01-02 15:04:05.999999999", "2006-01-02 15:04",
 	"2006-01-02T15:04:05.999999999", "2006-01-02T15:04", "2006-01-02",
 }
+
+var durationPart = regexp.MustCompile(`([0-9]*)(?:\.([0-9]*))?([^0-9.]+)`)
 
 func hasTimeInput(item tool) bool {
 	for _, p := range item.Params {
@@ -138,8 +141,8 @@ func timeResolution(unit string) time.Duration {
 }
 
 func relativeWindow(item tool, since string, reference time.Time) (time.Time, time.Time, error) {
-	duration, err := time.ParseDuration(since)
-	if err != nil || duration <= 0 || duration > 24*time.Hour || duration%timeResolution(timeUnit(item)) != 0 {
+	duration := exactSinceDuration(since)
+	if duration <= 0 || duration > 24*time.Hour || duration%timeResolution(timeUnit(item)) != 0 {
 		return time.Time{}, time.Time{}, monitorapi.InputError(
 			"invalid_since",
 			"--since 使用 15m、1h、1h30m 等正时长，不超过 24h，且须满足工具的整秒/整毫秒精度。",
@@ -147,6 +150,38 @@ func relativeWindow(item tool, since string, reference time.Time) (time.Time, ti
 	}
 	end := reference.Truncate(timeResolution(timeUnit(item)))
 	return end.Add(-duration), end, nil
+}
+
+// exactSinceDuration uses Go's duration grammar, then evaluates fractional units without rounding.
+// A zero result signals an invalid or unrepresentable window.
+func exactSinceDuration(raw string) time.Duration {
+	parsed, err := time.ParseDuration(raw)
+	if err != nil || parsed <= 0 || parsed > 24*time.Hour {
+		return 0
+	}
+	if !strings.Contains(raw, ".") {
+		return parsed
+	}
+
+	var total int64
+	for _, part := range durationPart.FindAllStringSubmatch(strings.TrimPrefix(raw, "+"), -1) {
+		whole, _ := strconv.ParseInt(part[1], 10, 64) // An omitted whole part is zero.
+		unit, _ := time.ParseDuration("1" + part[3])  // The unit was validated by ParseDuration.
+		nanos := int64(unit)
+		fraction := part[2]
+		var fractionNanos int64
+		// Multiply each decimal digit by the unit, starting with the smallest place.
+		// A nonzero remainder means the exact product needs sub-nanosecond precision.
+		for i := len(fraction) - 1; i >= 0; i-- {
+			product := nanos*int64(fraction[i]-'0') + fractionNanos
+			if product%10 != 0 {
+				return 0
+			}
+			fractionNanos = product / 10
+		}
+		total += whole*nanos + fractionNanos
+	}
+	return time.Duration(total)
 }
 
 func parseTimeValue(value any, unit string, location *time.Location, reference time.Time) (time.Time, error) {
@@ -171,7 +206,7 @@ func parseTimeValue(value any, unit string, location *time.Location, reference t
 		raw = replaced
 	}
 	if t, err := time.Parse(time.RFC3339Nano, raw); err == nil {
-		return checkedTime(t, unit)
+		return checkedTime(t, unit, raw)
 	}
 	inputUnit := unit
 	numeric := raw
@@ -201,7 +236,7 @@ func parseTimeValue(value any, unit string, location *time.Location, reference t
 		if inputUnit == "ms" {
 			t = time.UnixMilli(n)
 		}
-		return checkedTime(t, unit)
+		return checkedTime(t, unit, raw)
 	}
 	for _, layout := range wallTimeLayouts {
 		wall, err := time.Parse(layout, raw)
@@ -230,7 +265,7 @@ func parseTimeValue(value any, unit string, location *time.Location, reference t
 				"该当地时刻对应两个时间点；请使用带 UTC 偏移的 RFC3339 时间。",
 			)
 		}
-		return checkedTime(t, unit)
+		return checkedTime(t, unit, raw)
 	}
 	return time.Time{}, invalidTime()
 }
@@ -272,14 +307,25 @@ func ambiguousWallTime(t, wall time.Time, location *time.Location) bool {
 	return false
 }
 
-func checkedTime(t time.Time, unit string) (time.Time, error) {
+func checkedTime(t time.Time, unit, raw string) (time.Time, error) {
 	if t.UTC().Year() < 1 || t.UTC().Year() > 9999 {
 		return time.Time{}, invalidTime()
 	}
-	if t.Nanosecond()%int(timeResolution(unit)) != 0 {
+	if t.Nanosecond()%int(timeResolution(unit)) != 0 || hasSubNanosecondDigits(raw) {
 		return time.Time{}, monitorapi.InputError("invalid_time_precision", "输入时间的精度超过该工具支持的整秒/整毫秒精度；不会静默舍入。")
 	}
 	return t, nil
+}
+
+// Go's time parser drops digits after nanoseconds. Check the original fraction after validating the date.
+func hasSubNanosecondDigits(raw string) bool {
+	separator := strings.IndexAny(raw, ".,")
+	if separator < 0 {
+		return false
+	}
+	fraction := raw[separator+1:]
+	end := len(fraction) - len(strings.TrimLeft(fraction, "0123456789"))
+	return len(strings.TrimRight(fraction[:end], "0")) > 9
 }
 
 func encodedTime(p param, t time.Time) (any, error) {

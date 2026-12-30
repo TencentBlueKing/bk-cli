@@ -60,11 +60,11 @@ type queryProfile struct {
 }
 
 type logProfile struct {
-	IndexSetID int64             `yaml:"index_set_id,omitempty" json:"index_set_id,omitempty"`
+	IndexSetID profileIndexID    `yaml:"index_set_id,omitempty" json:"index_set_id,omitempty"`
 	Scene      string            `yaml:"scene,omitempty" json:"scene,omitempty"`
 	Where      map[string]string `yaml:"where,omitempty" json:"where,omitempty"`
 	Filters    map[string]string `yaml:"filters,omitempty" json:"filters,omitempty"`
-	Conditions map[string]any    `yaml:"conditions,omitempty" json:"conditions,omitempty"`
+	Conditions profileValues     `yaml:"conditions,omitempty" json:"conditions,omitempty"`
 }
 
 type metricProfile struct {
@@ -241,9 +241,9 @@ func profileArgs(selection *selectedProfile, item tool, args map[string]any, sce
 					"索引集 Profile 不能与场景查询混用；请换 Profile 或移除 --profile。",
 				)
 			}
-			fill("index_set_id", l.IndexSetID)
+			fill("index_set_id", int64(l.IndexSetID))
 			if item.Name == "search_logs" && len(l.Conditions) > 0 {
-				fill("conditions", l.Conditions)
+				fill("conditions", map[string]any(l.Conditions))
 			}
 		case l.Scene != "" && hasParam(item, "index_set_id") && !hasParam(item, "table_id_conditions"):
 			return monitorapi.InputError(

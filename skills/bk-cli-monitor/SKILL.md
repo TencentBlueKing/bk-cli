@@ -11,6 +11,7 @@ description: 当需要通过 `bk-cli monitor` 以用户权限查询蓝鲸观测�
 
 - 有团队 Profile 时，先用 `profile list` 与 `profile show` 核对业务和资源。多组件或多绑定时明确传 `--component`、`--binding`，范围冲突时停下来确认。Profile 只保存观测配置，查询权限仍由服务端校验。
 - 没有 Profile 时，用 `find --type space` 查业务，再从当前账号可见目录确认索引集、指标表或 APM 应用。已知且确认过的资源 ID 可直接使用。多个候选时根据业务、数据来源与采集范围做选择。避免猜测业务、表、索引集、应用与 Trace ID。
+- Profile 的 `index_set_id` 请写成正整数，例如 `123`。小数形式（包括 `123.0`）会被拒绝。过滤条件和 `execute_sql_query --limit` 中的数字使用 JSON 数字格式。需要字符串时在 YAML 中加引号，例如 `"00123"`。
 - 优先选择短时间窗，例如 `--since 15m`。无偏移的日期按 `Asia/Shanghai` 解释，可设 `--timezone`。`--since` 最大 24 小时且与具名起止时间互斥，传完整 `--body` 时以 body 为准。时间格式、单位与查询边界见 [查询时间](references/time-inputs.md)。
 
 ```bash

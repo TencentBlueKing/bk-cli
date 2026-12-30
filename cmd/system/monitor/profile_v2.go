@@ -43,12 +43,12 @@ type profileComponent struct {
 }
 
 type profileBinding struct {
-	Description string                    `yaml:"description,omitempty" json:"description,omitempty"`
-	Module      string                    `yaml:"module" json:"module"`
-	Source      string                    `yaml:"source" json:"source"`
-	Args        map[string]any            `yaml:"args,omitempty" json:"args,omitempty"`
-	Tools       map[string]map[string]any `yaml:"tools,omitempty" json:"tools,omitempty"`
-	Options     *logBindingOptions        `yaml:"options,omitempty" json:"options,omitempty"`
+	Description string                   `yaml:"description,omitempty" json:"description,omitempty"`
+	Module      string                   `yaml:"module" json:"module"`
+	Source      string                   `yaml:"source" json:"source"`
+	Args        profileValues            `yaml:"args,omitempty" json:"args,omitempty"`
+	Tools       map[string]profileValues `yaml:"tools,omitempty" json:"tools,omitempty"`
+	Options     *logBindingOptions       `yaml:"options,omitempty" json:"options,omitempty"`
 }
 
 type logBindingOptions struct {
@@ -286,7 +286,7 @@ func bindingLog(binding profileBinding, values map[string]any) (*logProfile, err
 		if !valid || id <= 0 {
 			return nil, monitorapi.InputError("invalid_profile_binding", "index_set_id 必须是正整数。")
 		}
-		l.IndexSetID = id
+		l.IndexSetID = profileIndexID(id)
 	}
 	if binding.Options != nil {
 		l.Scene = binding.Options.Scene
