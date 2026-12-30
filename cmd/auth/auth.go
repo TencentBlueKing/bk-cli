@@ -19,7 +19,11 @@
 // Package auth defines authentication-related Cobra commands.
 package auth
 
-import "github.com/spf13/cobra"
+import (
+	"github.com/spf13/cobra"
+
+	"github.com/TencentBlueKing/bk-cli/internal/output"
+)
 
 // NewAuthCmd creates the parent auth command.
 func NewAuthCmd() *cobra.Command {
@@ -27,6 +31,7 @@ func NewAuthCmd() *cobra.Command {
 		Use:   "auth",
 		Short: "Manage authentication credentials",
 		Long: `Manage authentication credentials for BlueKing platform.
+The login and logout commands do not support --dry-run.
 
 Examples:
   # First-run setup
@@ -46,6 +51,17 @@ Examples:
 
   # Remove stored credentials
   bk-cli auth logout`,
+		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
+			dryRun, _ := cmd.Flags().GetBool("dry-run")
+			if !dryRun || cmd.Name() == "status" || cmd.Name() == "check" {
+				return nil
+			}
+			return output.UserError(
+				"dry_run_not_supported",
+				cmd.CommandPath()+" does not support --dry-run",
+				"Use bk-cli auth status to inspect stored credentials.",
+			)
+		},
 	}
 	cmd.AddCommand(newLoginCmd())
 	cmd.AddCommand(newStatusCmd())

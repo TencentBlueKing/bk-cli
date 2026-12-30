@@ -150,7 +150,12 @@ Examples:
 	}
 
 	cmd.PersistentFlags().StringVar(&rootContext, "context", "", "Override active context")
-	cmd.PersistentFlags().BoolVar(&rootDryRun, "dry-run", false, "Preview without executing")
+	cmd.PersistentFlags().BoolVar(
+		&rootDryRun,
+		"dry-run",
+		false,
+		"Preview supported commands without applying changes",
+	)
 	cmd.PersistentFlags().BoolVarP(&rootVerbose, "verbose", "v", false, "Detailed logging to stderr")
 	cmd.PersistentFlags().BoolVar(
 		&rootInsecure,

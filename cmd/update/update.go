@@ -39,6 +39,8 @@ func NewUpdateCmd(getVersion func() string, isDryRun func() bool) *cobra.Command
 		Long: `Check for a newer version and update in place.
 
 If bk-cli was installed via npm, this command will run npm install to update automatically.
+With --dry-run, standalone binaries still check GitHub for the latest version.
+No update is installed and npm is not invoked.
 
 Examples:
   # Check and update

@@ -91,12 +91,17 @@ func newDoctorCmd(contextGetter func() string, insecureGetter func() bool) *cobr
 
 The command reports local contexts, the selected context, masked credentials,
 the URL rendered from bk_api_url_tmpl, and a lightweight connectivity probe.
+Use --offline to skip the probe. This command does not support --dry-run.
 
 Examples:
   bk-cli doctor
   bk-cli doctor --offline
   bk-cli doctor --context dev --gateway bk-iam`,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if dryRun, _ := cmd.Flags().GetBool("dry-run"); dryRun {
+				return output.UserError("dry_run_not_supported", "doctor does not support --dry-run",
+					"Use bk-cli doctor --offline to skip network checks.")
+			}
 			if err := validate.ValidateGatewayName(opts.gateway); err != nil {
 				return output.UserError(
 					"invalid_gateway_name",

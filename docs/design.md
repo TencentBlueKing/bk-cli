@@ -469,6 +469,9 @@ context 表示一个独立的 BlueKing 部署目标，而不是环境阶段。`c
 
 对于经过 API Gateway 的请求，`--stage` 默认值为 `prod`；调用方可按命令级输入显式覆盖。
 
+`--dry-run` 不写入本地状态。网关请求和 `auth status/check` 使用与正常执行相同的 context 选择和校验规则。没有 `current` 且只有一个 context 时，预览可使用该 context 但不保存选择，即使后续凭据检查失败也不写入。
+`context init/create/use/delete`、`auth login/logout` 和 `doctor` 不支持预览，在变更配置、读取登录凭据或发起连通性探测前返回 `dry_run_not_supported`，退出码 1。离线诊断使用 `doctor --offline`。
+
 `bk-cli context list` 必须 fail closed：只要发现 context 目录名非法、`current` 指向非法名称，或某个 `config.yaml` 不可读 / 解析失败，就返回 `invalid_context_config`，而不是输出部分成功结果。
 
 ### 8.2 配置文件模型

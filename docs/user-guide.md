@@ -284,6 +284,12 @@ bk-cli mcp call demo search --help
 | `--header` | 补充或覆盖本次网关请求头，已配置的 MCP 服务使用其保存的请求头 |
 | `--insecure` | 跳过 HTTPS 证书校验，仅用于临时调试自签名证书或测试部署。离线预览不会触发 TLS 连接 |
 
+`--dry-run` 不会修改本地配置或凭据。以下命令需要区分处理。
+
+- `context init/create/use/delete` 和 `auth login/logout` 不支持预览，加上该参数会返回 `dry_run_not_supported` 并退出 1。检查现状可用 `context list`、`context status`、`auth status` 或 `auth check`。
+- `doctor` 也会拒绝 `--dry-run`。只检查本地环境时用 `bk-cli doctor --offline`。
+- `update --dry-run` 不安装更新。独立二进制仍会联网查询 GitHub 的最新版本，npm 安装版只显示本地计划。
+
 <details>
 <summary>请求参数示例</summary>
 
